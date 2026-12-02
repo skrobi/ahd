@@ -7,10 +7,11 @@ import type { ImportEvents, ImportMethods } from './contracts/import';
 import type { ObjectivesMethods } from './contracts/objectives';
 import type { StructureMethods } from './contracts/structure';
 import type { ProjectsEvents, ProjectsMethods } from './contracts/projects';
+import type { RunsEvents, RunsMethods } from './contracts/runs';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 
-export type ApiMethods = AppMethods & DashboardMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & PreviewMethods;
-export type ApiEvents = AppEvents & ImportEvents & ProjectsEvents & PreviewEvents;
+export type ApiMethods = AppMethods & DashboardMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & PreviewMethods;
+export type ApiEvents = AppEvents & ImportEvents & ProjectsEvents & RunsEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;
 export type EventName = keyof ApiEvents;

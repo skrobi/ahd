@@ -355,6 +355,34 @@ uruchomienie bez działającej aplikacji – „przerwany (brak zakończenia)”
 typu wartości) nie są rozliczane: projekt z nimi nie netuje się do 0, a kontrola pokazuje saldo i jego wartość.
 Kontrole wymagające innych danych spoza zrzutu (odbiorca rozliczenia, suma kontrolna z SAP) – O50.
 
+### 4.2 Zakładka Przebieg ekranu webowego programu – asystent przebiegu
+
+Zakładka Przebieg ekranu webowego programu (`app/web/src/screens/projects/run/`) mówi prostymi słowami, jak idzie przebieg,
+co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuje; funkcje zaawansowane (macierz kontroli reguła × wiele
+uruchomień, wyniki reguł z kolumnami SQL i porównanie wiersz po wierszu, linie ACTUALS, dziennik, panel estymacji CAM etapu
+Zatwierdzenie ETC) – klasyczny ekran przebiegu (WPF, link na dole zakładki).
+
+- **Panel asystenta** – pierścień „zrobione n z m etapów”, jedno zdanie stanu („Pracuję nad…”, „Zatrzymałem się na etapie N – k błędów
+  blokuje dalszą pracę”, „Czekam na Twoją decyzję…”, „Zakończony – wszystko w porządku”), wyjaśnienie i główna akcja: Uruchom przebieg,
+  Kontynuuj przebieg, Przejdź do decyzji, Nowe uruchomienie; wybór uruchomienia (10 ostatnich; starsze – tylko do odczytu). Postęp
+  w toku – zdarzenie `Projects.RunProgress`, koniec – `Projects.RunFinished`; w toku odświeżanie co 4 s.
+- **Twoja decyzja** – przy etapie „Błąd” albo „Wymaga akcji”: „Sprawdź ponownie” (po poprawie danych; ponowne wykonanie etapu)
+  albo akceptacja z wymaganym komentarzem (np. „Akceptuję błędy – idź dalej”, „Zatwierdzam koszty ACTUALS”, „Akceptuję estymacje”).
+- **Etapy** – oś etapów: stan prostym słowem (zrobione, w toku, zatrzymany, czeka na Twoją decyzję, jeszcze nie), co robi etap,
+  kto i kiedy, komentarz decyzji.
+- **Co znalazłem** – problemy kontroli (bez „Pass”; najpierw błędy; do 100 pozycji na kontrolę, licznik – wszystkie) pogrupowane
+  po kontroli: „Błąd – blokuje”, „Błąd – zaakceptowany”, „Ostrzeżenie”; element, opis, kwota, znacznik względem porównania
+  („nowy”, „nadal”, „było <kwota>” – zmieniona kwota).
+- **Porównanie z wcześniejszym uruchomieniem** – domyślnie poprzednie zakończone; do wyboru wcześniejsze uruchomienia i zamknięcia
+  wcześniejszych okresów (`IsPeriodClose`, z ostatnich 60 uruchomień) albo „bez porównania”. Problemy dopasowane po kontroli, poziomie
+  i elemencie (bez elementu – opisie): liczniki nowe / nadal (ze zmienioną kwotą) / rozwiązane, tabela kontroli było → jest (liczba,
+  zmiana, nowe, rozwiązane, suma kwot było / jest), lista rozwiązanych (do 200); jedno zdanie porównania w panelu asystenta.
+
+Mostek (`Projects/Services/RunApi.cs`): `Projects.GetRun` (z `comparePinId`), `Projects.StartRun`, `Projects.ContinueRun`, `Projects.ConfirmStep`,
+`Projects.RerunStep`; przez kontrakt `IRunLauncher` (bramki etapów – `RunWorkflowEngine` modułu Przebiegi). Akcje tylko na najnowszym,
+niezamrożonym uruchomieniu programu, gdy nic nie trwa; uruchomienie spoza programu – NotFound; komentarz potwierdzenia wymagany
+także po stronie C# (`RunService.Confirm`).
+
 ### P0. Uruchomienie
 
 | | |

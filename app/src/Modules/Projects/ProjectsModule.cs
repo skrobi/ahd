@@ -97,9 +97,11 @@ public sealed class ProjectsModule : IModule
                 structure.Invalidate(code);
             return saved;
         });
+        var run = new RunApi(() => service.Runs, start => dispatcher.InvokeAsync(start).Task.Unwrap());
         var web = (WebScreenHost)WebScreen.Create(context, Key, "projects", router =>
         {
             api.Register(router);
+            run.Register(router);
             structure.Register(router);
             structure.RegisterFiles(router);
             objectives.Register(router);

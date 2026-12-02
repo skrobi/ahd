@@ -28,6 +28,14 @@ public sealed class RunLauncher(RunService service, IRunStore store, Func<ISourc
 
     public IReadOnlyList<RunIssueRow> Issues(long pinId) => store.Issues(pinId);
 
+    public IReadOnlyList<RunStepRow> Steps(long pinId) => store.Steps(pinId);
+
+    public bool CanContinue(long pinId) => RunWorkflowEngine.Next(store.Steps(pinId)) is not null;
+
+    public bool CanConfirm(long pinId, int stepNo) => RunWorkflowEngine.CanConfirm(store.Steps(pinId), stepNo);
+
+    public bool CanRerun(long pinId, int stepNo) => RunWorkflowEngine.CanRerun(store.Steps(pinId), stepNo);
+
     public Task<string?> Start(string project) =>
         Launch(project, (progress, cancellation) => service.Execute(project, progress, cancellation), "Przebieg uruchomiony…");
 

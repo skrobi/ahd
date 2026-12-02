@@ -3,21 +3,23 @@ import { bridge } from '../../bridge/bridge';
 import type { ClassicTab, KpiGroup, ProjectActionResult, ProjectOverview, ProjectStatusChip } from '../../bridge/contracts/projects';
 import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
 import { Alert, Button, EmptyState, LoadingIndicator, Modal, PageHeader, Sidebar, StatusBadge, useNotify, type SidebarItem, type Tone } from '../../ui/components';
+import { navigate } from '../../router/router';
 import { formatDateTime } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { plural } from '../dashboard/dashboard';
+import { RunTab } from './run/RunTab';
 import { StructureTab } from './structure/StructureTab';
 import { hasUnsavedObjectives } from './objectives/useObjectivesDraft';
 import { runName, runState, runStateView } from './projects';
 import './project.css';
 
-export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'folders';
+export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'run' | 'folders';
 
 const classicTitle = 'Otwiera dotychczasowy ekran programu (WPF) na tej zakładce; „← Program” wraca tutaj';
 
 /**
- * Ekran programu (ekran webowy modułu Projects): zakładki Wskaźniki, Raporty, Foldery w React; Struktura, Słowniki programu,
- * Konfiguracja, Przebieg – dotychczasowy ekran WPF na tej zakładce (Projects.OpenClassic), powrót – tutaj.
+ * Ekran programu (ekran webowy modułu Projects): zakładki Wskaźniki, Struktura, Raporty, Przebieg, Foldery w React; Słowniki programu,
+ * Konfiguracja – dotychczasowy ekran WPF na tej zakładce (Projects.OpenClassic), powrót – tutaj.
  */
 export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) {
   const overview = useBridgeQuery('Projects.GetOverview', { code });
@@ -38,7 +40,7 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
     { key: 'reports', label: 'Raporty', to: `${base}/reports`, icon: 'file' },
     { key: 'dictionaries', label: 'Słowniki programu', onSelect: () => classicGuarded('dictionaries'), external: true, title: classicTitle, icon: 'book' },
     { key: 'configuration', label: 'Konfiguracja', onSelect: () => classicGuarded('configuration'), external: true, title: classicTitle, icon: 'settings' },
-    { key: 'run', label: 'Przebieg', onSelect: () => classicGuarded('run'), external: true, title: classicTitle, icon: 'pulse' },
+    { key: 'run', label: 'Przebieg', to: `${base}/run`, icon: 'pulse' },
     { key: 'folders', label: 'Foldery', to: `${base}/folders`, icon: 'folder' },
   ];
   const state = data ? runState(data.lastRun) : null;
@@ -65,9 +67,10 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
           </Alert>
         )}
         {!data && overview.loading && <LoadingIndicator label="Wczytywanie programu – struktura P1S, koszty ACTUALS, produkcja PZLPROD…" />}
-        {data && tab === 'indicators' && <IndicatorsTab data={data} onClassic={classicGuarded} />}
+        {data && tab === 'indicators' && <IndicatorsTab data={data} onClassic={classicGuarded} runTo={`${base}/run`} />}
         {data && tab === 'structure' && <StructureTab code={code} onClassic={() => classicGuarded('structure')} />}
         {data && tab === 'reports' && <ReportsTab data={data} />}
+        {data && tab === 'run' && <RunTab code={code} onClassic={() => classicGuarded('run')} />}
         {data && tab === 'folders' && <FoldersTab data={data} onChanged={overview.reload} />}
       </div>
       <Modal
@@ -90,7 +93,7 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
 
 const chipTone: Record<ProjectStatusChip['tone'], Tone> = { neutral: 'neutral', warning: 'warning', error: 'error' };
 
-function IndicatorsTab({ data, onClassic }: { data: ProjectOverview; onClassic: (tab: ClassicTab) => void }) {
+function IndicatorsTab({ data, onClassic, runTo }: { data: ProjectOverview; onClassic: (tab: ClassicTab) => void; runTo: string }) {
   const run = data.lastRun;
   const state = runState(run);
   const s = data.structure;
@@ -102,7 +105,7 @@ function IndicatorsTab({ data, onClassic }: { data: ProjectOverview; onClassic: 
             <h2>Ostatni przebieg</h2>
             <StatusBadge {...runStateView[state]} />
             <span className="ui-grow" />
-            <Button size="sm" icon="external" onClick={() => onClassic('run')} title={classicTitle}>
+            <Button size="sm" icon="pulse" onClick={() => navigate(runTo)} title="Jak idzie przebieg, co znalazł, decyzje">
               Przebieg
             </Button>
           </header>
