@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { App } from '../App';
 import { ModuleKeys } from '../bridge/contracts/app';
 import { Icon, type IconName } from '../ui/icons';
@@ -7,7 +7,7 @@ type Module = { key: string; label: string; icon: IconName; route?: string; doc:
 
 // Menu jak Shell/ModuleCatalog.cs; route – moduł z ekranem webowym, bez route – ekran WPF (w podglądzie zaślepka).
 const modules: Module[] = [
-  { key: ModuleKeys.dashboard, label: 'Pulpit', icon: 'grid', doc: 'karty faz globalnych, „Wymaga uwagi”, ostatnie zdarzenia' },
+  { key: ModuleKeys.dashboard, label: 'Pulpit', icon: 'grid', route: '/dashboard', doc: '' },
   { key: ModuleKeys.import, label: 'Import RABIT', icon: 'download', doc: 'import źródeł, historia importów – ekran webowy w etapie 2' },
   { key: ModuleKeys.projects, label: 'Programy', icon: 'folder', doc: 'lista programów, kreator, ekran programu' },
   { key: ModuleKeys.cam, label: 'CAM', icon: 'history', doc: 'estymacje WP, zatwierdzanie, wyniki EV' },
@@ -26,13 +26,26 @@ export function shellNavigate(key: string): void {
 }
 
 export function DemoShell() {
-  const [active, setActive] = useState<string>(ModuleKeys.webPreview);
+  const [active, setActiveKey] = useState<string>(ModuleKeys.dashboard);
+  // W aplikacji każdy moduł webowy ma własny ekran (WebView2) i zachowuje swój widok; w podglądzie – jeden React,
+  // więc adres (#trasa) modułu jest zapamiętywany przy przełączaniu.
+  const hashes = useRef<Record<string, string>>({});
+  const activeRef = useRef(active);
+  const setActive = (key: string) => {
+    const previous = activeRef.current;
+    if (previous === key) return;
+    if (modules.find((m) => m.key === previous)?.route) hashes.current[previous] = window.location.hash;
+    const route = modules.find((m) => m.key === key)?.route;
+    if (route) window.location.hash = hashes.current[key] ?? `#${route}`;
+    activeRef.current = key;
+    setActiveKey(key);
+  };
   const [collapsed, setCollapsed] = useState(() => window.innerWidth < 720);
   useEffect(() => {
     navigateHandler = (key) => {
       if (modules.some((m) => m.key === key)) setActive(key);
     };
-  }, []);
+  });
   const current = modules.find((m) => m.key === active)!;
 
   return (

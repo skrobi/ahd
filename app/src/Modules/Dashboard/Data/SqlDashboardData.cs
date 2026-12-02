@@ -83,7 +83,7 @@ public sealed class SqlDashboardData(AppServices services) : IDashboardDataSourc
                 p.Id,
                 new Pill(p.Level == CheckLevel.Error ? "crit" : "warn", Source(p)),
                 p.Element is { Length: > 0 } element ? $"{element}: {p.Message}" : p.Message,
-                p.At.ToLocalTime().ToString("dd.MM HH:mm", Pl)))
+                p.At.ToLocalTime().ToString("dd.MM HH:mm", Pl)) { At = p.At })
             .ToList();
     }
 
@@ -103,7 +103,7 @@ public sealed class SqlDashboardData(AppServices services) : IDashboardDataSourc
 
     public IReadOnlyList<EventItem> Events() =>
         services.Journal.Recent(60)
-            .Select(e => new EventItem(e.At.ToLocalTime().ToString("dd.MM HH:mm", Pl), e.Scope ?? e.Area, e.User, e.Message))
+            .Select(e => new EventItem(e.At.ToLocalTime().ToString("dd.MM HH:mm", Pl), e.Scope ?? e.Area, e.User, e.Message) { At = e.At })
             .ToList();
 
     private BatchRow? LastBatch(IDbConnection connection) =>

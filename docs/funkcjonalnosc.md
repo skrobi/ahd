@@ -26,7 +26,7 @@ Menu modułów po lewej (Pulpit, Import RABIT, Programy, CAM, Przebiegi, Słowni
 
 | Ekran | Zawartość | Główne akcje |
 |---|---|---|
-| **Pulpit** | karty faz globalnych (Import RABIT, Źródła danych, Słowniki globalne), „Wymaga uwagi”, ostatnie zdarzenia (F07) | klik w kartę – przejście do sekcji (Import / Administracja / Słowniki), „Odśwież” |
+| **Pulpit** (ekran webowy; ekran WPF – `WebUi.LegacyScreens`) | karty faz globalnych (Import RABIT, Źródła danych, Słowniki globalne) ze stanem, „Wymaga uwagi”, ostatnie zdarzenia (F07) | klik w kartę – przejście do sekcji (Import / Administracja / Słowniki), „Odśwież”, „Rozwiązane” (z potwierdzeniem) |
 | **Import RABIT** | import źródeł, historia importów, decyzje dla plików (F05) | importuj |
 | **Programy** | lista programów: kod, nazwa, typ, ostatni przebieg (kod, numer uruchomienia, stan, data), problemy przebiegu (liczba błędów i ostrzeżeń, kolor; podsumowanie w podpowiedzi), folder – sam odczyt projektów (nakładka i gotowość – na ekranie projektu) | nowy program; usuń program (trwale ze wszystkimi danymi, po ostrzeżeniu; folder na dysku zostaje) |
 | **Program** | zakładki: Wskaźniki (wskaźniki programu w grupach Operational EV, Materials, Financial EV; pierwszy wiersz „Status”: źródło ACTUALS struktury – zatwierdzony przebieg albo ostatni import, niezatwierdzone; data danych RABIT, produkcji PZLPROD, waluta), Struktura (nakładka z rozwinięciem P1S, WP, CAM, Cost Category, budżet i daty – `docs/performance-objectives.md`, rozdz. 4.2), Raporty, Słowniki programu, Konfiguracja (Źródła danych, Parametry programu – w tym wybór przebiegu, `docs/slowniki.md`, rozdz. 3), Przebieg (przebieg programu: etapy, macierz reguł, porównanie uruchomień – F06), Foldery | edycja w komórkach struktury (zapis od razu); dwuklik w ACWP / ACWP Hours / Materials / Other – okno „Zmiany ACWP” (F06); dołożenie elementów z kolejnego eksportu SAP; Raport kosztów (Excel) na zakładce Raporty (`docs/model-danych.md`, migracja 013), w projektach CAS także Raport kosztów CES – narzuty CAS w formułach Excela (`docs/slowniki.md`, rozdz. 6.1); struktura do Excela i wczytanie uzupełnionej struktury (WP, CAM, budżet, daty); import źródeł projektu (F05); nowy przebieg, dalsze etapy, potwierdzenie etapu z komentarzem, ponowne wykonanie etapu, porównanie dwóch uruchomień, „Zmiany ACWP” (zakładka Przebieg); edycja słowników projektu w tabeli (Cost Category – pozycje globalne i zmiany projektu, `docs/slowniki.md`, rozdz. 6); pobierz / wczytaj słowniki z Excela |
@@ -209,7 +209,13 @@ rozdz. 4.1).
   (ręczne zamknięcie z wpisem w dzienniku); problem znika też sam, gdy przyczyna zniknie. Problemy importu – tylko
   z ostatniego importu (także trwającego); każdy import ocenia pliki od nowa, więc problemy wcześniejszych importów
   nie są pokazywane.
-- **„Ostatnie zdarzenia”** – przekrój dzienników wszystkich przebiegów: do 60 najnowszych wpisów, po 6 na stronę (‹ ›), treść skrócona do jednej linii (pełna w podpowiedzi).
+- **„Ostatnie zdarzenia”** – przekrój dzienników wszystkich przebiegów: do 60 najnowszych wpisów.
+- **Ekran webowy** (React, `docs/architektura.md`, rozdz. 5.4; dane i akcje jak ekran WPF – `DashboardApi`): karta fazy ma stan
+  jednym słowem i kolorem (najgorsza z etykiet: Wymaga działania / Do sprawdzenia / W porządku / W toku / Brak danych);
+  „Wymaga uwagi” – liczby błędów i ostrzeżeń, filtry poziomu i źródła, wyszukiwanie, „Rozwiązane” po potwierdzeniu;
+  „Ostatnie zdarzenia” – grupy dni (Dzisiaj, Wczoraj, …), pełna treść wpisu, filtr obszaru (6 najczęstszych), wyszukiwanie,
+  po 20 na stronę; panele przewijają się osobno, w wąskim obszarze – jeden pod drugim; powrót na Pulpit odświeża dane.
+  Ekran WPF (`WebUi.LegacyScreens = [ "dashboard" ]`): zdarzenia po 6 na stronę (‹ ›), treść w jednej linii (pełna w podpowiedzi).
 - Dziennik przebiegu: czas, użytkownik, opis – od najnowszego.
 
 ### F11. Moduł CAM – estymacje dla Finansów

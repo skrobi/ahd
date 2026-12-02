@@ -2,9 +2,10 @@
 // (JSON camelCase, wyliczenia jako tekst camelCase, daty ISO 8601). Nowy moduł dopisuje swoje typy w
 // osobnym pliku src/bridge/contracts/<moduł>.ts i dołącza je tutaj.
 import type { AppMethods, AppEvents } from './contracts/app';
+import type { DashboardMethods } from './contracts/dashboard';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 
-export type ApiMethods = AppMethods & PreviewMethods;
+export type ApiMethods = AppMethods & DashboardMethods & PreviewMethods;
 export type ApiEvents = AppEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;

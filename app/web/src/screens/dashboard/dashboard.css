@@ -1,0 +1,265 @@
+/* Pulpit – układ ekranu: karty faz u góry, dwa panele wypełniające wysokość (każdy przewija tylko swoją listę). */
+.dashboard__eyebrow {
+  display: block;
+  margin-top: 2px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.dashboard__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.dashboard__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--gap);
+}
+
+.phase-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px;
+  border-left: 4px solid var(--line);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.phase-card--error { border-left-color: var(--crit); }
+.phase-card--warning { border-left-color: var(--warn); }
+.phase-card--ok { border-left-color: var(--ok); }
+.phase-card--info { border-left-color: var(--info); }
+
+.phase-card--link {
+  cursor: pointer;
+  transition: box-shadow 0.12s, transform 0.12s;
+}
+
+.phase-card--link:hover {
+  box-shadow: var(--shadow-lg);
+}
+
+.phase-card__top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+}
+
+.phase-card__title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  flex: 1;
+}
+
+.phase-card__tag {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+}
+
+.phase-card__subtitle {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.phase-card__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.phase-card__go {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.dashboard__panels {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+.dashboard-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dashboard-panel__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 14px 16px 8px;
+}
+
+.dashboard-panel__header h2 {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  margin: 0 4px 0 0;
+}
+
+.dashboard-panel__tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.dashboard-panel__list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.dashboard-panel__footer {
+  padding: 0 16px 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.problem-list,
+.event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.problem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  border-left: 3px solid transparent;
+}
+
+.problem--error { border-left-color: var(--crit); }
+.problem--warning { border-left-color: var(--warn); }
+
+.problem__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.problem__source {
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+.problem__when {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.problem__text {
+  grid-column: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.problem__resolve {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.event-day__label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 6px 16px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  background: #f6f8f9;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.event {
+  display: flex;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.event__time {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  padding-top: 1px;
+}
+
+.event__body {
+  min-width: 0;
+}
+
+.event__meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--fs-sm);
+}
+
+.event__where {
+  font-weight: 600;
+}
+
+.event__message {
+  overflow-wrap: anywhere;
+}
+
+/* Układ zależy od miejsca na ekran (obszar strony w oknie PZL-EV), nie od szerokości okna. */
+.dashboard {
+  container-type: inline-size;
+  container-name: dashboard;
+}
+
+/* Węższy obszar: panele jeden pod drugim, przewija się cała strona. */
+@container dashboard (max-width: 900px) {
+  .dashboard__panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard__body,
+  .dashboard__panels,
+  .dashboard-panel,
+  .dashboard-panel__list {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+}
+
+/* Niskie okno: bez dopasowania do wysokości – przewija się cała strona. */
+@media (max-height: 620px) {
+  .dashboard__body,
+  .dashboard__panels,
+  .dashboard-panel,
+  .dashboard-panel__list {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+}
