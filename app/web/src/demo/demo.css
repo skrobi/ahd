@@ -1,0 +1,126 @@
+/* Kopia powłoki WPF (Shell/ShellWindow.xaml) tylko dla podglądu – pasek środowiska, menu modułów, obszar strony. */
+.demo-window {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-envbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.demo-brand {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.demo-spacer {
+  flex: 1;
+}
+
+.demo-env {
+  background: var(--warn-soft);
+  color: var(--warn);
+  font: 500 12px var(--mono);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.demo-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.demo-nav {
+  width: 210px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.demo-nav.is-collapsed {
+  width: 64px;
+  padding: 10px 8px;
+}
+
+.demo-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.demo-nav__item:hover {
+  background: var(--surface-2);
+}
+
+.demo-nav__item[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.demo-nav.is-collapsed .demo-nav__item {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.demo-nav.is-collapsed .demo-nav__label,
+.demo-nav.is-collapsed .demo-nav__footer {
+  display: none;
+}
+
+.demo-nav__footer {
+  margin-top: auto;
+  padding: 8px 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.demo-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px 32px 16px;
+  overflow: auto;
+}
+
+.demo-host {
+  height: 100%;
+}
+
+.demo-wpf {
+  max-width: 640px;
+}
+
+.demo-wpf__title {
+  font-size: 20px;
+  margin: 0 0 6px;
+}
+
+@media (max-width: 600px) {
+  .demo-page {
+    padding: 14px 12px 10px;
+  }
+
+  .demo-tagline,
+  .demo-user {
+    display: none;
+  }
+}

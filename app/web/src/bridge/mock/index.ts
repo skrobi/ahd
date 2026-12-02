@@ -1,6 +1,6 @@
 import { appMocks } from './appMocks';
-import { mockTransport } from './mockTransport';
+import { mockTransport, type MockHandler } from './mockTransport';
 import { previewMocks } from './previewMocks';
 
-/** Atrapa wszystkich metod – nowy moduł dopisuje swoje atrapy tutaj. */
-export const createMockTransport = () => mockTransport({ ...appMocks, ...previewMocks });
+/** Atrapa wszystkich metod – nowy moduł dopisuje swoje atrapy tutaj; overrides – np. Shell.Navigate w podglądzie powłoki. */
+export const createMockTransport = (overrides: Record<string, MockHandler> = {}) => mockTransport({ ...appMocks, ...previewMocks, ...overrides });

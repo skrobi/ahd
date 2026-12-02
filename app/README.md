@@ -291,6 +291,7 @@ npm ci            :: pakiety z package-lock.json
 npm run dev       :: ekrany w przeglądarce (http://localhost:5173) z atrapą C# – praca nad wyglądem
 npm test          :: testy logiki ekranów (vitest)
 npm run build     :: dist\ – wbudowywane w PZL-EV.exe przy budowie aplikacji
+npm run build:demo :: dist-demo\pzl-ev-podglad.html – jeden plik do akceptacji: ekrany webowe w kopii powłoki, atrapa C#
 ```
 
 - `build.cmd` wykonuje `npm ci`, `npm test` i `npm run build` przed publikacją; bez npm używa istniejącego `web\dist`

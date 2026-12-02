@@ -842,3 +842,24 @@ th[aria-sort='descending'] .ui-table__sort {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Wąskie okno (np. podgląd obok czatu, tablet pionowo): menu widoków ekranu nad treścią. */
+@media (max-width: 760px) {
+  .ui-page-body {
+    flex-direction: column;
+  }
+
+  .ui-sidebar {
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .ui-sidebar__item {
+    white-space: nowrap;
+  }
+
+  .ui-page-header {
+    flex-direction: column;
+  }
+}
