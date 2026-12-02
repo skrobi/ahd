@@ -1,0 +1,14 @@
+// Typowane kontrakty mostka: metoda → parametry i wynik, zdarzenie → treść. Odpowiadają rekordom C#
+// (JSON camelCase, wyliczenia jako tekst camelCase, daty ISO 8601). Nowy moduł dopisuje swoje typy w
+// osobnym pliku src/bridge/contracts/<moduł>.ts i dołącza je tutaj.
+import type { AppMethods, AppEvents } from './contracts/app';
+import type { PreviewMethods, PreviewEvents } from './contracts/preview';
+
+export type ApiMethods = AppMethods & PreviewMethods;
+export type ApiEvents = AppEvents & PreviewEvents;
+
+export type MethodName = keyof ApiMethods;
+export type EventName = keyof ApiEvents;
+export type ParamsOf<M extends MethodName> = ApiMethods[M]['params'];
+export type ResultOf<M extends MethodName> = ApiMethods[M]['result'];
+export type PayloadOf<E extends EventName> = ApiEvents[E];

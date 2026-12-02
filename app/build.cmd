@@ -16,6 +16,24 @@ rem   set NuGetPackageSourceCredentials_eFOSS=Username=^<NTID^>;Password=^<TOKEN
 if exist "%~dp0eFOSS.local.cmd" call "%~dp0eFOSS.local.cmd"
 if not defined NuGetPackageSourceCredentials_eFOSS echo UWAGA: brak tokenu eFOSS - utworz eFOSS.local.cmd ^(README.md^).
 
+rem Ekrany webowe (React + TypeScript, app\web): npm ci, testy, budowa do app\web\dist - wbudowane w PZL-EV.exe
+rem (docs\architektura.md, rozdz. 5.4). Wymaga Node.js (LTS) z npm na maszynie budujacej; u uzytkownikow NIE jest potrzebny.
+rem Bez npm - uzyty istniejacy app\web\dist (ostrzezenie); bez npm i bez dist - przerwanie.
+where npm >nul 2>&1
+if errorlevel 1 (
+  if exist "web\dist\index.html" (
+    echo UWAGA: brak Node.js / npm - uzyty istniejacy app\web\dist bez przebudowy.
+  ) else (
+    echo Brak Node.js / npm i brak app\web\dist - zainstaluj Node.js LTS ^(README.md, "Ekrany webowe"^). & exit /b 1
+  )
+) else (
+  pushd web
+  call npm ci --no-audit --no-fund || (popd & echo npm ci nieudany - rejestr npm / proxy, patrz README.md. & exit /b 1)
+  call npm test || (popd & echo Testy ekranow webowych nie przeszly - publikacja przerwana. & exit /b 1)
+  call npm run build || (popd & echo Budowa ekranow webowych nieudana. & exit /b 1)
+  popd
+)
+
 dotnet restore src\PzlEv.csproj -r win-x64 || (
   echo.
   echo Restore nieudany. NU1301 = brak polaczenia z eFOSS ^(siec LM / VPN, proxy w konfiguracji NuGet^),

@@ -34,6 +34,8 @@
     <!-- WPF nie wspiera trimmingu – zostawiamy wyłączony. -->
     <PublishTrimmed>false</PublishTrimmed>
     <SatelliteResourceLanguages>pl;en</SatelliteResourceLanguages>
+    <!-- Bez plików dokumentacji pakietów (np. Microsoft.Web.WebView2.*.xml) obok exe – tylko PZL-EV.exe i pzl-ev.json. -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <!-- Reguły stylu z .editorconfig (m.in. przestrzeń nazw = folder) sprawdzane przy budowie. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
@@ -49,6 +51,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Ekrany webowe (React, app/web – npm run build) wbudowane w exe: bez plików obok exe i bez serwera HTTP
+         (WebAssets, docs/architektura.md, rozdz. 5.4). Brak app/web/dist – ostrzeżenie; ekrany webowe pokażą komunikat. -->
+    <EmbeddedResource Include="..\web\dist\**\*" Exclude="..\web\dist\**\*.map" LogicalName="PzlEv.Web.%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="PzlEvWebUiCheck" BeforeTargets="BeforeBuild" Condition="!Exists('..\web\dist\index.html')">
+    <Warning Code="PZLWEB" Text="Brak app\web\dist\index.html – ekrany webowe nie są wbudowane. Zbuduj frontend: cd app\web, npm ci, npm run build (build.cmd robi to sam)." />
+  </Target>
+
+  <ItemGroup>
     <!-- Dokładnie stos docelowy wskazany w założeniach. Wersje dostosuj do
          zatwierdzonego feedu NuGet w PZL (offline cache itp.). -->
     <PackageReference Include="Dapper" Version="2.1.66" />
@@ -56,6 +68,8 @@
     <PackageReference Include="ClosedXML" Version="0.104.2" />
     <PackageReference Include="Serilog" Version="4.2.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <!-- Ekrany webowe: Microsoft Edge WebView2 (kontrolka WPF); wymaga WebView2 Runtime na stanowisku (docs/architektura.md, rozdz. 5.4). -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
   </ItemGroup>
 
   <Import Project="..\ArchitectureRules.targets" />

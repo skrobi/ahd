@@ -17,4 +17,5 @@ public static class ModuleKeys
     public const string Export = "export";
     public const string Administration = "administration";
     public const string Diagnostics = "diagnostics";
+    public const string WebPreview = "web-preview";
 }

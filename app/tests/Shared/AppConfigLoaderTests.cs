@@ -81,4 +81,40 @@ public class AppConfigLoaderTests
     [InlineData("""{ "Env": "TEST", """, "niepoprawny JSON")]
     public void Invalid_configuration_is_reported(string json, string message) =>
         Assert.Contains(message, Assert.Throws<InvalidOperationException>(() => LoadJson(json)).Message);
+
+    [Fact]
+    public void WebUi_section_is_optional_and_read_from_root()
+    {
+        const string env = """ "Env": "TEST", "Environments": { "TEST": { "NetworkRoot": "C:\\x", "Sql": { "Server": "s", "Database": "d", "Schema": "FINOP" } } } """;
+
+        var none = LoadJson("{" + env + "}");
+        Assert.Null(none.WebUi);
+        Assert.False(none.Web.UsesLegacy("import"));
+        Assert.Null(none.Web.DevServerUrl);
+
+        var web = LoadJson("{" + env + """, "WebUi": { "LegacyScreens": [ "Import", "" ], "DevServerUrl": "http://localhost:5173", "DevTools": true } }""");
+        Assert.True(web.Web.UsesLegacy("import"));   // bez wielkości liter; puste pominięte
+        Assert.Equal(["Import"], web.Web.LegacyScreens);
+        Assert.Equal("http://localhost:5173", web.Web.DevServerUrl);
+        Assert.True(web.Web.DevTools);
+
+        // Wzór pzl-ev.json: ekrany webowe z exe, bez narzędzi programisty.
+        var shipped = AppConfigLoader.Load(AppContext.BaseDirectory).Web;
+        Assert.Empty(shipped.LegacyScreens);
+        Assert.Null(shipped.DevServerUrl);
+        Assert.False(shipped.DevTools);
+    }
+
+    [Theory]
+    [InlineData("https://localhost:5173")]
+    [InlineData("http://serwer.firma:5173")]
+    [InlineData("localhost:5173")]
+    public void WebUi_dev_server_must_be_local_http(string url)
+    {
+        var json = """{ "Env": "TEST", "Environments": { "TEST": { "NetworkRoot": "C:\\x", "Sql": { "Server": "s", "Database": "d", "Schema": "FINOP" } } }, "WebUi": { "DevServerUrl": "URL" } }""";
+
+        var ex = Assert.Throws<InvalidOperationException>(() => LoadJson(json.Replace("URL", url)));
+
+        Assert.Contains("DevServerUrl", ex.Message);
+    }
 }

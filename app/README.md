@@ -6,7 +6,8 @@ i nadal służy do sprawdzenia uruchomienia jednego `PZL-EV.exe` z dysku sieciow
 Stan: **Słowniki** (słowniki globalne – F1), **Import RABIT** i **Administracja** (import plików, definicje
 źródeł, parsery, lokalizacje – F2), **Programy** (kreator, Performance Objectives, słowniki
 projektu, foldery – F4), **Przebiegi** (przebieg P0–P2 uruchamia „Nowy przebieg” w zakładce Przebieg
-ekranu projektu, historia – ta sama zakładka – F5), **Pulpit** (stan z bazy, otwarte problemy) i **Diagnostyka**.
+ekranu projektu, historia – ta sama zakładka – F5), **Pulpit** (stan z bazy, otwarte problemy), **Diagnostyka**
+i **Nowy interfejs** (ekran webowy React w WebView2 – fundament modernizacji interfejsu, `docs/architektura.md`, rozdz. 5.4).
 Pozycja menu „Przebiegi” – szablony przebiegów i reguły walidacji. Dane są w bazie MS SQL środowiska
 (sekcja „Konfiguracja i dane”).
 
@@ -279,6 +280,30 @@ pamięć ok. 0,3 GB.
 Pakiety testowe (xUnit) przy pierwszym pobraniu z eFOSS trafiają do zatwierdzenia – do tego czasu `build.cmd`
 pomija testy z ostrzeżeniem.
 
+## Ekrany webowe (app/web)
+
+Nowe ekrany powstają w React + TypeScript i są pokazywane w oknie aplikacji przez Microsoft Edge WebView2
+(`docs/architektura.md`, rozdz. 5.4). Na maszynie budującej potrzebny jest **Node.js LTS (z npm)**; u użytkowników – nie.
+
+```bat
+cd app\web
+npm ci            :: pakiety z package-lock.json
+npm run dev       :: ekrany w przeglądarce (http://localhost:5173) z atrapą C# – praca nad wyglądem
+npm test          :: testy logiki ekranów (vitest)
+npm run build     :: dist\ – wbudowywane w PZL-EV.exe przy budowie aplikacji
+```
+
+- `build.cmd` wykonuje `npm ci`, `npm test` i `npm run build` przed publikacją; bez npm używa istniejącego `web\dist`
+  (ostrzeżenie), bez npm i bez `dist` – przerywa. Budowa w Visual Studio bez `web\dist` – ostrzeżenie `PZLWEB`, ekrany
+  webowe pokażą komunikat.
+- Praca z aplikacją na żywo: `npm run dev` i w `pzl-ev.json` obok exe `"WebUi": { "DevServerUrl": "http://localhost:5173",
+  "DevTools": true }` – ekrany z serwera Vite z odświeżaniem po zapisie, F12 – narzędzia przeglądarki. W wersji dla
+  użytkowników oba ustawienia puste / `false`.
+- Rejestr npm w środowisku LM: pakiety z eFOSS (Nexus) – adres rejestru npm do potwierdzenia (O55); ustaw go w
+  użytkownikowym `.npmrc` (`registry=…`), nie w repozytorium.
+- Wycofanie ekranu webowego bez nowej wersji: `"WebUi": { "LegacyScreens": [ "<klucz modułu>" ] }` – moduł pokaże
+  dotychczasowy ekran WPF.
+
 ## Test stosu (stanowisko użytkownika)
 
 1. Skopiuj `publish\PZL-EV.exe` do folderu na dysku sieciowym, np. `\\serwer\udzial\PZL-EV\_test\`.
@@ -292,6 +317,9 @@ pomija testy z ostrzeżeniem.
    - [ ] konto Windows = Twoje konto AD,
    - [ ] w folderze `.exe` powstał `logs\pzl-ev-*.log` z wpisami startu, listą modułów i – po wejściu
      w Diagnostykę – pakietów (jeśli folder jest tylko do odczytu – aplikacja się nie uruchomi; to też wynik testu),
+   - [ ] menu **Nowy interfejs**: ekran webowy się otwiera, „WebView2 Runtime” pokazuje wersję (brak Runtime – komunikat
+     w miejscu ekranu), „Pulpit” / „Import RABIT” przełączają na ekrany WPF, powrót do „Nowy interfejs” zachowuje stan,
+     „Operacja w tle” pokazuje postęp i anulowanie; w logu wpisy `Bridge web-preview: …`,
    - [ ] pozostałe pozycje menu pokazują ekran zastępczy z dokumentacją i etapami modułu; „Wróć do Pulpitu” wraca.
 4. Powtórz na 2–3 stanowiskach (różni użytkownicy, różne polityki).
 
@@ -304,6 +332,8 @@ pomija testy z ostrzeżeniem.
 | długi pierwszy start | single-file rozpakowuje biblioteki natywne do `%TEMP%\.net` | normalne przy pierwszym uruchomieniu; kolejne szybsze |
 | brak pliku logu | brak prawa zapisu w folderze `.exe` | docelowo log w `%LOCALAPPDATA%` albo w osobnym folderze sieciowym |
 | import: „…was deadlocked on lock resources with another process…” | zapis pliku zakleszczył się z inną sesją bazy (np. ekran Projekty innej osoby, testy na tej samej bazie, zadania serwera na indeksie kolumnowym) | import powtarza zapis pliku sam (do 3 prób, wpis w logu); gdy błąd zostaje – graf zakleszczenia z `system_health` (zapytanie w `docs/zrodla-danych.md`, rozdz. 2) pokaże drugą sesję |
+| ekran webowy: „Brak składnika Microsoft Edge WebView2 Runtime” | Runtime nie zainstalowany albo zablokowany | instalacja „WebView2 Runtime (Evergreen)” przez IT; do tego czasu `WebUi.LegacyScreens` (ekrany WPF) |
+| ekran webowy: „Proces przeglądarki ekranu zakończył się błędem” | awaria / zablokowanie `msedgewebview2.exe` (antywirus, polityka) | „Spróbuj ponownie”; log `logs\pzl-ev-*.log`; wyjątek dla `msedgewebview2.exe` – decyzja IT |
 | błąd restore pakietu przy budowie | brak sieci LM / VPN, brak poświadczeń do eFOSS, zły/wygasły token albo pakiet niedostępny w feedzie | diagnostyka w sekcji „Pakiety NuGet… eFOSS”; jeśli pakietu nie ma w feedzie – lista do zatwierdzenia / lokalny cache |
 
 ## Struktura
@@ -317,6 +347,7 @@ app/
 ├── ArchitectureRules.targets    granice modułów sprawdzane przy każdej budowie (błąd PZLARCH)
 ├── testdata/                    dane wzorcowe z oczekiwanymi sumami (F0.9)
 ├── tests/PzlEv.Tests.csproj     testy logiki (xUnit, net10.0 – bez WPF), testy kontraktu magazynów
+├── web/                         ekrany webowe: React + TypeScript (Vite) – src/screens, src/ui (design system), src/bridge (mostek), src/router
 └── src/
     ├── PzlEv.csproj             net10.0-windows, WPF, pakiety z założeń
     ├── .editorconfig            przestrzeń nazw = folder (IDE0130)
@@ -330,9 +361,11 @@ app/
     │   ├── Diagnostics/         test stosu, konfiguracja środowiska, migracje, sprawdzenie PZLPROD
     │   ├── Projects/            Projekty (F4): kreator, Performance Objectives, słowniki projektu, struktura, przebiegi projektu
     │   ├── Runs/                przebieg programu etapami wg szablonu (RunService, RunWorkflowEngine – bramki; reguły walidacji w SQL – Shared/Models/Pipeline/RunRules*, wykonanie SqlRunStore.RunRule); ekran Przebiegi – szablony i edytor reguł; panel przebiegu programu – etapy, macierz reguł, porównanie uruchomień (RunPanel, kontrakt IRunPanels, RunOverview); ekran „Przebiegi” – szablony w kafelkach, okno Kontrole (RunTemplateService, RunStepTile, RunChecks*); okno „Zmiany ACWP” (AcwpChanges)
+    │   ├── WebPreview/          Nowy interfejs: ekran demonstracyjny ekranów webowych (PreviewApi – metody mostka)
     │   └── Reconciliation/ Progress/ Evm/ Export/   pozostałe moduły: plik wejścia + etapy, bez pozycji w menu
     └── Shared/
-        ├── Utils/Ui/            MVVM, konwertery, okna wyboru pliku, kontrakt modułu, tabela słownika do edycji (WPF)
+        ├── Utils/Ui/            MVVM, konwertery, okna wyboru pliku, kontrakt modułu, tabela słownika do edycji (WPF); Web/ – host WebView2
+        ├── Utils/Web/           mostek ekranów webowych (BridgeRouter), metody wspólne, zasoby z exe (WebAssets)
         ├── Utils/Config|Data|Files|Process/  konfiguracja, baza MS SQL (Data/Sql), dziennik, problemy, Excel/CSV, proces projektu i warianty typów
         ├── Models/              modele wspólne; Db/ – tabele schematu; Sources/ – układy źródeł; Pipeline/ – kontrakt etapu
         └── Views/

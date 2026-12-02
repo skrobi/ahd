@@ -14,6 +14,7 @@ public sealed record NavItem(string Key, string Label, string? Badge)
         ModuleKeys.MasterData => "",
         ModuleKeys.Administration => "",
         ModuleKeys.Diagnostics => "",
+        ModuleKeys.WebPreview => "",
         _ => "",
     };
 }

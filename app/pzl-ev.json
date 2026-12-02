@@ -5,6 +5,16 @@
   // Środowisko: TEST albo PROD – wybiera sekcję z "Environments".
   "Env": "TEST",
 
+  // Ekrany webowe (React w Microsoft Edge WebView2) – wspólne dla środowisk; sekcja opcjonalna (docs\architektura.md, rozdz. 5.4).
+  "WebUi": {
+    // Klucze modułów, które mają pokazać dotychczasowy ekran WPF zamiast nowego, np. [ "import" ] – wycofanie ekranu bez nowej wersji.
+    "LegacyScreens": [],
+    // Tylko programista: ekrany z serwera Vite (app\web: npm run dev), np. "http://localhost:5173". Pusty – zasoby wbudowane w exe.
+    "DevServerUrl": "",
+    // Tylko programista: narzędzia F12 i menu kontekstowe przeglądarki w ekranach webowych.
+    "DevTools": false
+  },
+
   "Environments": {
     "TEST": {
       // Korzeń folderów środowiska (00_Global\RABIT\Do_importu, blokada importu, foldery projektów).

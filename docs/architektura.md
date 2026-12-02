@@ -30,7 +30,7 @@ na dysku sieciowym.
 | Obszar | Rozwiązanie |
 |---|---|
 | Język i platforma | C#, .NET 10 LTS |
-| Interfejs | WPF, wzorzec MVVM |
+| Interfejs | WPF, wzorzec MVVM; nowe ekrany – React + TypeScript w Microsoft Edge WebView2, osadzone w oknie WPF (rozdz. 5.4) |
 | Baza danych | MS SQL Server – centralna baza `PZL_EV`, osobna dla TEST i PROD |
 | Dostęp do bazy | Microsoft.Data.SqlClient i Dapper (wywołania procedur, odczyt widoków); SqlBulkCopy – ładowanie wierszy importu |
 | Excel | ClosedXML – generowanie plików i wymiana słowników; OpenXML SDK – strumieniowy odczyt dużych plików RABIT |
@@ -55,6 +55,9 @@ na dysku sieciowym.
   Dzięki temu wszyscy liczą EV tą samą wersją silnika. Brakujące migracje (schemat starszy niż aplikacja) – pytanie
   przy starcie; użytkownik może odmówić i pracować na starszym schemacie (`app/README.md`).
 - Długie operacje (import, łączenie źródeł) działają w tle z widocznym postępem.
+- Ekrany webowe (rozdz. 5.4) są wbudowane w `PZL-EV.exe` (bez serwera HTTP i plików obok exe); wymagają na stanowisku
+  **Microsoft Edge WebView2 Runtime** (Evergreen – składnik Windows 10/11 aktualizowany przez Windows Update; przy jego
+  braku ekran webowy pokazuje komunikat, pozostałe ekrany działają). Dane przeglądarki – `%LOCALAPPDATA%\PZL-EV\WebView2`.
 - Forma dystrybucji pliku wymaga potwierdzenia testem na stanowisku PZL (O6).
 
 ---
@@ -91,7 +94,7 @@ ani osobnych aplikacji.
 
 | Warstwa | Odpowiedzialność |
 |---|---|
-| UI (WPF) | ekrany i widoki według roli; bez logiki biznesowej |
+| UI (WPF, ekrany webowe) | ekrany i widoki według roli; bez logiki biznesowej – ekran WPF (MVVM) albo ekran webowy (React w WebView2, rozdz. 5.4) |
 | Application | przypadki użycia: uruchamianie etapów, sprawdzanie bramek i roli, obsługa długich operacji |
 | Domain | pojęcia i reguły: projekt, przebieg, rewizja, słowniki, walidacja przy zapisie |
 | Processing | parsery źródeł (wersjonowane) – przekształcenie wierszy pliku do postaci kanonicznej |
@@ -120,6 +123,7 @@ Każdy moduł jest folderem `Modules/<Folder>/` i właścicielem swoich ekranów
 | Export | `Export` | pliki wynikowe, plik dla Cobra | P9 | `docs/funkcjonalnosc.md`, rozdz. 4 |
 | Administration | `Administration` | definicje źródeł, lokalizacje RABIT, role (F08) | – | `docs/zrodla-danych.md`, `docs/uprawnienia.md` |
 | Diagnostyka | `Diagnostics` | test stosu (runtime, pakiety, ścieżka, konto), połączenie z `PZLPROD`, migracje bazy | – | rozdz. 8, `app/README.md` |
+| Nowy interfejs | `WebPreview` | ekran demonstracyjny ekranów webowych: mostek, zdarzenia, błędy, przejścia do ekranów WPF, katalog komponentów (bez danych biznesowych) | – | rozdz. 5.4 |
 
 Kontrola jakości (`META_Problem`; kontrole przebiegu – `RUN_Issue`) i dziennik zdarzeń nie są modułami – to mechanizmy wspólne (`Shared`),
 z których korzysta każdy moduł; pokazują je Pulpit i ekran Przebiegu.
@@ -145,6 +149,8 @@ Shared/
   Utils/Data/                      baza MS SQL (Sql/: połączenie, migracje, dziennik, problemy), czas, użytkownik, blokady operacji, usługi wspólne
   Utils/Files/                     Excel, CSV/TXT, liczby polskie, daty, sygnatura kolumn, SHA-256
   Utils/Mapping/                   klucze porównań kodów elementów P1S / CES (`MappingKeys`: bez spacji i wielkości liter, numery bez zer wiodących)
+  Utils/Web/                       mostek ekranów webowych (BridgeRouter – biała lista metod, koperty JSON), metody wspólne, zasoby z exe (WebAssets) – bez WPF, z testami
+  Utils/Ui/Web/                    host WebView2 ekranu webowego (WebScreen, WebScreenHost, WebViewRuntime) – WPF
   Utils/Dictionaries/              mechanizm słowników (walidacja, zapis z historią, wymiana przez Excel, magazyn SQL) i słowniki globalne – używają go moduły Słowniki i Projekty
   Models/                          modele wspólne, klucze modułów, wynik kontroli (Issue), kontrakt etapu (Pipeline), opisy słowników (Dictionaries), modele `PZLPROD` – struktura P1S i dane produkcji (PzlProd), pracownicy HR (Hr)
   Models/Db/                       wiersze tabel schematu (meta, stg, can, dict) – wspólne jak schemat bazy
@@ -152,6 +158,9 @@ Shared/
   Views/Templates/                 wygląd całej aplikacji: paleta, style, tabele, układ strony
   Views/Partials/                  fragmenty wielokrotnego użytku: pigułka statusu, wynik kontroli, nagłówek ekranu, pasek „Trwa: …” (BusyBar), ekran zastępczy
 ```
+
+Ekrany webowe (rozdz. 5.4) – osobny projekt `app/web/` (React + TypeScript, Vite): `src/screens/<ekran>/` (ekrany),
+`src/ui/` (design system), `src/bridge/` (klient mostka i kontrakty metod), `src/router/` (trasy w części „#” adresu).
 
 Podfolder modułu powstaje dopiero, gdy ma zawartość. Warstwy z rozdz. 5.1 mieszczą się w tym układzie:
 UI – `Views`, `ViewModels`, `Shared/Views`; Application i Processing – `Services`, `Stages`; Domain – `Models`
@@ -209,6 +218,61 @@ uruchomienia, kontrola zapytania, reguły startowe; wykonanie w module Przebiegi
    ekran: `Views/<Moduł>View.xaml`, `ViewModels/<Moduł>ViewModel.cs`.
 5. Jedna linia w `Shell/ModuleCatalog.cs`.
 6. Budowa (`build.cmd`) – reguły zależności i przestrzeni nazw oraz testy muszą przejść.
+
+### 5.4 Ekrany webowe (React w WebView2)
+
+Interfejs jest modernizowany **ekran po ekranie**: moduł może pokazywać ekran WPF (MVVM) albo ekran webowy – React +
+TypeScript w kontrolce Microsoft Edge WebView2. Oba rodzaje działają w tym samym oknie i menu powłoki; powłoka nie
+rozróżnia ich (`IModule.CreateView` zwraca `FrameworkElement`). Logika biznesowa zostaje w C# (serwisy i magazyny modułu
+bez zmian); ekran webowy zastępuje wyłącznie widok i ViewModel.
+
+```text
+ Powłoka WPF (menu modułów)                        PZL-EV.exe
+ ┌───────────────┬───────────────────────────────────────────────────────────────┐
+ │ Pulpit (WPF)  │ WebScreenHost (WebView2)                                      │
+ │ Import  (web) │  React: src/screens/<ekran>  ──postMessage(JSON)──►  BridgeRouter│
+ │ Słowniki(WPF) │  design system src/ui         ◄──odpowiedź / zdarzenie──  (biała lista)
+ │ …             │  zasoby https://pzl-ev.example/ ◄── WebAssets (zasoby w exe)   │──► serwisy modułu
+ └───────────────┴───────────────────────────────────────────────────────────────┘    (C#, bez zmian)
+```
+
+**Mostek** (`Shared/Utils/Web/BridgeRouter`): ekran wywołuje wyłącznie metody zarejestrowane przez moduł
+(„Obszar.Operacja”, np. `Import.GetHistory`); nie ma obiektów hosta w JavaScript, dostępu do SQL ani plików. Wiadomości to
+koperty JSON (tekst): żądanie `{kind:"request", id, method, params}`, anulowanie `{kind:"cancel", id}`, odpowiedź
+`{kind:"response", id, ok, result | error:{code, message}}`, zdarzenie `{kind:"event", event, payload}` (np. `Import.Progress`).
+Dane – rekordy C# (DTO) serializowane camelCase, wyliczenia jako tekst; typy TypeScript odpowiadające rekordom –
+`app/web/src/bridge/contracts/<moduł>.ts`. Parametry z nieznanym polem albo złego typu – błąd `InvalidParams`.
+
+- **Wątki:** metody działają poza wątkiem okna (`Task.Run`); długa operacja zwraca wynik od razu (np. identyfikator)
+  i raportuje postęp i koniec zdarzeniami; anulowanie – osobna metoda (np. `Import.Cancel`) albo `cancel` wywołania.
+- **Błędy:** `BridgeException(kod, komunikat)` – błąd oczekiwany pokazywany użytkownikowi; inny wyjątek – kod `Internal`
+  bez szczegółów (szczegóły w logu). Ekran: powiadomienie z komunikatem, `ErrorBoundary` dla błędu renderowania.
+- **Log:** każde wywołanie – metoda, identyfikator, czas, wynik (bez treści parametrów); błędy JavaScript i wywołań –
+  metoda `App.Log` do logu aplikacji (`logs\pzl-ev-*.log`).
+- **Metody wspólne** każdego ekranu (`CommonBridgeMethods`): `App.GetInfo`, `App.Log`, `Shell.Navigate` (przejście do
+  ekranu innego modułu po kluczu `ModuleKeys` – także do ekranu WPF); zdarzenie `Screen.Activated` (powrót na ekran).
+
+**Bezpieczeństwo hosta** (`Shared/Utils/Ui/Web/WebScreenHost`): zasoby wyłącznie z exe pod `https://pzl-ev.example/`
+z nagłówkiem Content-Security-Policy (`connect-src 'none'` – ekran nie łączy się z siecią), inne adresy i nowe okna
+blokowane, wiadomości spoza tego źródła odrzucane, bez narzędzi F12 i menu przeglądarki (włączane tylko
+`WebUi.DevTools`), bez autouzupełniania i zapisu haseł.
+
+**Zasoby:** `app/web` budowany (`npm run build`) do `app/web/dist` i wbudowany w exe (`EmbeddedResource PzlEv.Web.*`);
+`build.cmd` buduje frontend przed publikacją. Brak WebView2 Runtime, brak zasobów albo awaria procesu przeglądarki –
+komunikat w miejscu ekranu z „Spróbuj ponownie”.
+
+**Wycofanie ekranu:** `pzl-ev.json` → `WebUi.LegacyScreens` (np. `[ "import" ]`) – moduł pokazuje dotychczasowy ekran
+WPF; ekran WPF modułu zostaje w kodzie do akceptacji ekranu webowego.
+
+**Nowy ekran webowy modułu:**
+
+1. Metody mostka modułu: `Modules/<Moduł>/Services/<Moduł>Api.cs` rejestruje metody (`router.Register(...)`) wywołujące
+   istniejące serwisy; DTO – `Modules/<Moduł>/Models/`; testy metod na `BridgeRouter` (bez WPF).
+2. `CreateView`: `WebScreen.Create(context, Key, "<trasa>", api.Register)`; gdy `context.Services.Config.Web.UsesLegacy(Key)` –
+   dotychczasowy widok WPF.
+3. Frontend: kontrakty `src/bridge/contracts/<moduł>.ts` (dołączone w `contracts.ts`), atrapy `src/bridge/mock/`
+   (praca w przeglądarce), ekran `src/screens/<ekran>/` z komponentów `src/ui/components`, trasy w `src/App.tsx`.
+4. Testy: `npm test` (logika ekranu), testy C# metod mostka; `build.cmd`.
 
 ---
 
@@ -343,6 +407,9 @@ wspólnym i nadpisanie w podklasie – bez warunków na typ w modułach.
 | 13 | Etykiety poufności / szyfrowanie plików | do weryfikacji z IT |
 | 14 | Przyrost danych w bazie (wiersze importów co tydzień – dane wszystkich wersji plików zostają) | kompresja kolumnowa `CAN_Row`; sam plik nie jest przechowywany (`docs/model-danych.md`, rozdz. 5.1) |
 | 15 | Wsparcie .NET 10 LTS kończy się w listopadzie 2028 | przejście na kolejną wersję LTS przed tym terminem |
+| 16 | Brak albo zablokowany Microsoft Edge WebView2 Runtime na stanowisku (polityka IT, wyłączone aktualizacje Edge) | komunikat w miejscu ekranu webowego, pozostałe ekrany działają; wersja Runtime na ekranie „Nowy interfejs”; ekran WPF przez `WebUi.LegacyScreens` do czasu akceptacji; potwierdzenie z IT (O54) |
+| 17 | Pakiety npm (React, Vite) niedostępne w eFOSS na maszynie budującej | `build.cmd` używa istniejącego `app/web/dist`, gdy brak npm; potwierdzenie rejestru npm w eFOSS (O55) |
+| 18 | Kontrolka WebView2 jest zawsze nad elementami WPF w swoim obszarze (okno natywne) | okna i komunikaty WPF jako osobne okna; ekran webowy zajmuje cały obszar strony; okna modalne ekranu – w React |
 
 ---
 
@@ -351,4 +418,6 @@ wspólnym i nadpisanie w podklasie – bez warunków na typ w modułach.
 | # | Kwestia |
 |---|---|
 | O5 | Serwer bazy `PZL_EV` – na instancji z `PZLPROD` (odczyt w procedurach między bazami) czy osobny serwer (serwer połączony) |
+| O54 | WebView2 Runtime na stanowiskach PZL: czy jest zainstalowany (wersja Evergreen) i aktualizowany; czy polityka IT nie blokuje `msedgewebview2.exe` ani folderu `%LOCALAPPDATA%\PZL-EV\WebView2`. Sprawdzenie: ekran „Nowy interfejs” (wersja Runtime) albo komunikat w miejscu ekranu |
+| O55 | Rejestr npm w eFOSS (Nexus) dla maszyny budującej: adres i zatwierdzenie pakietów z `app/web/package-lock.json` |
 | O6 | Forma dystrybucji `PZL-EV.exe`. Test na stanowisku PZL: (1) uruchomienie pliku z dysku lokalnego i z udziału sieciowego, potrzeba podpisu kodu; (2) połączenie z MS SQL TEST kontem Windows; (3) odczyt lokalizacji RABIT przez WebDAV; (4) czas załadowania pliku RABIT ok. 85 MB do bazy. Aplikacja `app/` (lista kontrolna testu stosu w `app/README.md`) sprawdza punkt (1) i pakiety z rozdz. 2; punkty (2)–(4) wymagają osobnego testu |
