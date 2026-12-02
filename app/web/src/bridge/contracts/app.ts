@@ -31,6 +31,7 @@ export const ModuleKeys = {
   import: 'import',
   masterData: 'master-data',
   projects: 'projects',
+  cam: 'cam',
   runs: 'runs',
   administration: 'administration',
   diagnostics: 'diagnostics',

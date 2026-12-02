@@ -10,6 +10,7 @@ const modules: Module[] = [
   { key: ModuleKeys.dashboard, label: 'Pulpit', icon: 'grid', doc: 'karty faz globalnych, „Wymaga uwagi”, ostatnie zdarzenia' },
   { key: ModuleKeys.import, label: 'Import RABIT', icon: 'download', doc: 'import źródeł, historia importów – ekran webowy w etapie 2' },
   { key: ModuleKeys.projects, label: 'Programy', icon: 'folder', doc: 'lista programów, kreator, ekran programu' },
+  { key: ModuleKeys.cam, label: 'CAM', icon: 'history', doc: 'estymacje WP, zatwierdzanie, wyniki EV' },
   { key: ModuleKeys.runs, label: 'Przebiegi', icon: 'pulse', doc: 'szablony przebiegów i reguły walidacji' },
   { key: ModuleKeys.masterData, label: 'Słowniki', icon: 'book', doc: 'słowniki globalne, struktura P1S' },
   { key: ModuleKeys.administration, label: 'Administracja', icon: 'settings', doc: 'definicje źródeł, parsery, lokalizacje RABIT' },
