@@ -75,6 +75,16 @@ public sealed class WebScreenHost : Grid
         };
     }
 
+    /// <summary>
+    /// Ekran znów widoczny bez ponownego załadowania (np. moduł przełącza strony WPF / webową) – zdarzenie Screen.Activated,
+    /// jak po powrocie z menu.
+    /// </summary>
+    public void NotifyActivated()
+    {
+        if (_webView is not null)
+            _router.Publish("Screen.Activated", new { screen = _router.Screen });
+    }
+
     private async Task StartAsync()
     {
         _error.Visibility = Visibility.Collapsed;

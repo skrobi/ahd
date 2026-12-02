@@ -8,7 +8,10 @@ using Serilog;
 
 namespace PzlEv.Modules.Projects.ViewModels;
 
-/// <summary>Moduł Projekty – jedna strona naraz: lista, kreator projektu albo ekran projektu. Operacje w tle – Busy.</summary>
+/// <summary>
+/// Moduł Projekty – jedna strona naraz: lista, kreator projektu albo ekran projektu. Operacje w tle – Busy. webList – lista
+/// jako ekran webowy (strona ProjectListWebPage; kreator i ekran programu – WPF).
+/// </summary>
 public sealed class ProjectsViewModel : ObservableObject
 {
     private static readonly ILogger Logger = Log.ForContext("Module", "projects");
@@ -16,13 +19,15 @@ public sealed class ProjectsViewModel : ObservableObject
     private readonly ProjectService _service;
     private readonly IFileDialogs _dialogs;
     private readonly INavigator? _navigator;
+    private readonly bool _webList;
     private object _page = null!;
 
-    public ProjectsViewModel(ProjectService service, IFileDialogs dialogs, INavigator? navigator = null)
+    public ProjectsViewModel(ProjectService service, IFileDialogs dialogs, INavigator? navigator = null, bool webList = false)
     {
         _service = service;
         _dialogs = dialogs;
         _navigator = navigator;
+        _webList = webList;
         ShowList();
     }
 
@@ -41,7 +46,9 @@ public sealed class ProjectsViewModel : ObservableObject
         }
     }
 
-    public void ShowList() => Page = new ProjectListViewModel(_service, _dialogs, Busy, ShowWizard, code => _ = ShowProject(code));
+    public void ShowList() => Page = _webList
+        ? ProjectListWebPage.Instance
+        : new ProjectListViewModel(_service, _dialogs, Busy, ShowWizard, code => _ = ShowProject(code));
 
     public void ShowWizard() => Page = new WizardViewModel(_service, _dialogs, Busy, ShowList, code => _ = ShowProject(code));
 

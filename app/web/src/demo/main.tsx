@@ -5,7 +5,7 @@ import { createMockTransport } from '../bridge/mock';
 import { loadUserSettings } from '../settings/userSettings';
 import '../ui/styles.css';
 import './demo.css';
-import { DemoShell, shellNavigate } from './DemoShell';
+import { DemoShell, shellNavigate, showWpfPage } from './DemoShell';
 
 /**
  * Podgląd do akceptacji poza aplikacją (npm run build:demo → jeden plik HTML): ekrany webowe na atrapie C# z danymi
@@ -15,6 +15,15 @@ window.history.replaceState(null, '', '#/dashboard');
 setBridge(
   new Bridge(
     createMockTransport({
+      'Projects.Open': (params) => {
+        const { code } = params as { code: string };
+        showWpfPage(`Program ${code}`, 'zakładki Wskaźniki, Struktura, Raporty, Słowniki programu, Konfiguracja, Przebieg, Foldery');
+        return true;
+      },
+      'Projects.New': () => {
+        showWpfPage('Nowy program – kreator', '5 kroków: dane programu, Performance Objectives, słowniki, foldery, podsumowanie');
+        return true;
+      },
       'Shell.Navigate': (params) => {
         shellNavigate((params as { moduleKey: string }).moduleKey);
         return true;

@@ -9,7 +9,7 @@ type Module = { key: string; label: string; icon: IconName; route?: string; doc:
 const modules: Module[] = [
   { key: ModuleKeys.dashboard, label: 'Pulpit', icon: 'grid', route: '/dashboard', doc: '' },
   { key: ModuleKeys.import, label: 'Import RABIT', icon: 'download', route: '/import', doc: '' },
-  { key: ModuleKeys.projects, label: 'Programy', icon: 'folder', doc: 'lista programów, kreator, ekran programu' },
+  { key: ModuleKeys.projects, label: 'Programy', icon: 'folder', route: '/projects', doc: '' },
   { key: ModuleKeys.cam, label: 'CAM', icon: 'history', doc: 'estymacje WP, zatwierdzanie, wyniki EV' },
   { key: ModuleKeys.runs, label: 'Przebiegi', icon: 'pulse', doc: 'szablony przebiegów i reguły walidacji' },
   { key: ModuleKeys.masterData, label: 'Słowniki', icon: 'book', doc: 'słowniki globalne, struktura P1S' },
@@ -19,6 +19,12 @@ const modules: Module[] = [
 ];
 
 let navigateHandler: (key: string) => void = () => undefined;
+let wpfPageHandler: (page: { title: string; doc: string } | null) => void = () => undefined;
+
+/** Strona WPF modułu w miejscu ekranu webowego (np. ekran programu otwarty z listy) – w podglądzie zaślepka z „Wróć”. */
+export function showWpfPage(title: string, doc: string): void {
+  wpfPageHandler({ title, doc });
+}
 
 /** Shell.Navigate z ekranu webowego (atrapa) → przełączenie menu, jak INavigator w aplikacji. */
 export function shellNavigate(key: string): void {
@@ -30,6 +36,7 @@ export function DemoShell() {
   // W aplikacji każdy moduł webowy ma własny ekran (WebView2) i zachowuje swój widok; w podglądzie – jeden React,
   // więc adres (#trasa) modułu jest zapamiętywany przy przełączaniu.
   const hashes = useRef<Record<string, string>>({});
+  const [wpfPage, setWpfPage] = useState<{ title: string; doc: string } | null>(null);
   const activeRef = useRef(active);
   const setActive = (key: string) => {
     const previous = activeRef.current;
@@ -39,12 +46,14 @@ export function DemoShell() {
     if (route) window.location.hash = hashes.current[key] ?? `#${route}`;
     activeRef.current = key;
     setActiveKey(key);
+    setWpfPage(null);
   };
   const [collapsed, setCollapsed] = useState(() => window.innerWidth < 720);
   useEffect(() => {
     navigateHandler = (key) => {
       if (modules.some((m) => m.key === key)) setActive(key);
     };
+    wpfPageHandler = setWpfPage;
   });
   const current = modules.find((m) => m.key === active)!;
 
@@ -83,9 +92,18 @@ export function DemoShell() {
         </nav>
         <section className="demo-page">
           {/* Ekran webowy zostaje zamontowany (zachowuje stan), jak ekran modułu w powłoce WPF. */}
-          <div className="demo-host" hidden={!current.route}>
+          <div className="demo-host" hidden={!current.route || wpfPage !== null}>
             <App />
           </div>
+          {current.route && wpfPage && (
+            <div className="ui-card ui-card__body demo-wpf">
+              <h1 className="demo-wpf__title">{wpfPage.title}</h1>
+              <p className="muted">W PZL-EV.exe w tym miejscu otwiera się dotychczasowy ekran WPF ({wpfPage.doc}). „Wróć” na tym ekranie wraca do nowej listy.</p>
+              <button type="button" className="ui-btn ui-btn--primary" onClick={() => setWpfPage(null)}>
+                Wróć do listy programów
+              </button>
+            </div>
+          )}
           {!current.route && (
             <div className="ui-card ui-card__body demo-wpf">
               <h1 className="demo-wpf__title">{current.label}</h1>
