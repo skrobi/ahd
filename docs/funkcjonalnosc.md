@@ -121,8 +121,8 @@ rozdz. 4.1).
 - Historia importów: kto, kiedy, co – widoczna dla wszystkich.
 - **Ekran webowy** (React, `docs/architektura.md`, rozdz. 5.4; ten sam przebieg co ekran WPF – `ImportApi`, logika `ImportService`
   bez zmian). Pliki, których nazwa nie pasuje do maski żadnej definicji źródła (nierozpoznane), ekran pomija wszędzie – w sprawdzeniu,
-  postępie, wyniku, historii i szczegółach importu, razem z ich problemami (w bazie zapisane jak dotąd; ekran WPF i Pulpit pokazują je
-  nadal). Lokalizacje źródeł – w Administracji (na ekranie importu tylko komunikat o lokalizacji niedostępnej).
+  postępie, wyniku, historii i szczegółach importu, razem z ich problemami (w bazie zapisane jak dotąd; ekran WPF importu pokazuje je
+  nadal, Pulpit – nie). Lokalizacje źródeł – w Administracji (na ekranie importu tylko komunikat o lokalizacji niedostępnej).
   Zakładka **Import**: nagłówek „Ostatni import: kiedy (dziś / wczoraj / data), status, numer, kto, czas trwania, Szczegóły”;
   „Importuj” / „Anuluj import”, „Sprawdź źródła”; komunikat, gdy importuje inna osoba (kto i od kiedy). Treść:
   import w toku – „n / m plików” z paskiem postępu i każdy plik do pobrania z krokiem 1–4 (pobieranie, sprawdzenie, zapis do bazy,
@@ -220,8 +220,8 @@ rozdz. 4.1).
 - **Karty faz globalnych** – Import RABIT, Źródła danych, Słowniki globalne; klik w kartę przechodzi do sekcji
   (Import RABIT / Administracja / Słowniki). Jedyna akcja Pulpitu to „Odśwież”; lista projektów jest w module Projekty.
 - **„Wymaga uwagi”** – otwarte problemy (`docs/pipeline-fazy.md`, rozdz. 1.3) i etapy wymagające akcji, m.in.:
-  brak przebiegu w bieżącym tygodniu, etapy z błędem, pliki czekające na potwierdzenie, zmiany po przypięciu,
-  pliki nierozpoznane. Przy problemie – „Rozwiązane”
+  brak przebiegu w bieżącym tygodniu, etapy z błędem, pliki czekające na potwierdzenie, zmiany po przypięciu; bez
+  plików nierozpoznanych (nazwa spoza maski definicji źródeł – `FileDecisions.UnrecognizedCheck`). Przy problemie – „Rozwiązane”
   (ręczne zamknięcie z wpisem w dzienniku); problem znika też sam, gdy przyczyna zniknie. Problemy importu – tylko
   z ostatniego importu (także trwającego); każdy import ocenia pliki od nowa, więc problemy wcześniejszych importów
   nie są pokazywane.

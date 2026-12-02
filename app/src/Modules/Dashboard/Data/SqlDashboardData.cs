@@ -67,7 +67,8 @@ public sealed class SqlDashboardData(AppServices services) : IDashboardDataSourc
 
     /// <summary>
     /// Otwarte problemy (błędy najpierw); problemy importu – tylko ostatniego importu (także trwającego): problemy
-    /// wcześniejszych importów są nieaktualne, bo każdy import ocenia pliki od nowa.
+    /// wcześniejszych importów są nieaktualne, bo każdy import ocenia pliki od nowa. Bez plików nierozpoznanych (spoza maski
+    /// definicji źródeł – FileDecisions.UnrecognizedCheck).
     /// </summary>
     public IReadOnlyList<AttentionItem> Attention()
     {
@@ -75,7 +76,7 @@ public sealed class SqlDashboardData(AppServices services) : IDashboardDataSourc
         using (var connection = services.Sql.Open())
             latest = LastBatch(connection) is { } batch ? ImportBatchRow.ProblemReference(batch.BatchId) : null;
         return services.Problems.Open()
-            .Where(p => p.Level != CheckLevel.Pass)
+            .Where(p => p.Level != CheckLevel.Pass && p.Check != FileDecisions.UnrecognizedCheck)
             .Where(p => p.Reference is not { } reference || !reference.StartsWith(ImportBatchRow.ProblemReferencePrefix, StringComparison.Ordinal) || reference == latest)
             .OrderBy(p => p.Level == CheckLevel.Error ? 0 : 1)
             .ThenByDescending(p => p.Id)

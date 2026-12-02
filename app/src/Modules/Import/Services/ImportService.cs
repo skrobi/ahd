@@ -37,7 +37,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     public const string WillImport = "zostanie zaimportowany";
 
     /// <summary>Kontrola problemu „plik nierozpoznany” (nazwa nie pasuje do maski żadnej definicji) – meta.Problem.Check.</summary>
-    public const string UnrecognizedCheck = "plik nierozpoznany";
+    public const string UnrecognizedCheck = FileDecisions.UnrecognizedCheck;
 
     /// <summary>Początek treści problemu pliku nierozpoznanego (Issue.Message).</summary>
     public const string UnrecognizedPrefix = "Plik nierozpoznany: ";

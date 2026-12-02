@@ -8,7 +8,6 @@ let problems: DashboardProblem[] = [
   { problemId: 412, level: 'error', source: 'Import #87', text: 'ACTUALS_M28_2026-11.xlsx: brak kolumny „Value in Obj. Crcy” – plik nie został załadowany', at: hoursAgo(2) },
   { problemId: 411, level: 'error', source: 'Import #87', text: 'CES_COSTS_S70.csv: 14 wierszy z datą księgowania spoza okresu 2026-11', at: hoursAgo(2.2) },
   { problemId: 405, level: 'error', source: 'Przebieg', text: 'M28 · 2026-T48: etap P2 Walidacja zakończony błędem – 3 reguły ERROR', at: hoursAgo(20) },
-  { problemId: 410, level: 'warning', source: 'Import #87', text: 'RABIT_export_0112.xlsx: plik nierozpoznany – żadna definicja źródła nie pasuje do kolumn', at: hoursAgo(2.1) },
   { problemId: 404, level: 'warning', source: 'Słowniki', text: 'Kursy walut: brak kursu USD/PLN CAS na 2026-12', at: hoursAgo(26) },
   { problemId: 401, level: 'warning', source: 'Przebieg', text: 'S70 · 2026-T48: zmiana po przypięciu – 2 nowe pliki ACTUALS po znaczniku stanu', at: hoursAgo(30) },
   { problemId: 398, level: 'warning', source: 'Mapowanie', text: 'M28: 6 elementów SAP bez przypisania do struktury P1S (Legacy WBS)', at: hoursAgo(52) },
