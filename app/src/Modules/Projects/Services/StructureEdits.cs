@@ -46,7 +46,8 @@ public static class StructureEdits
     public static readonly IReadOnlySet<string> ProductionOverrides = new HashSet<string> { ActualStart, ActualFinish, EtcHours, MaterialEtc };
 
     /// <summary>
-    /// Czy komórkę można zmienić: nazwa i Legacy WBS – węzeł nakładki; WP, CAM, Cost Category – wiersz z kodem P1S;
+    /// Czy komórkę można zmienić: nazwa i Legacy WBS – węzeł nakładki; WP, CAM, Cost Category – wiersz z kluczem WP bez
+    /// innego WP na ścieżce (CanHaveWp);
     /// budżet i daty – wiersz z własnym WP albo z jednym WP w poddrzewie (StructureRow.BudgetWp); kod P1S – węzeł nakładki
     /// (element CES – Legacy WBS, węzeł wirtualny – kod wydzielenia ELEMENT_P1S.NAZWA.CPLGR).
     /// </summary>
@@ -58,7 +59,7 @@ public static class StructureEdits
         {
             Name => row.Kind == GridRowKind.Objective,
             P1s => row.Kind == GridRowKind.Objective,   // węzeł wirtualny – kod wydzielenia ELEMENT_P1S.NAZWA.CPLGR
-            Wp or Cam or CostCategory or Mpk => row.P1s is not null,
+            Wp or Cam or CostCategory or Mpk => CanHaveWp(row),
             _ when ScheduleColumns.Contains(column) => row.BudgetWp is not null,
             _ => false,
         };
@@ -69,7 +70,22 @@ public static class StructureEdits
     /// z kodem P1S bez własnego WP – po zapisie budżet i daty wiersza to jego własny WP.
     /// </summary>
     public static bool CanEditWithNewWp(StructureRow row, string column) =>
-        !Locked.Contains(column) && ScheduleColumns.Contains(column) && row is { P1s: not null, Wp: null };
+        !Locked.Contains(column) && ScheduleColumns.Contains(column) && row.Wp is null && CanHaveWp(row);
+
+    /// <summary>
+    /// WP na każdym poziomie (docs/performance-objectives.md, rozdz. 4.1): wiersz z kluczem WP (kod P1S albo numer
+    /// wirtualny węzła) może mieć WP, gdy na jego ścieżce nie ma innego WP – ani u przodka (WP nadrzędny obejmuje
+    /// poddrzewo), ani w poddrzewie. Wiersz z własnym WP – zawsze (zmiana CAM, odznaczenie).
+    /// </summary>
+    public static bool CanHaveWp(StructureRow row) =>
+        row.WpKey is not null && (row.Wp is not null || (row.InheritedWp is null && row.Wps.Count == 0));
+
+    /// <summary>Powód, dla którego wiersz nie może mieć WP (podpowiedź / komunikat); null – może.</summary>
+    public static string? WpBlocked(StructureRow row) =>
+        CanHaveWp(row) ? null
+        : row.WpKey is null ? "Nowy węzeł – zapisz strukturę, potem zaznacz WP."
+        : row.InheritedWp is not null ? $"Węzeł jest pod WP {row.InheritedWp} – WP nadrzędny obejmuje poddrzewo."
+        : $"W poddrzewie jest WP ({string.Join(", ", row.Wps.Take(3))}{(row.Wps.Count > 3 ? "…" : "")}) – jeden WP na ścieżce drzewa.";
 
     /// <summary>Nazwa kolumny słownika dla kolumny tabeli.</summary>
     public static string DictionaryColumn(string column) => column switch

@@ -15,7 +15,7 @@ import type { LookupOption, StructureColumn, StructureGroup } from '../../../bri
 import { Icon } from '../../../ui/icons';
 import { normalizeText } from '../../../ui/table';
 import type { DropPosition } from '../objectives/tree';
-import { display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, type GridRow } from './model';
+import { ACWP_COLUMNS, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, wpBlocked, type GridRow } from './model';
 
 export const ROW_HEIGHT = 30;
 const HEADER_HEIGHT = 60;
@@ -24,6 +24,9 @@ const HEADER_HEIGHT = 60;
 export type CellChange = { row: GridRow; column: StructureColumn; value: string; previous: string };
 /** Stan komórki w zapisie: zapisywana albo z błędem (powód w podpowiedzi). */
 export type CellState = { value: string; state: 'saving' | 'error'; message?: string };
+/** Menu kontekstowe (PPM) komórki: miejsce, wiersz, kolumna i węzły nakładki zaznaczenia (po kliknięciu). */
+export type GridMenu = { x: number; y: number; row: GridRow; column: StructureColumn; nodes: number[]; rows: GridRow[] };
+const READ_ONLY = 'Podgląd – zmiany wprowadza się w trybie edycji („Edytuj strukturę”).';
 
 type Props = {
   rows: GridRow[];
@@ -43,6 +46,13 @@ type Props = {
   onDrop: (keys: number[], drop: DropPosition) => void;
   canDrop: (keys: number[], parentKey: number | null) => boolean;
   onNotice: (text: string) => void;
+  /** Podgląd: bez edycji komórek, wklejania, przeciągania. */
+  readOnly: boolean;
+  onContextMenu: (menu: GridMenu) => void;
+  /** Dwuklik w komórce tylko do odczytu z akcją (kolumny ACWP – „Zmiany ACWP”). */
+  onCellAction: (row: GridRow, column: StructureColumn) => void;
+  /** Żądanie edycji komórki (nowy węzeł – nazwa, „Zmień nazwę” z PPM); seq – kolejne żądanie. */
+  editRequest: { rowId: string; column: string; seq: number } | null;
 };
 
 type Cell = { r: number; c: number };
@@ -60,7 +70,7 @@ export function StructureGrid(props: Props) {
   const [active, setActive] = useState<Cell>({ r: 0, c: 0 });
   const [anchor, setAnchor] = useState<Cell>({ r: 0, c: 0 });
   const [editing, setEditing] = useState<{ cell: Cell; value: string; error?: string } | null>(null);
-  const [drag, setDrag] = useState<{ keys: number[]; target: { index: number; kind: 'before' | 'after' | 'inside' } | null } | null>(null);
+  const [drag, setDrag] = useState<{ keys: number[]; target: { index: number; kind: 'before' | 'after' | 'inside' | 'root-end' } | null } | null>(null);
 
   // Zwinięta grupa kolumn – widać tylko jej pierwszą kolumnę (nagłówek grupy zostaje).
   const visibility = useMemo(() => {
@@ -164,7 +174,7 @@ export function StructureGrid(props: Props) {
   const canEdit = (r: number, c: number) => {
     const row = visibleRows[r]?.original;
     const col = meta(c);
-    return !!row && !!col.editor && row.editable.includes(col.key);
+    return !props.readOnly && !!row && !!col.editor && row.editable.includes(col.key);
   };
 
   /** Wartość wpisana / wklejona → wartość do zapisu; null – niepoprawna dla kolumny. */
@@ -191,6 +201,7 @@ export function StructureGrid(props: Props) {
   };
 
   const change = (cells: Array<{ r: number; c: number; text: string }>, parsed = false) => {
+    if (props.readOnly) return props.onNotice(READ_ONLY);
     const changes: CellChange[] = [];
     let skipped = 0;
     let invalid = 0;
@@ -221,7 +232,15 @@ export function StructureGrid(props: Props) {
 
   const startEdit = (cell: Cell, initial?: string) => {
     if (!canEdit(cell.r, cell.c)) {
-      props.onNotice(meta(cell.c).editor ? 'Tej komórki nie można zmienić w tym wierszu (np. budżet – wiersz z WP).' : 'Kolumna tylko do odczytu – wartość z danych (PZLPROD, ACTUALS) albo wyliczona.');
+      const data = visibleRows[cell.r]?.original;
+      const col = meta(cell.c);
+      if (data && ACWP_COLUMNS.includes(col.key) && !data.candidate) return props.onCellAction(data, col);
+      if (props.readOnly) return props.onNotice(READ_ONLY);
+      const blocked = data && ['Wp', 'Cam', 'CostCategory', 'Mpk'].includes(col.key) ? wpBlocked(data.row) : undefined;
+      props.onNotice(
+        data?.candidate ? 'Nowy element z ACTUALS – dodaj go do struktury (PPM → „Dodaj do struktury”).'
+        : blocked ?? (col.editor ? 'Tej komórki nie można zmienić w tym wierszu (np. budżet – wiersz z WP).' : 'Kolumna tylko do odczytu – wartość z danych (PZLPROD, ACTUALS) albo wyliczona.'),
+      );
       return;
     }
     const col = meta(cell.c);
@@ -261,7 +280,19 @@ export function StructureGrid(props: Props) {
       if (row.getCanExpand()) row.toggleExpanded(key === 'ArrowRight');
       return;
     }
-    if (e.altKey) return; // Alt+↑/↓ – kolejność węzłów (pasek poleceń)
+    if (e.altKey) return; // Alt+↑/↓ – kolejność węzłów (polecenia drzewa)
+    if (key === 'Escape') {
+      // Odznacz – zakres zaznaczenia do aktywnej komórki.
+      if (range.r1 !== range.r2 || range.c1 !== range.c2) handled();
+      setAnchor(active);
+      return;
+    }
+    if (key === 'ContextMenu' || (shift && key === 'F10')) {
+      handled();
+      const el = scroller.current?.querySelector('.sg__td.is-active')?.getBoundingClientRect();
+      if (row && el) openMenu(el.left + 8, el.bottom, active.r, active.c);
+      return;
+    }
     const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 300) / ROW_HEIGHT) - 2);
     const moves: Record<string, Cell> = {
       ArrowDown: { r: active.r + 1, c: active.c },
@@ -328,6 +359,7 @@ export function StructureGrid(props: Props) {
   const onPaste = (e: ClipboardEvent) => {
     if (editing) return;
     e.preventDefault();
+    if (props.readOnly) return props.onNotice(READ_ONLY);
     const block = parseTsv(e.clipboardData.getData('text/plain'));
     if (block.length === 0) return;
     const cells: Array<{ r: number; c: number; text: string }> = [];
@@ -349,7 +381,7 @@ export function StructureGrid(props: Props) {
   };
   const startDrag = (e: ReactPointerEvent, r: number) => {
     const node = visibleRows[r]?.original.node;
-    if (!node) return;
+    if (!node || props.readOnly) return;
     e.preventDefault();
     e.stopPropagation();
     const keys = selectedNodes.includes(node.key) ? selectedNodes : [node.key];
@@ -360,7 +392,8 @@ export function StructureGrid(props: Props) {
     setDrag({ keys, target: null });
     scroller.current?.setPointerCapture(e.pointerId);
   };
-  const dropOf = (index: number, kind: 'before' | 'after' | 'inside'): DropPosition | null => {
+  const dropOf = (index: number, kind: 'before' | 'after' | 'inside' | 'root-end'): DropPosition | null => {
+    if (kind === 'root-end') return { kind };
     const target = visibleRows[index]?.original;
     if (!target?.node) return null;
     return { kind, targetKey: target.node.key };
@@ -377,7 +410,8 @@ export function StructureGrid(props: Props) {
     if (e.clientY < rect.top + HEADER_HEIGHT + 24) el.scrollTop -= 12;
     else if (e.clientY > rect.bottom - 24) el.scrollTop += 12;
     const { index, fraction } = rowAt(e.clientY);
-    const kind = fraction < 0.28 ? 'before' : fraction > 0.72 ? 'after' : 'inside';
+    // Pod ostatnim wierszem – strefa „na najwyższy poziom (na koniec)”.
+    const kind = index >= visibleRows.length ? 'root-end' : fraction < 0.28 ? 'before' : fraction > 0.72 ? 'after' : 'inside';
     const drop = dropOf(index, kind);
     const ok = drop && !drag.keys.includes(drop.kind === 'root-end' ? -1 : drop.targetKey) && props.canDrop(drag.keys, parentOf(drop));
     setDrag({ ...drag, target: ok ? { index, kind } : null });
@@ -394,6 +428,29 @@ export function StructureGrid(props: Props) {
     }
   };
 
+  // ---------- menu kontekstowe ----------
+  const openMenu = (x: number, y: number, r: number, c: number) => {
+    const inside = r >= range.r1 && r <= range.r2 && c >= range.c1 && c <= range.c2;
+    if (!inside) goTo({ r, c });
+    const rows: GridRow[] = [];
+    if (inside) for (let i = range.r1; i <= range.r2; i++) rows.push(visibleRows[i]!.original);
+    else rows.push(visibleRows[r]!.original);
+    props.onContextMenu({ x, y, row: visibleRows[r]!.original, column: meta(c), rows, nodes: rows.flatMap((x) => (x.node ? [x.node.key] : [])) });
+  };
+
+  // Żądanie edycji komórki z zewnątrz (nowy węzeł – nazwa; „Zmień nazwę”).
+  const handledRequest = useRef(0);
+  useEffect(() => {
+    const req = props.editRequest;
+    if (!req || req.seq === handledRequest.current) return;
+    const r = visibleRows.findIndex((x) => x.id === req.rowId);
+    const c = leaves.findIndex((l) => l.id === req.column);
+    if (r < 0 || c < 0) return;
+    handledRequest.current = req.seq;
+    goTo({ r, c });
+    if (canEdit(r, c)) setEditing({ cell: { r, c }, value: rawValue(visibleRows[r]!.original.row, meta(c)) });
+  });
+
   const headerGroups = table.getHeaderGroups();
   const frozen = leaves[0]?.getSize() ?? 300;
   const items = virtualizer.getVirtualItems();
@@ -401,7 +458,7 @@ export function StructureGrid(props: Props) {
   return (
     <div
       ref={scroller}
-      className={`sg${drag ? ' is-dragging' : ''}`}
+      className={`sg${drag ? ' is-dragging' : ''}${props.readOnly ? ' is-readonly' : ''}`}
       tabIndex={0}
       role="grid"
       aria-rowcount={visibleRows.length}
@@ -412,7 +469,7 @@ export function StructureGrid(props: Props) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
     >
-      <div className="sg__inner" style={{ width: totalWidth, height: HEADER_HEIGHT + virtualizer.getTotalSize() }}>
+      <div className="sg__inner" style={{ width: totalWidth, height: HEADER_HEIGHT + virtualizer.getTotalSize() + (drag ? 2 * ROW_HEIGHT : 0) }}>
         <div className="sg__head" style={{ width: totalWidth }}>
           {headerGroups.map((hg, level) => (
             <div key={hg.id} className={`sg__head-row${level === 0 ? ' is-groups' : ''}`}>
@@ -479,6 +536,7 @@ export function StructureGrid(props: Props) {
                 data.row.isVirtual && 'is-virtual',
                 data.row.isGreyed && 'is-greyed',
                 data.pending && 'is-pending',
+                data.candidate && 'is-candidate',
                 tone && `tone-${tone}`,
                 dropHere && `drop-${dropHere}`,
               ]
@@ -494,7 +552,8 @@ export function StructureGrid(props: Props) {
                 const isActive = active.r === r && active.c === c;
                 const state = cellStates.get(cellKey(data.id, col.key));
                 const isEditing = editing && editing.cell.r === r && editing.cell.c === c;
-                const editable = !!col.editor && data.editable.includes(col.key);
+                const editable = !props.readOnly && !!col.editor && data.editable.includes(col.key);
+                const blocked = !props.readOnly && col.key === 'Wp' && !data.candidate && !editable ? wpBlocked(data.row) : undefined;
                 const classes = [
                   'sg__td',
                   c === 0 && 'is-frozen',
@@ -515,7 +574,13 @@ export function StructureGrid(props: Props) {
                     role="gridcell"
                     data-col={col.key}
                     aria-selected={selected}
-                    title={state?.message ?? (col.key === 'Gaps' ? (data.row.gap ?? undefined) : col.key === 'Name' ? (data.row.note ?? data.row.name) : undefined)}
+                    title={
+                      state?.message ??
+                      (col.key === 'Gaps' ? (data.row.gap ?? undefined)
+                      : col.key === 'Name' ? (data.candidate ? `Nowy element PSP z ACTUALS (nie ma go w nakładce) – pod „${data.candidate.parentName}”. PPM → „Dodaj do struktury”.` : (data.row.note ?? data.row.name))
+                      : col.key === 'Wp' ? (data.row.wp ? `WP ${data.row.wp}${data.row.wp.startsWith('V-') ? ' (numer wirtualny węzła)' : ''}` : blocked)
+                      : ACWP_COLUMNS.includes(col.key) && !data.candidate ? 'Dwuklik – „Zmiany ACWP”' : undefined)
+                    }
                     onPointerDown={(e) => {
                       if (e.button !== 0 || isEditing) return;
                       focusGrid();
@@ -523,6 +588,12 @@ export function StructureGrid(props: Props) {
                       else goTo({ r, c });
                     }}
                     onDoubleClick={() => startEdit({ r, c })}
+                    onContextMenu={(e) => {
+                      if (isEditing) return;
+                      e.preventDefault();
+                      focusGrid();
+                      openMenu(e.clientX, e.clientY, r, c);
+                    }}
                   >
                     {isEditing ? (
                       <CellEditor
@@ -538,9 +609,11 @@ export function StructureGrid(props: Props) {
                         }}
                       />
                     ) : c === 0 ? (
-                      <NameCell row={row} data={data} onDragStart={(e) => startDrag(e, r)} />
+                      <NameCell row={row} data={data} readOnly={props.readOnly} onDragStart={(e) => startDrag(e, r)} />
                     ) : col.editor === 'check' ? (
-                      <span className={`sg__check${data.row.wp ? ' is-on' : ''}`}>{data.row.wp ? <Icon name="check" /> : editable ? <span className="sg__check-box" /> : null}</span>
+                      <span className={`sg__check${data.row.wp ? ' is-on' : ''}`}>
+                        {data.row.wp ? <Icon name="check" /> : editable ? <span className="sg__check-box" /> : blocked && data.row.inheritedWp ? <span className="sg__check-inherited">↑</span> : null}
+                      </span>
                     ) : col.key === 'Gaps' && data.row.gap ? (
                       <span className="sg__gap">⚠</span>
                     ) : col.editor && col.editor in lookups ? (
@@ -554,7 +627,15 @@ export function StructureGrid(props: Props) {
             </div>
           );
         })}
-        {drag?.target && drag.target.kind !== 'inside' && (
+        {drag && (
+          <div
+            className={`sg__root-drop${drag.target?.kind === 'root-end' ? ' is-target' : ''}`}
+            style={{ top: HEADER_HEIGHT + virtualizer.getTotalSize() + 4, left: 0, width: Math.min(totalWidth, (scroller.current?.clientWidth ?? frozen) - 4) }}
+          >
+            ⤒ Upuść tutaj – na najwyższy poziom struktury (na koniec)
+          </div>
+        )}
+        {drag?.target && drag.target.kind !== 'inside' && drag.target.kind !== 'root-end' && (
           <div
             className="sg__drop-line"
             style={{
@@ -570,11 +651,11 @@ export function StructureGrid(props: Props) {
   );
 }
 
-function NameCell({ row, data, onDragStart }: { row: Row<GridRow>; data: GridRow; onDragStart: (e: ReactPointerEvent) => void }) {
+function NameCell({ row, data, readOnly, onDragStart }: { row: Row<GridRow>; data: GridRow; readOnly: boolean; onDragStart: (e: ReactPointerEvent) => void }) {
   const canExpand = row.getCanExpand();
   return (
     <span className="sg__name" style={{ paddingLeft: row.depth * 18 }}>
-      {data.node ? (
+      {data.node && !readOnly ? (
         <span className="sg__grip" onPointerDown={onDragStart} title="Przeciągnij, aby przenieść węzeł (z zaznaczonymi)" aria-hidden="true">
           ⋮⋮
         </span>
@@ -595,10 +676,11 @@ function NameCell({ row, data, onDragStart }: { row: Row<GridRow>; data: GridRow
       >
         <Icon name={row.getIsExpanded() ? 'down' : 'next'} />
       </button>
-      <span className={`sg__kind${data.row.isVirtual ? ' is-virtual' : data.row.kind === 'p1s' ? ' is-p1s' : ''}`}>
-        <Icon name={data.row.isVirtual ? 'folder' : data.row.kind === 'p1s' ? 'layers' : 'file'} />
+      <span className={`sg__kind${data.candidate ? ' is-candidate' : data.row.isVirtual ? ' is-virtual' : data.row.kind === 'p1s' ? ' is-p1s' : ''}`}>
+        <Icon name={data.candidate ? 'sparkle' : data.row.isVirtual ? 'folder' : data.row.kind === 'p1s' ? 'layers' : 'file'} />
       </span>
       <span className="sg__label">{data.row.name}</span>
+      {data.candidate && <span className="sg__badge">nowy</span>}
       {data.pending && <span className="sg__flag is-new" title="Nowy węzeł – sumy po zapisie struktury" />}
       {data.moved && <span className="sg__flag is-moved" title="Zmieniony w strukturze – niezapisany" />}
     </span>

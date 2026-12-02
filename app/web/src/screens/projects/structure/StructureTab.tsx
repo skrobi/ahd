@@ -2,27 +2,33 @@ import type { ExpandedState } from '@tanstack/react-table';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { bridge } from '../../../bridge/bridge';
 import type { ObjectivesIssue } from '../../../bridge/contracts/objectives';
-import type { StructureView } from '../../../bridge/contracts/structure';
+import type { NewElementCandidate, StructureColumn, StructureFileSummary, StructureView } from '../../../bridge/contracts/structure';
 import { useUserSetting } from '../../../settings/userSettings';
-import { Alert, Button, LoadingIndicator, Modal, SearchInput, StatusBadge, useNotify } from '../../../ui/components';
+import { Alert, Button, LoadingIndicator, Menu, MenuButton, Modal, SearchInput, StatusBadge, useNotify, type MenuItem } from '../../../ui/components';
 import { plural } from '../../dashboard/dashboard';
 import { addNode, canMove, children, dropTarget, group, localIssues, moveNodes, newKey, outdent, removeNodes, shift, updateNode, virtualNode } from '../objectives/tree';
 import { useObjectivesDraft } from '../objectives/useObjectivesDraft';
-import { ElementDialog, MoveDialog } from './dialogs';
-import { composeRows } from './model';
-import { cellKey, StructureGrid, type CellChange, type CellState } from './StructureGrid';
+import type { Tree } from '../objectives/tree';
+import { ElementDialog, HelpDialog, MoveDialog, StructureFileDialog } from './dialogs';
+import { ACWP_COLUMNS, composeRows, wpBlocked, type GridRow } from './model';
+import { cellKey, StructureGrid, type CellChange, type CellState, type GridMenu } from './StructureGrid';
 import './structure.css';
 
 /** Wpis historii cofania: zmiana drzewa (cofa wersja robocza) albo komórki zapisane w bazie (cofnięcie zapisuje poprzednie wartości). */
 type Action = { kind: 'tree' } | { kind: 'cells'; changes: CellChange[] };
 
 const expandedByCode = new Map<string, ExpandedState>();
+/** Tryb edycji per program (przeżywa przełączanie zakładek – jak wersja robocza drzewa). */
+const editingByCode = new Map<string, boolean>();
+type Confirm = { title: string; body: string; label: string; danger?: boolean; run: () => void };
 const SAVE_DELAY = 250;
 
 /**
  * Zakładka Struktura ekranu programu: jedna tabela – nakładka Performance Objectives z rozwinięciem P1S i kolumnami WP, CAM,
- * Cost Category, Baseline, Schedule, Operational EV, Materials, Financial EV. Komórki (WP, CAM, budżet, daty…) zapisują się od
- * razu; zmiany drzewa (przeciąganie, kolejność, grupy, węzły wirtualne, nazwa i P1S węzła) – „Zapisz strukturę”.
+ * Cost Category, Baseline, Schedule, Operational EV, Materials, Financial EV.
+ * Podgląd – tylko przeglądanie (wyszukiwanie, kopiowanie, Excel, „Zmiany ACWP”). Tryb edycji („Edytuj strukturę”): komórki (WP,
+ * CAM, budżet, daty…) zapisują się od razu; zmiany drzewa (przeciąganie, polecenia z menu PPM, węzły wirtualne, nazwa, element CES
+ * i P1S węzła, nowe elementy z ACTUALS, Excel Performance Objectives) – „Zapisz strukturę”.
  */
 export function StructureTab({ code, onClassic }: { code: string; onClassic: () => void }) {
   const draft = useObjectivesDraft(code);
@@ -38,9 +44,18 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
-  const [elementOpen, setElementOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [confirmWp, setConfirmWp] = useState<CellChange[] | null>(null);
+  const [editing, setEditingState] = useState(() => editingByCode.get(code) ?? false);
+  const [menu, setMenu] = useState<GridMenu | null>(null);
+  const [editRequest, setEditRequest] = useState<{ rowId: string; column: string; seq: number } | null>(null);
+  const [elementParent, setElementParent] = useState<number | null | undefined>(undefined);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [fileSummary, setFileSummary] = useState<StructureFileSummary | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [hidden, setHidden] = useUserSetting<string[]>('structure.hiddenColumns', ['PerformanceObligation']);
   const [history, setHistory] = useState<Action[]>([]);
   const [future, setFuture] = useState<Action[]>([]);
   const [expanded, setExpandedState] = useState<ExpandedState>(() => expandedByCode.get(code) ?? {});
@@ -48,6 +63,16 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
   const [widths, setWidths] = useUserSetting<Record<string, number>>('structure.widths', {});
   const queue = useRef<CellChange[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const setEditing = (on: boolean) => {
+    editingByCode.set(code, on);
+    setEditingState(on);
+    setNotice('');
+  };
+  // Niezapisane zmiany drzewa (np. po powrocie na zakładkę) – zawsze w trybie edycji.
+  useEffect(() => {
+    if (draft.changes > 0 && !editing) setEditing(true);
+  }, [draft.changes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setExpanded = (e: ExpandedState) => {
     expandedByCode.set(code, e);
@@ -74,7 +99,19 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
   useEffect(() => void load(), [load]);
 
   const tree = draft.tree;
-  const rows = useMemo(() => (view ? composeRows(view.rows, tree, draft.original ?? view.nodes) : []), [view, tree, draft.original]);
+  const rows = useMemo(
+    () => (view ? composeRows(view.rows, tree, draft.original ?? view.nodes, editing, view.candidates ?? []) : []),
+    [view, tree, draft.original, editing],
+  );
+  // Kolumny: ukryte przez użytkownika pominięte; w trybie edycji element CES węzła – edytowalny (drzewo robocze).
+  const columns = useMemo<StructureColumn[]>(
+    () => (view ? view.columns.filter((c) => c.key === 'Name' || !hidden.includes(c.key)).map((c) => (editing && c.key === 'WbsElement' ? { ...c, editor: 'text' } : c)) : []),
+    [view, hidden, editing],
+  );
+  const candidates = useMemo(() => {
+    const inTree = new Set((tree ?? []).map((n) => n.wbsElement?.toUpperCase()));
+    return (view?.candidates ?? []).filter((c) => !inTree.has(c.wbsElement.toUpperCase()));
+  }, [view, tree]);
   const local = useMemo(() => (tree ? localIssues(tree) : []), [tree]);
 
   // Kontrola nakładki w C# po zmianach drzewa (element w nakładce innego programu itd.).
@@ -139,16 +176,22 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
     if (log) record({ kind: 'cells', changes });
   };
 
-  /** Zmiany z tabeli: nazwa i P1S węzła nakładki – drzewo robocze; pozostałe komórki – zapis od razu (odznaczenie WP z budżetem – potwierdzenie). */
+  /** Zmiany z tabeli: nazwa, element CES i P1S węzła nakładki – drzewo robocze; pozostałe komórki – zapis od razu (odznaczenie WP z budżetem – potwierdzenie). */
   const onChange = (changes: CellChange[]) => {
-    if (!tree) return;
+    if (!tree || !editing) return;
     let next = tree;
     const cells: CellChange[] = [];
     for (const c of changes) {
-      if (c.row.node && (c.column.key === 'Name' || c.column.key === 'P1s')) {
-        if (c.column.key === 'Name' && !c.value.trim()) continue;
-        next = updateNode(next, c.row.node.key, c.column.key === 'Name' ? { name: c.value.trim() } : { legacyWbs: c.value.trim() || null });
-      } else if (!c.row.pending) cells.push(c);
+      const key = c.column.key;
+      if (c.row.node && (key === 'Name' || key === 'P1s' || key === 'WbsElement')) {
+        const v = c.value.trim();
+        if ((key === 'Name' || key === 'WbsElement') && !v) continue;
+        if (key === 'WbsElement' && next.some((n) => n.key !== c.row.node!.key && n.wbsElement?.toUpperCase() === v.toUpperCase())) {
+          setNotice(`Element CES ${v} już jest w nakładce.`);
+          continue;
+        }
+        next = updateNode(next, c.row.node.key, key === 'Name' ? { name: v } : key === 'WbsElement' ? { wbsElement: v } : { legacyWbs: v || null });
+      } else if (!c.row.pending && !c.row.candidate) cells.push(c);
     }
     applyTree(next);
     const risky = cells.filter((c) => c.column.key === 'Wp' && c.value === 'false' && (c.row.row['bac'] || c.row.row['bacHours'] || c.row.row['start']));
@@ -180,21 +223,96 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
     if (!tree) return;
     const parentKey = single ? (single.parentKey ?? null) : null;
     const index = single ? children(tree, parentKey).findIndex((n) => n.key === single.key) + 1 : Number.MAX_SAFE_INTEGER;
-    applyTree(addNode(tree, virtualNode(newKey(tree), parentKey, 'Nowy węzeł'), index));
-    setNotice('Dodano węzeł wirtualny – wpisz nazwę w kolumnie WBS Name (Enter / F2).');
+    addVirtualAt(parentKey, index);
   };
-  const doGroup = () => {
-    if (!tree || sel.length === 0) return;
-    const result = group(tree, sel, 'Nowa grupa');
+  const doGroupKeys = (keys: number[]) => {
+    if (!tree || keys.length === 0) return;
+    const result = group(tree, keys, 'Nowa grupa');
     applyTree(result.tree);
-    if (result.groupKey != null) setExpanded({ ...(expanded as Record<string, boolean>), [`po:${result.groupKey}`]: true });
-    setNotice(`Zgrupowano ${plural(sel.length, 'węzeł', 'węzły', 'węzłów')} w „Nowa grupa” – zmień nazwę w kolumnie WBS Name.`);
+    if (result.groupKey != null) {
+      setExpanded({ ...(expanded === true ? {} : expanded), [`po:${result.groupKey}`]: true });
+      setEditRequest({ rowId: `po:${result.groupKey}`, column: 'Name', seq: Date.now() });
+    }
+    setNotice(`Zgrupowano ${plural(keys.length, 'węzeł', 'węzły', 'węzłów')} w „Nowa grupa” – wpisz nazwę.`);
   };
-  const doRemove = () => {
-    if (!tree || sel.length === 0) return;
-    applyTree(removeNodes(tree, sel));
-    notify({ tone: 'info', title: `Usunięto ${plural(sel.length, 'węzeł', 'węzły', 'węzłów')} ze struktury`, message: 'Elementy podrzędne przeszły poziom wyżej. Ctrl+Z – cofnij.' });
+  const doRemoveKeys = (keys: number[]) => {
+    if (!tree || keys.length === 0) return;
+    applyTree(removeNodes(tree, keys));
+    notify({ tone: 'info', title: `Usunięto ${plural(keys.length, 'węzeł', 'węzły', 'węzłów')} ze struktury`, message: 'Elementy podrzędne przeszły poziom wyżej. Ctrl+Z – cofnij.' });
   };
+  const doGroup = () => doGroupKeys(sel);
+  const doRemove = () => doRemoveKeys(sel);
+
+  /** Nowy węzeł wirtualny: obok zaznaczonego (Insert) albo wewnątrz węzła (PPM) – od razu edycja nazwy. */
+  const addVirtualAt = (parentKey: number | null, index: number) => {
+    if (!tree) return;
+    const key = newKey(tree);
+    applyTree(addNode(tree, virtualNode(key, parentKey, 'Nowy węzeł'), index));
+    if (parentKey != null) setExpanded({ ...(expanded === true ? {} : expanded), [`po:${parentKey}`]: true });
+    setEditRequest({ rowId: `po:${key}`, column: 'Name', seq: Date.now() });
+    setNotice('Dodano węzeł wirtualny – wpisz nazwę.');
+  };
+  /** Nowe elementy PSP z ACTUALS → elementy CES pod węzłem rodzica (nazwa = element; do zmiany), zapis – „Zapisz strukturę”. */
+  const addCandidates = (list: NewElementCandidate[]) => {
+    if (!tree || list.length === 0) return;
+    let next: Tree = tree;
+    for (const c of list) {
+      if (next.some((n) => n.wbsElement?.toUpperCase() === c.wbsElement.toUpperCase())) continue;
+      next = addNode(next, { ...virtualNode(newKey(next), c.parentKey, c.wbsElement), isVirtual: false, wbsElement: c.wbsElement, projectDefinition: c.wbsElement.split('.')[0] ?? null, legacyWbs: null }, Number.MAX_SAFE_INTEGER);
+    }
+    applyTree(next);
+    setNotice(`Dodano ${plural(list.length, 'nowy element', 'nowe elementy', 'nowych elementów')} z ACTUALS – zmień nazwy, zapisz strukturę.`);
+  };
+  const moveTo = (direction: -1 | 1 | 'first' | 'last', keys = sel) => tree && applyTree(shift(tree, keys, direction));
+
+  // ---------- pliki (okna otwiera C#) ----------
+  const runFile = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label);
+    try {
+      await fn();
+    } catch (error) {
+      notifyError(`${label} – nie powiodło się`, error);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const exportExcel = () =>
+    runFile('Pobierz do Excela', async () => {
+      const r = await bridge().call('Projects.ExportStructure', { code }, { timeoutMs: 10 * 60_000 });
+      notify({ tone: r.done ? 'ok' : 'info', title: r.done ? 'Pobrano strukturę do Excela' : 'Pobieranie anulowane', message: r.path ? `${r.message} ${r.path}` : r.message });
+    });
+  const readStructureFile = () =>
+    runFile('Wczytaj strukturę z Excela', async () => {
+      const r = await bridge().call('Projects.ReadStructureFile', { code }, { timeoutMs: 10 * 60_000 });
+      if (r.done && r.token) setFileSummary(r);
+      else notify({ tone: r.done ? 'info' : 'info', title: r.done ? 'Brak zmian' : 'Wczytywanie anulowane', message: [r.message, ...r.problems.slice(0, 3)].join(' · ') });
+    });
+  const applyStructureFile = () =>
+    runFile('Zapis struktury z pliku', async () => {
+      const r = await bridge().call('Projects.ApplyStructureFile', { code, token: fileSummary!.token! }, { timeoutMs: 10 * 60_000 });
+      setView(r.view);
+      setFileSummary(null);
+      const failed = r.results.filter((x) => !x.saved);
+      notify({ tone: failed.length ? 'warning' : 'ok', title: 'Zapisano strukturę z pliku', message: failed.length ? `Nie zapisano (${failed.length}): ${failed.slice(0, 2).map((f) => f.message).join(' · ')}` : `Zapisano wierszy: ${r.results.length}.` });
+    });
+  const readObjectives = (mode: 'add' | 'replace') =>
+    runFile(mode === 'add' ? 'Dołóż z Excela' : 'Wczytaj Excel – podmiana', async () => {
+      const r = await bridge().call('Projects.ReadObjectivesFile', { code, mode, nodes: [...(tree ?? [])] }, { timeoutMs: 10 * 60_000 });
+      if (r.done && r.nodes) applyTree(r.nodes);
+      notify({ tone: r.done ? 'ok' : 'info', title: mode === 'add' ? 'Dołóż z Excela' : 'Wczytaj Excel – podmiana', message: r.message });
+    });
+  const importSources = () =>
+    runFile('Importuj źródła', async () => {
+      const r = await bridge().call('Projects.ImportSources', { code }, { timeoutMs: 60 * 60_000 });
+      notify({ tone: r.done ? 'ok' : 'warning', title: 'Import źródeł', message: r.message });
+      if (r.done) await load();
+    });
+  const showAcwp = (row: GridRow, column: string) =>
+    runFile('Zmiany ACWP', async () => {
+      const r = await bridge().call('Projects.ShowAcwpChanges', { code, rowId: row.id, column });
+      if (!r.done) notify({ tone: 'info', title: 'Zmiany ACWP', message: r.message });
+      else setNotice(r.message);
+    });
 
   const saveStructure = async () => {
     if (!tree) return;
@@ -219,7 +337,7 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
   };
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    if ((e.target as HTMLElement).tagName === 'INPUT' || !editing) return;
     const ctrl = e.ctrlKey || e.metaKey;
     const run = (fn: () => void) => {
       e.preventDefault();
@@ -230,9 +348,11 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
     else if (ctrl && e.key.toLowerCase() === 'g') run(doGroup);
     else if (ctrl && e.key.toLowerCase() === 'm') run(() => sel.length && setMoveOpen(true));
     else if (e.key === 'Insert') run(addVirtual);
+    else if (e.altKey && e.key === 'Home' && tree) run(() => moveTo('first'));
+    else if (e.altKey && e.key === 'End' && tree) run(() => moveTo('last'));
     else if (ctrl && e.key === 'Delete') run(doRemove);
-    else if (e.altKey && e.key === 'ArrowUp' && tree) run(() => applyTree(shift(tree, sel, -1)));
-    else if (e.altKey && e.key === 'ArrowDown' && tree) run(() => applyTree(shift(tree, sel, 1)));
+    else if (e.altKey && e.key === 'ArrowUp' && tree) run(() => moveTo(-1));
+    else if (e.altKey && e.key === 'ArrowDown' && tree) run(() => moveTo(1));
     else if (e.altKey && e.shiftKey && e.key === 'ArrowLeft' && tree) run(() => applyTree(outdent(tree, sel)));
   };
 
@@ -240,32 +360,168 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
   if (loadError && !view) return <Alert tone="error" title="Nie udało się wczytać struktury" action={<Button onClick={() => void load()}>Ponów</Button>}>{loadError}</Alert>;
   if (!view || !tree) return <LoadingIndicator label="Wczytywanie struktury…" />;
 
-  const none = sel.length === 0;
   const errors = local.length + issues.filter((i) => i.level === 'error').length;
   const saving_cells = [...cellStates.values()].filter((s) => s.state === 'saving').length;
   const failed_cells = [...cellStates.values()].filter((s) => s.state === 'error').length;
+  const allNodes = (to: boolean) => setExpanded(to ? true : {});
+  const openElement = (parentKey: number | null) => setElementParent(parentKey);
+  const wpColumn = view.columns.find((c) => c.key === 'Wp');
+
+  const finishEditing = () => (draft.changes > 0 ? setLeaveOpen(true) : setEditing(false));
+  const discard = () => {
+    setHistory((h) => h.filter((a) => a.kind !== 'tree'));
+    void draft.reset();
+  };
+
+  /** Menu PPM: podgląd – kopiowanie, „Zmiany ACWP”, rozwijanie; edycja – także polecenia drzewa i WP wiersza. */
+  const menuItems = (m: GridMenu): MenuItem[] => {
+    const row = m.row;
+    const view_items: MenuItem[] = [
+      { label: 'Kopiuj', icon: 'file', shortcut: 'Ctrl+C', onSelect: () => document.execCommand('copy') },
+      ...(ACWP_COLUMNS.includes(m.column.key) && !row.candidate
+        ? [{ label: `Zmiany ACWP – ${m.column.header}…`, icon: 'history' as const, onSelect: () => void showAcwp(row, m.column.key) }]
+        : []),
+      { separator: true },
+      { label: 'Rozwiń wszystko', icon: 'down', onSelect: () => allNodes(true) },
+      { label: 'Zwiń wszystko', icon: 'up', onSelect: () => allNodes(false) },
+    ];
+    if (!editing) return [...view_items, { separator: true }, { label: 'Edytuj strukturę', icon: 'settings', onSelect: () => setEditing(true) }];
+    if (row.candidate) {
+      const c = row.candidate;
+      const siblings = candidates.filter((x) => x.parentKey === c.parentKey);
+      return [
+        { label: 'Dodaj do struktury', icon: 'sparkle', onSelect: () => addCandidates([c]) },
+        { label: `Dodaj wszystkie nowe pod „${c.parentName}” (${siblings.length})`, disabled: siblings.length < 2, onSelect: () => addCandidates(siblings) },
+        { label: `Dodaj wszystkie nowe z ACTUALS (${candidates.length})`, disabled: candidates.length < 2, onSelect: () => addCandidates(candidates) },
+        ...view_items,
+      ];
+    }
+    const items: MenuItem[] = [];
+    if (wpColumn && !row.pending) {
+      const canWp = row.editable.includes('Wp');
+      items.push({
+        label: row.row.wp ? `Odznacz WP ${row.row.wp}` : 'Zaznacz jako WP',
+        icon: 'check',
+        shortcut: 'Spacja',
+        disabled: !canWp,
+        hint: wpBlocked(row.row),
+        onSelect: () => onChange([{ row, column: wpColumn, value: row.row.wp ? 'false' : 'true', previous: row.row.wp ? 'true' : 'false' }]),
+      });
+    }
+    const node = row.node;
+    if (node && tree) {
+      const keys = m.nodes.length > 0 ? m.nodes : [node.key];
+      const many = keys.length > 1 ? ` (${keys.length})` : '';
+      const siblings = children(tree, node.parentKey ?? null);
+      const position = siblings.findIndex((n) => n.key === node.key);
+      if (items.length) items.push({ separator: true });
+      items.push(
+        { label: 'Zmień nazwę', icon: 'file', shortcut: 'F2', onSelect: () => setEditRequest({ rowId: row.id, column: 'Name', seq: Date.now() }) },
+        { label: 'Nowy węzeł wirtualny obok', icon: 'folder', shortcut: 'Insert', onSelect: () => addVirtualAt(node.parentKey ?? null, position + 1) },
+        { label: 'Nowy węzeł wirtualny wewnątrz', icon: 'folder', onSelect: () => addVirtualAt(node.key, Number.MAX_SAFE_INTEGER) },
+        { label: 'Nowy element CES…', icon: 'file', onSelect: () => openElement(node.isVirtual ? node.key : (node.parentKey ?? null)) },
+        { separator: true },
+        { label: `Grupuj w nowy węzeł${many}`, icon: 'layers', shortcut: 'Ctrl+G', onSelect: () => doGroupKeys(keys) },
+        { label: `Przenieś do…${many}`, icon: 'next', shortcut: 'Ctrl+M', onSelect: () => (setSelection(keys), setMoveOpen(true)) },
+        { label: 'Wyżej', icon: 'up', shortcut: 'Alt+↑', disabled: position <= 0, onSelect: () => moveTo(-1, keys) },
+        { label: 'Niżej', icon: 'down', shortcut: 'Alt+↓', disabled: position >= siblings.length - 1, onSelect: () => moveTo(1, keys) },
+        { label: 'Na początek', shortcut: 'Alt+Home', disabled: position <= 0, onSelect: () => moveTo('first', keys) },
+        { label: 'Na koniec', shortcut: 'Alt+End', disabled: position >= siblings.length - 1, onSelect: () => moveTo('last', keys) },
+        { label: 'Poziom wyżej', icon: 'back', shortcut: 'Alt+Shift+←', disabled: node.parentKey == null, onSelect: () => applyTree(outdent(tree, keys)) },
+        { separator: true },
+        { label: `Usuń węzeł${many}`, icon: 'x', shortcut: 'Ctrl+Delete', danger: true, onSelect: () => doRemoveKeys(keys) },
+      );
+    }
+    return [...items, ...(items.length ? [{ separator: true } as MenuItem] : []), ...view_items.filter((i, n) => n > 0 || !i.separator)];
+  };
+
+  const columnItems: MenuItem[] = view.columns
+    .filter((c) => c.key !== 'Name')
+    .map((c) => ({
+      label: `${c.header}${collapsedGroups.includes(c.group) ? ` (${c.group} – zwinięta)` : ''}`,
+      icon: hidden.includes(c.key) ? undefined : 'check',
+      onSelect: () => setHidden(hidden.includes(c.key) ? hidden.filter((k) => k !== c.key) : [...hidden, c.key]),
+    }));
+
+  const excelItems: MenuItem[] = [
+    { label: 'Pobierz strukturę do Excela…', icon: 'download', onSelect: () => void exportExcel() },
+    { separator: true },
+    { label: 'Wczytaj strukturę z Excela (WP, CAM, budżet)…', icon: 'file', onSelect: () => void readStructureFile() },
+    { separator: true },
+    { label: 'Dołóż elementy z Excela (eksport SAP)…', icon: 'layers', onSelect: () => void readObjectives('add') },
+    {
+      label: 'Wczytaj Excel – podmiana nakładki…',
+      icon: 'refresh',
+      onSelect: () =>
+        setConfirm({
+          title: 'Podmienić nakładkę z Excela?',
+          body: 'Węzły zostaną zastąpione strukturą z pliku (eksport WBS z SAP). Węzły wirtualne i ręczne zmiany nie są przenoszone – razem z nimi przepadają WP z numerem wirtualnym. Zmiana trafia do wersji roboczej – „Zapisz strukturę” albo „Odrzuć”.',
+          label: 'Wybierz plik…',
+          run: () => void readObjectives('replace'),
+        }),
+    },
+    {
+      label: 'Wyczyść nakładkę',
+      icon: 'x',
+      danger: true,
+      disabled: tree.length === 0,
+      onSelect: () =>
+        setConfirm({
+          title: 'Wyczyścić nakładkę programu?',
+          body: 'Wszystkie węzły znikną z wersji roboczej struktury (WP, CAM i budżet zostają w słownikach). Zmiana trafia do wersji roboczej – „Zapisz strukturę” albo „Odrzuć” / Ctrl+Z.',
+          label: 'Wyczyść',
+          danger: true,
+          run: () => applyTree([]),
+        }),
+    },
+  ];
+
+  const addItems: MenuItem[] = [
+    { label: 'Węzeł wirtualny', icon: 'folder', shortcut: 'Insert', onSelect: addVirtual },
+    { label: 'Element CES…', icon: 'file', onSelect: () => openElement(single ? (single.isVirtual ? single.key : (single.parentKey ?? null)) : null) },
+    { separator: true },
+    {
+      label: `Wszystkie nowe z ACTUALS (${candidates.length})`,
+      icon: 'sparkle',
+      disabled: candidates.length === 0,
+      hint: 'Brak elementów PSP z ACTUALS spoza nakładki, pasujących do węzłów.',
+      onSelect: () => addCandidates(candidates),
+    },
+  ];
 
   return (
-    <div className="st" onKeyDown={onKeyDown}>
+    <div className={`st${editing ? ' is-editing' : ''}`} onKeyDown={onKeyDown}>
       <div className="st-toolbar" role="toolbar" aria-label="Polecenia struktury">
+        {editing ? (
+          <>
+            <div className="st-toolbar__group">
+              <span className="st-toolbar__mode">Tryb edycji</span>
+              <Button size="sm" icon="check" onClick={finishEditing} title="Wróć do podglądu (niezapisane zmiany struktury – zapisz albo odrzuć)">Zakończ edycję</Button>
+            </div>
+            <div className="st-toolbar__group">
+              <Button size="sm" icon="back" onClick={undo} disabled={history.length === 0} title="Cofnij ostatnią zmianę – komórki albo struktury (Ctrl+Z)">Cofnij</Button>
+              <Button size="sm" onClick={redo} disabled={future.length === 0} title="Ponów (Ctrl+Y)">Ponów</Button>
+            </div>
+            <div className="st-toolbar__group" aria-label="Struktura">
+              <MenuButton label="Dodaj" icon="sparkle" items={addItems} title="Nowy węzeł wirtualny, element CES, nowe elementy z ACTUALS. Polecenia wiersza – prawy przycisk myszy.">
+                Dodaj{candidates.length > 0 && <span className="sg__badge">{candidates.length} nowe</span>}
+              </MenuButton>
+              <MenuButton label="Excel" icon="file" items={excelItems} title="Pobierz / wczytaj strukturę, dołóż z eksportu SAP, podmiana, wyczyszczenie nakładki" />
+              <Button size="sm" icon="download" onClick={() => void importSources()} busy={busy === 'Importuj źródła'} title="Import źródeł programu (ACTUALS, P1S) – logowanie do SharePoint">Importuj źródła</Button>
+            </div>
+          </>
+        ) : (
+          <div className="st-toolbar__group">
+            <Button size="sm" variant="primary" icon="settings" onClick={() => setEditing(true)} title="Tryb edycji: WP, CAM, budżet, drzewo struktury, Excel, import źródeł">Edytuj strukturę</Button>
+            <Button size="sm" icon="download" onClick={() => void exportExcel()} busy={busy === 'Pobierz do Excela'} title="Pobierz strukturę do Excela (arkusz „Struktura”)">Pobierz do Excela</Button>
+          </div>
+        )}
         <div className="st-toolbar__group">
-          <Button size="sm" icon="back" onClick={undo} disabled={history.length === 0} title="Cofnij ostatnią zmianę – komórki albo struktury (Ctrl+Z)">Cofnij</Button>
-          <Button size="sm" onClick={redo} disabled={future.length === 0} title="Ponów (Ctrl+Y)">Ponów</Button>
-        </div>
-        <div className="st-toolbar__group" aria-label="Struktura">
-          <Button size="sm" icon="sparkle" onClick={addVirtual} title="Nowy węzeł wirtualny za zaznaczonym (Insert)">Węzeł wirtualny</Button>
-          <Button size="sm" icon="file" onClick={() => setElementOpen(true)} title="Nowy element CES">Element CES</Button>
-          <Button size="sm" icon="layers" onClick={doGroup} disabled={none} title="Grupuj zaznaczone wiersze w nowy węzeł wirtualny (Ctrl+G)">Grupuj</Button>
-          <Button size="sm" icon="next" onClick={() => setMoveOpen(true)} disabled={none} title="Przenieś zaznaczone pod wybrany węzeł (Ctrl+M)">Przenieś do…</Button>
-          <Button size="sm" icon="up" onClick={() => applyTree(shift(tree, sel, -1))} disabled={none} title="Wyżej wśród rodzeństwa (Alt+↑)" aria-label="Wyżej" />
-          <Button size="sm" icon="down" onClick={() => applyTree(shift(tree, sel, 1))} disabled={none} title="Niżej wśród rodzeństwa (Alt+↓)" aria-label="Niżej" />
-          <Button size="sm" onClick={() => applyTree(outdent(tree, sel))} disabled={none} title="Poziom wyżej – za węzłem nadrzędnym (Alt+Shift+←)">Poziom wyżej</Button>
-          <Button size="sm" variant="danger" icon="x" onClick={doRemove} disabled={none} title="Usuń zaznaczone węzły ze struktury – elementy podrzędne przechodzą poziom wyżej (Ctrl+Delete)">Usuń węzeł</Button>
-        </div>
-        <div className="st-toolbar__group">
-          <Button size="sm" icon="down" onClick={() => setExpanded(true)} title="Rozwiń wszystkie wiersze (także P1S)">Rozwiń wszystko</Button>
-          <Button size="sm" icon="up" onClick={() => setExpanded({})} title="Zwiń wszystkie wiersze">Zwiń wszystko</Button>
+          <Button size="sm" icon="down" onClick={() => allNodes(true)} title="Rozwiń wszystkie wiersze (także P1S)">Rozwiń wszystko</Button>
+          <Button size="sm" icon="up" onClick={() => allNodes(false)} title="Zwiń wszystkie wiersze">Zwiń wszystko</Button>
           <Button size="sm" icon="refresh" onClick={() => void load(true)} busy={loading} title="Ponowny odczyt struktury P1S (PZLPROD), produkcji i kosztów ACWP">Odśwież P1S i koszty</Button>
+          <MenuButton label="Kolumny" icon="grid" items={columnItems} title="Pokaż / ukryj kolumny (zapamiętywane)" />
+          <Button size="sm" icon="info" onClick={() => setHelpOpen(true)} title="Skróty klawiszowe i opis kolumn" aria-label="Pomoc">?</Button>
         </div>
         <span className="ui-grow" />
         <SearchInput value={search} onChange={setSearch} placeholder="Szukaj: nazwa, CES, P1S, WP, CAM" label="Szukaj w strukturze" />
@@ -276,11 +532,12 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
           WP {view.summary.wps} · CAM {view.summary.cams}
           {view.summary.elementsWithoutWp > 0 && <span className="st-warn"> · elementy bez WP {view.summary.elementsWithoutWp}</span>}
           {view.summary.wpsWithoutBudget > 0 && <span className="st-warn"> · WP bez budżetu {view.summary.wpsWithoutBudget}</span>}
+          {candidates.length > 0 && <span className="st-new"> · nowe z ACTUALS {candidates.length}</span>}
           {view.currency && ` · waluta ${view.currency}`}
           {sel.length > 1 && ` · zaznaczone węzły: ${sel.length}`}
         </span>
         <span className="st-status__notice" title={notice}>
-          {saving_cells > 0 ? `Zapisywanie (${saving_cells})…` : failed_cells > 0 ? `${failed_cells} komórek nie zapisano – najedź, aby zobaczyć powód` : notice}
+          {busy ? `${busy}…` : saving_cells > 0 ? `Zapisywanie (${saving_cells})…` : failed_cells > 0 ? `${failed_cells} komórek nie zapisano – najedź, aby zobaczyć powód` : notice}
         </span>
         {draft.changes > 0 ? (
           <>
@@ -290,9 +547,9 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
             <Button size="sm" variant="primary" icon="check" onClick={saveStructure} busy={saving} disabled={local.length > 0}>Zapisz strukturę</Button>
           </>
         ) : (
-          <span className="muted">Struktura zapisana · komórki zapisują się od razu</span>
+          <span className="muted">{editing ? 'Komórki zapisują się od razu · drzewo – „Zapisz strukturę”' : 'Podgląd – zmiany w trybie edycji'}</span>
         )}
-        <Button size="sm" icon="external" onClick={onClassic} title="Excel (pobierz / wczytaj strukturę, dołóż z eksportu SAP), import źródeł, okno „Zmiany ACWP” – dotychczasowy ekran">Więcej (Excel…)</Button>
+        <Button size="sm" variant="ghost" icon="external" onClick={onClassic} title="Dotychczasowy ekran WPF (wycofanie ekranu webowego)">Klasyczny ekran</Button>
       </div>
 
       {conflict && (
@@ -305,7 +562,7 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
 
       <StructureGrid
         rows={rows}
-        columns={view.columns}
+        columns={columns}
         groups={view.groups}
         lookups={view.lookups}
         collapsedGroups={collapsedGroups}
@@ -324,17 +581,23 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
           applyTree(moveNodes(tree, keys, target.parentKey, target.index));
         }}
         onNotice={setNotice}
+        readOnly={!editing}
+        onContextMenu={setMenu}
+        onCellAction={(row, column) => void showAcwp(row, column.key)}
+        editRequest={editRequest}
       />
 
+      {menu && <Menu items={menuItems(menu)} x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Polecenia wiersza" />}
+      <HelpDialog open={helpOpen} columns={view.columns} groups={view.groups} onClose={() => setHelpOpen(false)} />
+      <StructureFileDialog summary={fileSummary} busy={busy === 'Zapis struktury z pliku'} onClose={() => setFileSummary(null)} onApply={() => void applyStructureFile()} />
       <MoveDialog open={moveOpen} tree={tree} keys={sel} onClose={() => setMoveOpen(false)} onMove={(parentKey) => { applyTree(moveNodes(tree, sel, parentKey, Number.MAX_SAFE_INTEGER)); setMoveOpen(false); }} />
       <ElementDialog
-        open={elementOpen}
+        open={elementParent !== undefined}
         tree={tree}
-        onClose={() => setElementOpen(false)}
+        onClose={() => setElementParent(undefined)}
         onAdd={(f) => {
-          const parentKey = single ? (single.isVirtual ? single.key : (single.parentKey ?? null)) : null;
-          applyTree(addNode(tree, { ...virtualNode(newKey(tree), parentKey, f.name), isVirtual: false, wbsElement: f.wbsElement, legacyWbs: f.legacyWbs || null }));
-          setElementOpen(false);
+          applyTree(addNode(tree, { ...virtualNode(newKey(tree), elementParent ?? null, f.name), isVirtual: false, wbsElement: f.wbsElement, legacyWbs: f.legacyWbs || null }));
+          setElementParent(undefined);
         }}
       />
       <Modal
@@ -357,11 +620,38 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
         footer={
           <>
             <Button onClick={() => setDiscardOpen(false)}>Anuluj</Button>
-            <Button variant="danger" onClick={() => { setDiscardOpen(false); setHistory((h) => h.filter((a) => a.kind !== 'tree')); void draft.reset(); }}>Odrzuć {draft.changes}</Button>
+            <Button variant="danger" onClick={() => { setDiscardOpen(false); discard(); }}>Odrzuć {draft.changes}</Button>
           </>
         }
       >
         Struktura wróci do wersji zapisanej w bazie. Zapisane komórki (WP, CAM, budżet…) zostają.
+      </Modal>
+      <Modal
+        open={leaveOpen}
+        title="Zakończyć edycję?"
+        onClose={() => setLeaveOpen(false)}
+        footer={
+          <>
+            <Button onClick={() => setLeaveOpen(false)}>Zostań w edycji</Button>
+            <Button variant="danger" onClick={() => { setLeaveOpen(false); discard(); setEditing(false); }}>Odrzuć zmiany</Button>
+            <Button variant="primary" icon="check" disabled={local.length > 0} onClick={() => { setLeaveOpen(false); void saveStructure().then(() => setEditing(false)); }}>Zapisz strukturę</Button>
+          </>
+        }
+      >
+        Struktura ma {plural(draft.changes, 'niezapisaną zmianę', 'niezapisane zmiany', 'niezapisanych zmian')}. Komórki (WP, CAM, budżet…) są już zapisane.
+      </Modal>
+      <Modal
+        open={confirm !== null}
+        title={confirm?.title ?? ''}
+        onClose={() => setConfirm(null)}
+        footer={
+          <>
+            <Button onClick={() => setConfirm(null)}>Anuluj</Button>
+            <Button variant={confirm?.danger ? 'danger' : 'primary'} onClick={() => { const c = confirm!; setConfirm(null); c.run(); }}>{confirm?.label}</Button>
+          </>
+        }
+      >
+        {confirm?.body}
       </Modal>
     </div>
   );

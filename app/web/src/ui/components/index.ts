@@ -8,6 +8,7 @@ export { EmptyState } from './EmptyState';
 export { ErrorBoundary } from './ErrorBoundary';
 export { FilterPanel, type FilterGroup, type FilterValue } from './FilterPanel';
 export { LoadingIndicator, ProgressBar } from './LoadingIndicator';
+export { Menu, MenuButton, type MenuItem } from './Menu';
 export { Modal } from './Modal';
 export { NotificationProvider, useNotify } from './Notification';
 export { PageHeader } from './PageHeader';

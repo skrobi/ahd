@@ -1,7 +1,7 @@
 // Tabela struktury – logika bez Reacta (testy: model.test.ts): wiersze tabeli z wierszy serwera i roboczego drzewa nakładki,
 // formatowanie i odczyt wartości komórek, schowek (TSV jak w Excelu).
 import type { PoNode } from '../../../bridge/contracts/objectives';
-import type { StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
+import type { NewElementCandidate, StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
 import { flatten, type Tree } from '../objectives/tree';
 
 /** Wiersz tabeli: dane serwera (albo nowy węzeł z drzewa roboczego), węzeł nakładki, kolumny edytowalne, dzieci. */
@@ -14,8 +14,13 @@ export type GridRow = {
   pending: boolean;
   /** Węzeł przeniesiony pod innego rodzica albo przemianowany w drzewie roboczym (niezapisany). */
   moved: boolean;
+  /** Element PSP z ACTUALS spoza nakładki (tryb edycji) – „nowy”, do dodania jako element CES pod rodzicem. */
+  candidate?: NewElementCandidate;
   subRows: GridRow[];
 };
+
+/** Identyfikator wiersza kandydata (nowy element PSP z ACTUALS). */
+export const candidateId = (wbs: string) => `new:${wbs}`;
 
 const objectiveId = (key: number) => `po:${key}`;
 
@@ -23,14 +28,24 @@ function pendingRow(node: PoNode): StructureRow {
   return {
     id: objectiveId(node.key), parentId: null, depth: 0, kind: 'objective', nodeKey: node.key, isVirtual: node.isVirtual, name: node.name, wbsElement: node.wbsElement,
     p1s: node.legacyWbs, note: null, isGreyed: false, wp: null, cam: null, costCategory: null, wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null,
+    wpKey: null, inheritedWp: null,
+  };
+}
+
+function candidateRow(c: NewElementCandidate): StructureRow {
+  return {
+    ...pendingRow({ key: 0, isVirtual: false, name: c.wbsElement, wbsElement: c.wbsElement, legacyWbs: null } as PoNode),
+    id: candidateId(c.wbsElement), nodeKey: null, name: `${c.wbsElement} – nowy z ACTUALS`, acwp: c.acwp, acHours: c.hours,
   };
 }
 
 /**
  * Wiersze tabeli: węzły nakładki w kolejności drzewa roboczego (przeniesienia, grupy, nowe węzły – od razu widoczne), pod każdym
  * jego rozwinięcie P1S z serwera; na końcu wiersze P1S spoza nakładki. Węzeł usunięty w drzewie roboczym – bez swoich wierszy P1S.
+ * Tryb edycji (`editing`): element CES węzła niewirtualnego edytowalny (do drzewa roboczego), pod węzłami kandydaci – elementy PSP
+ * z ACTUALS, których nie ma w drzewie roboczym.
  */
-export function composeRows(server: StructureGridRow[], draft: Tree | null, saved: Tree): GridRow[] {
+export function composeRows(server: StructureGridRow[], draft: Tree | null, saved: Tree, editing = false, candidates: NewElementCandidate[] = []): GridRow[] {
   const byId = new Map(server.map((r) => [r.row.id, r]));
   const p1sChildren = new Map<string | null, StructureGridRow[]>();
   for (const r of server) {
@@ -49,15 +64,24 @@ export function composeRows(server: StructureGridRow[], draft: Tree | null, save
   for (const { node } of flatten(tree)) {
     const server = byId.get(objectiveId(node.key));
     const before = savedByKey.get(node.key);
-    const row: StructureRow = server ? { ...server.row, name: node.name, p1s: node.legacyWbs ?? server.row.p1s } : pendingRow(node);
-    const moved = !!before && (before.parentKey !== node.parentKey || before.name !== node.name || before.legacyWbs !== node.legacyWbs);
-    const item: GridRow = { id: row.id, row, node, editable: server ? server.editable : ['Name'], pending: !server, moved, subRows: [] };
+    const row: StructureRow = server ? { ...server.row, name: node.name, p1s: node.legacyWbs ?? server.row.p1s, wbsElement: node.wbsElement } : pendingRow(node);
+    const moved = !!before && (before.parentKey !== node.parentKey || before.name !== node.name || before.legacyWbs !== node.legacyWbs || before.wbsElement !== node.wbsElement);
+    const editable = server ? server.editable : ['Name', 'P1s'];
+    const item: GridRow = { id: row.id, row, node, editable: editing && !node.isVirtual ? [...editable, 'WbsElement'] : editable, pending: !server, moved, subRows: [] };
     items.set(node.key, item);
     if (node.parentKey == null) roots.push(item);
     else items.get(node.parentKey)?.subRows.push(item);
   }
   // Rozwinięcie P1S pod węzłami (po węzłach podrzędnych nakładki – jak w C#).
   for (const item of items.values()) if (!item.pending) item.subRows.push(...p1s(item.id));
+  if (editing) {
+    const inTree = new Set(tree.map((n) => n.wbsElement?.toUpperCase()).filter(Boolean));
+    for (const c of candidates) {
+      if (inTree.has(c.wbsElement.toUpperCase())) continue;
+      const row = candidateRow(c);
+      items.get(c.parentKey)?.subRows.push({ id: row.id, row, node: null, editable: [], pending: false, moved: false, candidate: c, subRows: [] });
+    }
+  }
   // Wiersze P1S najwyższego poziomu (np. „Elementy P1S spoza struktury”).
   for (const r of p1sChildren.get(null) ?? []) roots.push({ id: r.row.id, row: r.row, node: null, editable: r.editable, pending: false, moved: false, subRows: p1s(r.row.id) });
   return roots;
@@ -173,3 +197,15 @@ export function toTsv(cells: string[][]): string {
   const quote = (v: string) => (/[\t\n"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return cells.map((r) => r.map(quote).join('\t')).join('\r\n');
 }
+
+/** Dlaczego w wierszu nie można zaznaczyć WP (jak StructureEdits.WpBlocked w C#); undefined – można albo WP już jest. */
+export function wpBlocked(row: StructureRow): string | undefined {
+  if (row.wp) return undefined;
+  if (!row.wpKey) return 'Nowy węzeł – zapisz strukturę, potem zaznacz WP.';
+  if (row.inheritedWp) return `Węzeł jest pod WP ${row.inheritedWp} – WP nadrzędny obejmuje poddrzewo.`;
+  if (row.wps.length > 0) return `W poddrzewie jest WP (${row.wps.slice(0, 3).join(', ')}${row.wps.length > 3 ? '…' : ''}) – jeden WP na ścieżce drzewa.`;
+  return undefined;
+}
+
+/** Kolumny ACWP z oknem „Zmiany ACWP” (dwuklik / PPM). */
+export const ACWP_COLUMNS = ['Acwp', 'AcwpLabor', 'AcwpMaterial', 'AcwpOther'];

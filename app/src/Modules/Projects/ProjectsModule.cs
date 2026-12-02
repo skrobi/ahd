@@ -84,7 +84,12 @@ public sealed class ProjectsModule : IModule
                 if (service.Runs is { } runs)
                     runs.Finished += handler;
             });
-        var structure = new StructureApi(service);
+        var dispatcher = Application.Current.Dispatcher;
+        var structure = new StructureApi(service, new StructureUi(
+            (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
+            title => dispatcher.Invoke(() => dialogs.OpenExcel(title)),
+            import => dispatcher.InvokeAsync(import.SignIn).Task.Unwrap(),
+            (window, request) => dispatcher.Invoke(() => window.Show(request))));
         var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe, service.ValidateObjectives, (code, tree) =>
         {
             var saved = service.SaveObjectives(code, tree);
@@ -96,6 +101,7 @@ public sealed class ProjectsModule : IModule
         {
             api.Register(router);
             structure.Register(router);
+            structure.RegisterFiles(router);
             objectives.Register(router);
         });
         var host = new Grid { Children = { web, wpf } };

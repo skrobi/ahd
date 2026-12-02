@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
 import { moveNodes, virtualNode, addNode } from '../objectives/tree';
-import { composeRows, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, type GridRow } from './model';
+import { composeRows, wpBlocked, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, type GridRow } from './model';
 
 const row = (id: string, parentId: string | null, kind: 'objective' | 'p1s', name: string, extra: Partial<StructureRow> = {}): StructureGridRow => ({
   row: {
     id, parentId, depth: 0, kind, nodeKey: kind === 'objective' ? Number(id.slice(3)) : null, isVirtual: false, name, wbsElement: null, p1s: null, note: null, isGreyed: false,
-    wp: null, cam: null, costCategory: null, wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null, ...extra,
+    wp: null, cam: null, costCategory: null, wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null, wpKey: null, inheritedWp: null, ...extra,
   },
   editable: ['Name'],
 });
@@ -28,6 +28,44 @@ describe('tabela struktury – wiersze', () => {
     let draft = moveNodes(saved, [2], 3, 0);
     draft = addNode(draft, virtualNode(-5, null, 'Nowy'), 0);
     expect(shape(composeRows(server, draft, saved))).toBe('Nowy* A C .B~ ..X ...Y Spoza');
+  });
+});
+
+describe('tabela struktury – tryb edycji i nowe elementy z ACTUALS', () => {
+  const element = { ...n(4, 1, 1, 'E'), isVirtual: false, wbsElement: 'M-1' };
+  const tree = [...saved, element];
+  const rows = [...server, row('po:4', 'po:1', 'objective', 'E', { wbsElement: 'M-1' })];
+  const candidate = { wbsElement: 'M-1.5', parentKey: 4, parentName: 'E', acwp: 1200, hours: 7 };
+
+  it('kandydaci tylko w trybie edycji, pod węzłem rodzica', () => {
+    expect(shape(composeRows(rows, null, tree, false, [candidate]))).not.toContain('M-1.5');
+    const edit = composeRows(rows, null, tree, true, [candidate]);
+    const e = edit[0]!.subRows.find((r) => r.row.name === 'E')!;
+    expect(e.subRows.map((r) => r.id)).toEqual(['new:M-1.5']);
+    expect(e.subRows[0]!.candidate).toEqual(candidate);
+    expect(e.subRows[0]!.editable).toEqual([]);
+  });
+
+  it('kandydat już dodany do drzewa roboczego – bez wiersza „nowy”', () => {
+    const draft = [...tree, { ...n(-1, 4, 0, 'M-1.5'), isVirtual: false, wbsElement: 'm-1.5' }];
+    const e = composeRows(rows, draft, tree, true, [candidate])[0]!.subRows.find((r) => r.row.name === 'E')!;
+    expect(e.subRows.map((r) => `${r.row.name}${r.pending ? '*' : ''}`)).toEqual(['M-1.5*']);
+  });
+
+  it('element CES edytowalny tylko w trybie edycji i nie w węźle wirtualnym', () => {
+    const find = (rs: GridRow[], id: string): GridRow | undefined => rs.flatMap((r) => [r, ...(find(r.subRows, id) ? [find(r.subRows, id)!] : [])]).find((r) => r.id === id);
+    expect(find(composeRows(rows, null, tree, false), 'po:4')!.editable).not.toContain('WbsElement');
+    expect(find(composeRows(rows, null, tree, true), 'po:4')!.editable).toContain('WbsElement');
+    expect(find(composeRows(rows, null, tree, true), 'po:1')!.editable).not.toContain('WbsElement');
+  });
+
+  it('WP: blokada pod WP przodka, przy WP w poddrzewie i w niezapisanym węźle', () => {
+    const r = (extra: Partial<StructureRow>) => row('po:9', null, 'objective', 'X', extra).row;
+    expect(wpBlocked(r({ wpKey: 'V-9' }))).toBeUndefined();
+    expect(wpBlocked(r({ wpKey: 'V-9', wp: 'V-9', wps: ['V-9'] }))).toBeUndefined();
+    expect(wpBlocked(r({ wpKey: null }))).toMatch(/zapisz strukturę/);
+    expect(wpBlocked(r({ wpKey: 'A.1', inheritedWp: 'V-2' }))).toMatch(/pod WP V-2/);
+    expect(wpBlocked(r({ wpKey: 'V-9', wps: ['A.1', 'A.2'] }))).toMatch(/W poddrzewie jest WP \(A.1, A.2\)/);
   });
 });
 

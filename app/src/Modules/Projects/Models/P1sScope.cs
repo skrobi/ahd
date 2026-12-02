@@ -11,11 +11,14 @@ namespace PzlEv.Modules.Projects.Models;
 public sealed class P1sScope
 {
     private readonly Dictionary<string, string> _below;
+    private readonly HashSet<string> _virtual;
 
     /// <param name="roots">Kody P1S węzłów nakładki.</param>
     /// <param name="below">Elementy LOG.WBS pod kodami węzłów: (kod elementu, kod węzła).</param>
-    public P1sScope(IEnumerable<string> roots, IEnumerable<(string Code, string Root)> below)
+    /// <param name="virtualKeys">Numery wirtualne WP węzłów bez kodu P1S (V-NodeId) – należą do zakresu jako swoje własne korzenie.</param>
+    public P1sScope(IEnumerable<string> roots, IEnumerable<(string Code, string Root)> below, IEnumerable<string>? virtualKeys = null)
     {
+        _virtual = (virtualKeys ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Roots = roots.Where(r => r.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Below = below.ToList();
         _below = new Dictionary<string, string>();
@@ -32,6 +35,8 @@ public sealed class P1sScope
     /// <summary>Kod P1S węzła nakładki obejmujący element (najdłuższy pasujący); null – element poza zakresem.</summary>
     public string? RootOf(string p1sElement)
     {
+        if (_virtual.Contains(p1sElement))
+            return p1sElement;
         var exact = Roots.FirstOrDefault(r => MappingKeys.Key(r) == MappingKeys.Key(p1sElement));
         if (exact is not null)
             return exact;

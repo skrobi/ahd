@@ -928,3 +928,39 @@ th[aria-sort='descending'] .ui-table__sort {
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* Menu poleceń (PPM, menu przycisku) */
+.ui-menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 220px;
+  max-width: 360px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs);
+  outline: none;
+}
+.ui-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  cursor: default;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.ui-menu__item.is-hi { background: var(--accent-soft); }
+.ui-menu__item.is-danger { color: var(--crit); }
+.ui-menu__item.is-disabled { color: var(--muted); opacity: 0.6; }
+.ui-menu__item.is-disabled.is-hi { background: var(--surface-hover); }
+.ui-menu__icon { display: inline-flex; width: 16px; justify-content: center; }
+.ui-menu__icon .ui-icon, .ui-menu__item > .ui-icon { width: 14px; height: 14px; }
+.ui-menu__label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.ui-menu__kbd { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }
+.ui-menu__sep { height: 1px; margin: 4px 0; background: var(--line-soft); }
+.ui-menu-button { display: inline-flex; }

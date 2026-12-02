@@ -792,7 +792,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     {
         var messages = new List<string>();
         var tree = store.Objectives(code);
-        var element = row.P1s;
+        var element = row.WpKey ?? row.P1s;
         var dictionaryChanges = changes.Keys.Any(k => StructureEdits.WpCamColumns.Contains(k) || StructureEdits.ScheduleColumns.Contains(k));
         if (changes.TryGetValue(StructureEdits.P1s, out var newCode))
         {
@@ -829,7 +829,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         if (wpChanges.Count > 0)
         {
             if (element is null)
-                return (false, "Wiersz nie ma kodu P1S – WP przypisuje się do elementu P1S.");
+                return (false, "Nowy węzeł – zapisz strukturę, potem zaznacz WP.");
             var (working, removed) = StructureEdits.WpCam(Rows(ProjectDictionaries.WpCam, code), element, wpChanges);
             var outcome = SaveStructureDictionary(ProjectDictionaries.WpCam, Context(code, tree, null, inputs), working, removed, code);
             if (outcome.Status is not (SaveStatus.Saved or SaveStatus.NoChanges))
@@ -902,13 +902,13 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         {
             var wpChanges = edit.Changes.Where(c => StructureEdits.WpCamColumns.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value);
             var budgetChanges = edit.Changes.Where(c => StructureEdits.ScheduleColumns.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value);
-            var element = edit.Row.P1s;
+            var element = edit.Row.WpKey ?? edit.Row.P1s;
             var wp = edit.Row.BudgetWp;
             if (wpChanges.Count > 0)
             {
                 if (element is null)
                 {
-                    results.Add(new StructureEditResult(edit.Id, false, "Wiersz nie ma kodu P1S – WP przypisuje się do elementu P1S."));
+                    results.Add(new StructureEditResult(edit.Id, false, "Nowy węzeł – zapisz strukturę, potem zaznacz WP."));
                     continue;
                 }
                 (wpCam, var removed) = StructureEdits.WpCam(wpCam, element, wpChanges);

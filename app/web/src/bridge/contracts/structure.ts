@@ -1,5 +1,6 @@
 // Tabela struktury programu – app/src/Modules/Projects (Models/StructureRow.cs, StructureView.cs, Services/StructureApi.cs).
 import type { PoNode } from './objectives';
+import type { ProjectActionResult } from './projects';
 
 /** StructureRow.cs (z wartościami wyliczanymi: AcwpOther, EacHours, Spi, Cpi, …). */
 export type StructureRow = {
@@ -23,6 +24,10 @@ export type StructureRow = {
   status: string | null;
   camEstimate: string | null;
   camTone: string | null;
+  /** Klucz WP w słowniku „WP i CAM”: kod P1S, a węzeł bez kodu – numer wirtualny V-NodeId; null – węzeł niezapisany. */
+  wpKey: string | null;
+  /** WP przodka (jeden WP na ścieżce drzewa) – pod nim nie zaznacza się WP. */
+  inheritedWp: string | null;
   [column: string]: unknown;
 };
 
@@ -31,6 +36,9 @@ export type StructureEditorKind = 'text' | 'date' | 'number' | 'check' | 'cam' |
 export type StructureColumn = { key: string; header: string; group: string; description: string; width: number; mono: boolean; right: boolean; editor: StructureEditorKind | null };
 export type StructureGroup = { name: string; collapsed: boolean; description: string };
 export type LookupOption = { value: string; label: string };
+
+/** NewElementCandidate.cs – element PSP z ACTUALS spoza nakładki, pod najgłębszym pasującym węzłem. */
+export type NewElementCandidate = { wbsElement: string; parentKey: number; parentName: string; acwp: number; hours: number };
 
 export type StructureView = {
   rows: StructureGridRow[];
@@ -43,7 +51,24 @@ export type StructureView = {
   mappingInfo: string;
   summary: { wps: number; cams: number; elementsWithoutWp: number; wpsWithoutBudget: number };
   readAt: string;
+  candidates: NewElementCandidate[];
 };
+
+/** StructureFileRequests.cs. */
+export type StructureFileSummary = {
+  done: boolean;
+  message: string;
+  token: string | null;
+  fileName: string | null;
+  fileRows: number;
+  rows: number;
+  newWps: number;
+  cams: number;
+  categories: number;
+  budgets: number;
+  problems: string[];
+};
+export type ObjectivesFileResult = { done: boolean; message: string; nodes: PoNode[] | null; added: number };
 
 export type StructureEditResult = { id: string; saved: boolean; message: string };
 
@@ -53,4 +78,19 @@ export type StructureMethods = {
     params: { code: string; edits: Array<{ rowId: string; changes: Record<string, string | null> }> };
     result: { results: StructureEditResult[]; view: StructureView };
   };
+  /** Okno zapisu pliku otwiera C# (frontend nie dotyka systemu plików). */
+  'Projects.ExportStructure': { params: { code: string }; result: ProjectActionResult };
+  /** Krok 1: C# otwiera okno wyboru pliku i czyta strukturę (WP/CAM/kategoria/budżet) – podsumowanie z tokenem. */
+  'Projects.ReadStructureFile': { params: { code: string }; result: StructureFileSummary };
+  /** Krok 2: zapis wczytanego pliku (token z kroku 1). */
+  'Projects.ApplyStructureFile': {
+    params: { code: string; token: string };
+    result: { results: StructureEditResult[]; view: StructureView };
+  };
+  /** Excel Performance Objectives do szkicu nakładki: add – dołóż nowe, replace – podmień (zachowuje węzły wg PSP). */
+  'Projects.ReadObjectivesFile': { params: { code: string; mode: 'add' | 'replace'; nodes: PoNode[] }; result: ObjectivesFileResult };
+  /** Import źródeł (logowanie i pobranie ACTUALS / P1S) – okno logowania otwiera C#. */
+  'Projects.ImportSources': { params: { code: string }; result: ProjectActionResult };
+  /** Okno „Zmiany ACWP” dla wiersza (kolumny Acwp, AcwpLabor, AcwpMaterial, AcwpOther). */
+  'Projects.ShowAcwpChanges': { params: { code: string; rowId: string; column: string }; result: ProjectActionResult };
 };

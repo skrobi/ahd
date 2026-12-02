@@ -483,3 +483,51 @@
 .sg__row.drop-inside .sg__td.is-frozen {
   box-shadow: inset 3px 0 0 var(--info);
 }
+
+/* Nowe elementy PSP z ACTUALS (kandydaci – tryb edycji) */
+.sg__row.is-candidate,
+.sg__row.is-candidate .sg__td.is-frozen {
+  background: repeating-linear-gradient(135deg, #f4f9f1, #f4f9f1 6px, #edf5e8 6px, #edf5e8 12px);
+}
+.sg__row.is-candidate .sg__label { font-style: italic; color: var(--ok); }
+.sg__kind.is-candidate { color: var(--ok); }
+.sg__badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+.sg__check-inherited { color: var(--muted); font-size: var(--fs-xs); }
+
+/* Strefa upuszczenia na najwyższy poziom (w trakcie przeciągania) */
+.sg__root-drop {
+  position: absolute;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+}
+.sg__root-drop.is-target { border-color: var(--info); background: var(--info-soft); color: var(--info); }
+
+/* Podgląd: bez kursora edycji */
+.sg.is-readonly .sg__td.is-editable { cursor: default; }
+
+/* Pomoc „?” i okna plików */
+.st-help__table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+.st-help__table td { padding: 3px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.st-help__table td:first-child { white-space: nowrap; width: 1%; }
+.st-help__group { margin: 4px 0 2px; font-size: var(--fs-md); }
+.st-help__cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; margin: 0; font-size: var(--fs-sm); }
+.st-help__cols dt { font-weight: 600; }
+.st-help__cols dd { margin: 0; color: var(--muted); }
+.st-problems { margin: 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }
+.st-toolbar__mode { font-weight: 600; color: var(--accent); font-size: var(--fs-sm); padding: 0 4px; }
+.st.is-editing .st-toolbar { box-shadow: inset 0 -2px 0 var(--accent); }

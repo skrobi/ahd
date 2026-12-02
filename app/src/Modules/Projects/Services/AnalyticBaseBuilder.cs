@@ -33,11 +33,25 @@ public static class AnalyticBaseBuilder
         {
             if (row["Element P1S"] is not { } element || row["WP"] is not { } wp)
                 continue;
+            // Numer wirtualny WP (V-NodeId) – węzeł bez kodu P1S.
+            if (ObjectivesMapping.VirtualNode(element) is { } nodeId && tree.Nodes.FirstOrDefault(n => n.NodeId == nodeId) is { } virtualNode)
+            {
+                (own.TryGetValue(virtualNode.Key, out var owned) ? owned : own[virtualNode.Key] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(wp);
+                continue;
+            }
             var root = scope.RootOf(element);
             var node = root is null ? null : codes.Where(x => x.Codes.Contains(root, StringComparer.OrdinalIgnoreCase)).Select(x => x.Node).MaxBy(n => depth.GetValueOrDefault(n.Key));
             if (node is null)
                 continue;   // element poza zakresem – błąd walidacji słownika „WP i CAM”
             (own.TryGetValue(node.Key, out var set) ? set : own[node.Key] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(wp);
+        }
+
+        bool UnderWp(PoNode node)
+        {
+            for (var parent = node.ParentKey; parent is { } key; parent = tree.Find(key)?.ParentKey)
+                if (own.ContainsKey(key))
+                    return true;
+            return false;
         }
 
         var rows = new List<AnalyticRow>(flat.Count);
@@ -46,9 +60,10 @@ public static class AnalyticBaseBuilder
         {
             var wps = tree.Subtree(node.Key).SelectMany(n => own.GetValueOrDefault(n.Key) ?? []).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
             string? gap = null;
-            if (!node.IsVirtual && wps.Count == 0)
+            // Element pod WP przodka jest objęty WP nadrzędnym (WP na każdym poziomie) – bez braku.
+            if (!node.IsVirtual && wps.Count == 0 && !UnderWp(node))
             {
-                gap = codesOf(node).Count == 0 ? "brak kodu P1S (Legacy WBS) – bez WP" : "element nakładki bez WP";
+                gap = codesOf(node).Count == 0 ? "element nakładki bez WP (bez kodu P1S – WP z numerem wirtualnym)" : "element nakładki bez WP";
                 withoutWp.Add(node.WbsElement ?? node.Name);
             }
             else if (wps.Any(w => !HasBudget(budgets.GetValueOrDefault(w))))

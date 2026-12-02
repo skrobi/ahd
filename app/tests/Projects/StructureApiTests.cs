@@ -85,4 +85,22 @@ public class StructureApiTests
         Assert.Null(editors[StructureColumns.WbsElement]);
         Assert.Equal(StructureColumns.All.Count, StructureApi.Columns.Count);
     }
+    [Fact]
+    public void New_psp_elements_from_actuals_go_under_deepest_matching_node()
+    {
+        var tree = new PoTree();
+        tree.Add(new PoNode { Key = 1, NodeId = 1, WbsElement = "M28-01", Name = "Kabina" });
+        tree.Add(new PoNode { Key = 2, NodeId = 2, ParentKey = 1, WbsElement = "M28-01.1", Name = "Podłoga" });
+        tree.Add(new PoNode { Key = 3, NodeId = 3, ParentKey = 1, IsVirtual = true, Name = "Grupa" });
+        var amounts = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["M28-01.1.5"] = 10m, ["M28-01.2"] = 3m, ["M28-01"] = 1m, ["X-9"] = 7m };
+        var hours = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["M28-01.3"] = 4m };
+        var actuals = new ElementActuals(amounts, hours, new Dictionary<string, decimal>(), new Dictionary<string, decimal>());
+
+        var candidates = StructureApi.Candidates(tree, actuals);
+
+        // Element w nakładce (M28-01) i spoza kodów nakładki (X-9) – nie są propozycją.
+        Assert.Equal(["M28-01.1.5", "M28-01.2", "M28-01.3"], candidates.Select(c => c.WbsElement));
+        Assert.Equal((2L, "Podłoga", 10m), (candidates[0].ParentKey, candidates[0].ParentName, candidates[0].Acwp));
+        Assert.Equal((1L, 4m), (candidates[2].ParentKey, candidates[2].Hours));
+    }
 }

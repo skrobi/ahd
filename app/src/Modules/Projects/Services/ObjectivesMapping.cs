@@ -14,6 +14,25 @@ public static class ObjectivesMapping
     public static IReadOnlyList<string> CodesOf(PoNode node) =>
         node.LegacyWbs is { Length: > 0 } legacy ? [legacy] : [];
 
+    /// <summary>Prefiks numeru wirtualnego WP węzła bez kodu P1S (V-NodeId; NodeId z globalnej sekwencji – unikalny).</summary>
+    public const string VirtualPrefix = "V-";
+
+    /// <summary>
+    /// Klucz WP węzła w słowniku „WP i CAM” (kolumna „Element P1S”): kod P1S (Legacy WBS), a węzeł bez kodu P1S (węzeł
+    /// wirtualny, element CES bez Legacy WBS) – numer wirtualny V-NodeId (docs/performance-objectives.md, rozdz. 4.1);
+    /// węzeł jeszcze niezapisany – null.
+    /// </summary>
+    public static string? WpKeyOf(PoNode node) =>
+        CodesOf(node) is [var code, ..] ? code : node.NodeId is { } id ? VirtualKey(id) : null;
+
+    public static string VirtualKey(long nodeId) => VirtualPrefix + nodeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Węzeł numeru wirtualnego WP (V-NodeId); null – to nie numer wirtualny.</summary>
+    public static long? VirtualNode(string? element) =>
+        element is not null && element.StartsWith(VirtualPrefix, StringComparison.OrdinalIgnoreCase)
+        && long.TryParse(element.AsSpan(VirtualPrefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id)
+            ? id : null;
+
     /// <summary>
     /// Zakres P1S projektu: kody węzłów i elementy LOG.WBS pod nimi (poddrzewa wg PARENT) – pod Legacy WBS
     /// (P1S bywa rozbudowane głębiej niż Legacy WBS z Excela).
@@ -48,19 +67,21 @@ public static class ObjectivesMapping
                 }
             }
         }
-        return new P1sScope(roots, below);
+        // Numery wirtualne WP węzłów bez kodu P1S – w zakresie programu (WP węzła wirtualnego).
+        var virtualKeys = tree.Nodes.Where(n => CodesOf(n).Count == 0 && n.NodeId is not null).Select(n => VirtualKey(n.NodeId!.Value));
+        return new P1sScope(roots, below, virtualKeys);
     }
 
     /// <summary>
-    /// Kontrola gotowości – strona P1S nakładki: element CES bez Legacy WBS nie ma kodu P1S, więc nie podepnie się do
-    /// niego żaden WP (WARNING); brak PZLPROD – WARNING z powodem.
+    /// Kontrola gotowości – strona P1S nakładki: element CES bez Legacy WBS nie ma kodu P1S – bez godzin z produkcji, WP
+    /// tylko z numerem wirtualnym (WARNING); brak PZLPROD – WARNING z powodem.
     /// </summary>
     public static Issue Check(PoTree tree, P1sInputs inputs)
     {
         var elements = tree.Nodes.Where(n => !n.IsVirtual && !string.IsNullOrWhiteSpace(n.WbsElement)).ToList();
         var withoutCode = elements.Where(n => CodesOf(n).Count == 0).Select(n => n.WbsElement!).ToList();
         if (withoutCode.Count > 0)
-            return Issue.Warning($"Elementy nakładki bez Legacy WBS – nie podepnie się do nich WP: {string.Join(", ", withoutCode.Take(10))}{(withoutCode.Count > 10 ? "…" : "")}", "Strona P1S");
+            return Issue.Warning($"Elementy nakładki bez Legacy WBS – bez godzin z produkcji (WP tylko z numerem wirtualnym): {string.Join(", ", withoutCode.Take(10))}{(withoutCode.Count > 10 ? "…" : "")}", "Strona P1S");
         if (inputs.P1sError is not null)
             return Issue.Warning($"{inputs.P1sError} – zakres P1S bez poddrzew LOG.WBS", "Strona P1S");
         return new Issue(Shared.Models.Pipeline.CheckLevel.Pass, $"Strona P1S: {elements.Count - withoutCode.Count} z {elements.Count} elementów z Legacy WBS");

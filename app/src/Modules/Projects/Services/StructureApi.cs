@@ -10,9 +10,11 @@ namespace PzlEv.Modules.Projects.Services;
 /// i Legacy WBS nakładki) co tabela WPF. Komórki zapisują się od razu; zmiany drzewa (przenoszenie, grupy, węzły wirtualne)
 /// – ObjectivesApi (Projects.SaveObjectives). Sesja struktury programu w pamięci (koszty, produkcja) – jak ekran WPF.
 /// </summary>
-public sealed class StructureApi(ProjectService service)
+public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
 {
     private readonly ConcurrentDictionary<string, StructureSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
+    // Odczytane pliki struktury czekające na potwierdzenie (Projects.ReadStructureFile → ApplyStructureFile).
+    private readonly ConcurrentDictionary<string, (string Code, StructureImportResult File)> _files = new();
 
     /// <summary>Rodzaj edycji kolumny (null – tylko do odczytu).</summary>
     public static string? Editor(string column) => column switch
@@ -72,6 +74,143 @@ public sealed class StructureApi(ProjectService service)
         });
     }
 
+    /// <summary>
+    /// Funkcje Excel, import źródeł i „Zmiany ACWP” z ekranu webowego – te same operacje co zakładka Struktura WPF; okna
+    /// plików, logowanie do SharePoint i okno „Zmiany ACWP” otwiera C# (StructureUi), ekran dostaje tylko wynik.
+    /// </summary>
+    public void RegisterFiles(BridgeRouter router)
+    {
+        router.Register<StructureFileRequest, ProjectActionResult>("Projects.ExportStructure", (request, _) =>
+        {
+            var session = Loaded(request.Code);
+            var code = Code(request.Code);
+            var path = Ui.SaveExcel("Pobierz strukturę programu", $"{code}_struktura.xlsx");
+            if (path is null)
+                return Task.FromResult(new ProjectActionResult(false, "Anulowano – struktura nie została zapisana."));
+            var rows = service.ExportStructure(path, code, session.Structure!, session.Persons, session.Mpks);
+            return Task.FromResult(new ProjectActionResult(true, $"Zapisano – {rows} wierszy struktury.", path));
+        });
+        router.Register<StructureFileRequest, StructureFileSummary>("Projects.ReadStructureFile", (request, _) =>
+        {
+            var session = Loaded(request.Code);
+            var code = Code(request.Code);
+            var path = Ui.OpenExcel($"Wczytaj strukturę programu {code} z Excela (arkusz „Struktura” pobrany z aplikacji)");
+            if (path is null)
+                return Task.FromResult(new StructureFileSummary(false, "Anulowano – nic nie wczytano.", null, null, 0, 0, 0, 0, 0, 0, []));
+            var file = service.ReadStructureFile(path, code, session.Structure!);
+            var name = System.IO.Path.GetFileName(path);
+            var problems = file.Issues.OrderBy(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error ? 0 : 1)
+                .Select(i => $"{(i.Level == Shared.Models.Pipeline.CheckLevel.Error ? "BŁĄD" : "UWAGA")} {i.Element}: {i.Message}").ToList();
+            string? token = null;
+            if (file.Edits.Count > 0)
+            {
+                token = Guid.NewGuid().ToString("N");
+                _files[token] = (code, file);
+            }
+            var budgets = file.Edits.Count(e => e.Changes.Keys.Any(StructureEdits.ScheduleColumns.Contains));
+            return Task.FromResult(new StructureFileSummary(true, file.Edits.Count == 0 ? $"{name}: brak zmian względem programu." : $"{name}: zmiany w {file.Edits.Count} wierszach.",
+                token, name, file.FileRows, file.Edits.Count, file.Count(StructureEdits.Wp), file.Count(StructureEdits.Cam), file.Count(StructureEdits.CostCategory), budgets, problems));
+        });
+        router.Register<StructureFileRequest, StructureCellsResult>("Projects.ApplyStructureFile", (request, _) =>
+        {
+            var session = Loaded(request.Code);
+            var code = Code(request.Code);
+            if (request.Token is null || !_files.TryRemove(request.Token, out var pending) || !string.Equals(pending.Code, code, StringComparison.OrdinalIgnoreCase))
+                throw new BridgeException("Stale", "Wczytany plik wygasł – wczytaj go ponownie.");
+            var results = service.SaveStructureEdits(code, session.Mapping, pending.File.Edits);
+            session.Refresh(refreshData: false, refreshProduction: true);
+            return Task.FromResult(new StructureCellsResult(results, View(session)));
+        });
+        router.Register<ObjectivesFileRequest, ObjectivesFileResult>("Projects.ReadObjectivesFile", (request, _) =>
+        {
+            var code = Code(request.Code);
+            var replace = request.Mode switch
+            {
+                "replace" => true,
+                "add" => false,
+                _ => throw new BridgeException(BridgeErrorCodes.InvalidParams, "Mode: add albo replace"),
+            };
+            var draft = ObjectivesApi.Tree(request.Nodes);
+            var path = Ui.OpenExcel(replace ? $"Wczytaj Performance Objectives programu {code} – eksport struktury WBS z SAP (podmiana)"
+                : $"Dołóż elementy do programu {code} – eksport struktury WBS z SAP");
+            if (path is null)
+                return Task.FromResult(new ObjectivesFileResult(false, "Anulowano – nic nie wczytano.", null, 0));
+            var read = service.ReadObjectives(path);
+            if (read.HasErrors)
+                return Task.FromResult(new ObjectivesFileResult(false, $"Plik {read.FileName} ma błędy (ERROR) – nic nie wczytano: "
+                    + string.Join("; ", read.Issues.Where(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error).Take(3).Select(i => i.Message)), null, 0));
+            if (replace)
+            {
+                var replaced = ProjectService.Refresh(draft, read.Tree);
+                return Task.FromResult(new ObjectivesFileResult(true, $"Wczytano {read.FileName}: {replaced.Nodes.Count} węzłów (węzły wirtualne i ręczne zmiany nie są przenoszone) – zapisz strukturę.",
+                    replaced.Flatten().Select(x => x.Node).ToList(), replaced.Nodes.Count));
+            }
+            var (tree, added, projects) = ProjectService.AddNew(draft, read.Tree);
+            return Task.FromResult(added == 0
+                ? new ObjectivesFileResult(false, $"Plik {read.FileName} nie zawiera nowych elementów – struktura bez zmian.", null, 0)
+                : new ObjectivesFileResult(true, $"Dołożono {added} elementów{(projects.Count > 0 ? $" (Project definition: {string.Join(", ", projects)})" : "")} – zapisz strukturę.",
+                    tree.Flatten().Select(x => x.Node).ToList(), added));
+        });
+        router.Register<StructureFileRequest, ProjectActionResult>("Projects.ImportSources", async (request, ct) =>
+        {
+            var code = Code(request.Code);
+            if (service.Imports is not { } import)
+                return new ProjectActionResult(false, "Import źródeł niedostępny – moduł Import nie jest uruchomiony.");
+            var sources = service.ProjectSources(code);
+            if (sources.Count == 0)
+                return new ProjectActionResult(false, "Program nie ma źródeł danych – dodaj definicje źródeł w słowniku programu „Źródła danych”.");
+            if (!await Ui.SignIn(import))
+                return new ProjectActionResult(false, "Import nie rozpoczęty – logowanie do SharePoint anulowane.");
+            var result = await Task.Run(() => import.Import(sources, null, ct), ct);
+            if (_sessions.TryGetValue(code, out var session))
+                session.Refresh(refreshData: true, refreshProduction: true);
+            var errors = result.Issues.Where(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error).Select(i => i.Message).Take(3).ToList();
+            return new ProjectActionResult(result.Errors == 0, $"Import źródeł programu #{result.BatchId}: {result.Summary}" + (errors.Count > 0 ? $" – {string.Join("; ", errors)}" : ""));
+        });
+        router.Register<AcwpChangesWebRequest, ProjectActionResult>("Projects.ShowAcwpChanges", (request, _) =>
+        {
+            var session = Loaded(request.Code);
+            if (service.AcwpChanges is not { } window)
+                return Task.FromResult(new ProjectActionResult(false, "Okno „Zmiany ACWP” niedostępne – moduł Przebiegi nie jest uruchomiony."));
+            var rows = session.Structure!.Rows;
+            var row = rows.FirstOrDefault(r => r.Id == request.RowId) ?? throw new BridgeException("Stale", "Wiersza nie ma już w strukturze – odśwież tabelę.");
+            var kind = request.Column switch
+            {
+                StructureColumns.AcwpLabor => Shared.Utils.Dictionaries.GlobalDictionaries.LaborKind,
+                StructureColumns.AcwpMaterial => Shared.Utils.Dictionaries.GlobalDictionaries.MaterialKind,
+                StructureColumns.AcwpOther => Shared.Utils.Dictionaries.GlobalDictionaries.OtherKind,
+                StructureColumns.Acwp => null,
+                _ => throw new BridgeException(BridgeErrorCodes.InvalidParams, "Kolumna ACWP: Acwp, AcwpLabor, AcwpMaterial, AcwpOther"),
+            };
+            var elements = WbsElementsOf(rows, row);
+            Ui.ShowAcwp(window, new Shared.Utils.Data.AcwpChangesRequest(Code(request.Code), kind, elements.Count == 0 ? null : elements, Scope: row.Name));
+            return Task.FromResult(new ProjectActionResult(true, $"Otwarto „Zmiany ACWP” – {row.Name}."));
+        });
+    }
+
+    private StructureUi Ui => ui ?? throw new BridgeException("Unavailable", "Operacja niedostępna na tym ekranie.");
+
+    private StructureSession Loaded(string? code) =>
+        _sessions.TryGetValue(Code(code), out var session) && session.Structure is not null
+            ? session : throw new BridgeException("Stale", "Tabela struktury nie jest wczytana – odśwież ekran.");
+
+    /// <summary>Elementy CES wiersza i jego poddrzewa (jak StructureViewModel.WbsElementsOf) – zakres okna „Zmiany ACWP”.</summary>
+    public static IReadOnlyList<string> WbsElementsOf(IReadOnlyList<StructureRow> rows, StructureRow row)
+    {
+        var children = rows.Where(r => r.ParentId is not null).ToLookup(r => r.ParentId!);
+        var result = new List<string>();
+        var stack = new Stack<StructureRow>([row]);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (current.WbsElement is { Length: > 0 } wbs)
+                result.Add(wbs);
+            foreach (var child in children[current.Id])
+                stack.Push(child);
+        }
+        return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     /// <summary>Po zapisie nakładki (ObjectivesApi) – przebudowa struktury przy następnym odczycie z bieżącej nakładki.</summary>
     public void Invalidate(string code)
     {
@@ -94,7 +233,25 @@ public sealed class StructureApi(ProjectService service)
         };
         var costs = session.Costs;
         return new StructureView(rows, Columns, StructureColumns.Groups, lookups, session.Tree.Flatten().Select(x => x.Node).ToList(), costs.Currency, costs.Error,
-            session.Mapping.Describe, structure.Summary, DateTimeOffset.Now);
+            session.Mapping.Describe, structure.Summary, DateTimeOffset.Now, Candidates(session.Tree, costs.Costs));
+    }
+
+    /// <summary>
+    /// Nowe elementy PSP: elementy CES z kosztami albo godzinami w ACTUALS, których nie ma w nakładce, a których kod leży
+    /// pod elementem nakładki (kod węzła + kropka – najdłuższy pasujący); pozostałe zostają kosztem „spoza nakładki”.
+    /// </summary>
+    public static IReadOnlyList<NewElementCandidate> Candidates(PoTree tree, ElementActuals actuals)
+    {
+        var known = tree.Nodes.Select(n => n.WbsElement).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var anchors = tree.Nodes.Where(n => !n.IsVirtual && !string.IsNullOrWhiteSpace(n.WbsElement)).ToList();
+        return actuals.Amounts.Keys.Concat(actuals.Hours.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(e => !string.IsNullOrWhiteSpace(e) && !known.Contains(e))
+            .Select(e => (Element: e, Parent: anchors.Where(n => e.StartsWith(n.WbsElement + ".", StringComparison.OrdinalIgnoreCase))
+                .MaxBy(n => n.WbsElement!.Length)))
+            .Where(x => x.Parent is not null)
+            .OrderBy(x => x.Element, StringComparer.OrdinalIgnoreCase)
+            .Select(x => new NewElementCandidate(x.Element, x.Parent!.Key, x.Parent.Name, actuals.Amounts.GetValueOrDefault(x.Element), actuals.Hours.GetValueOrDefault(x.Element)))
+            .ToList();
     }
 
     private static string Code(string? code) =>

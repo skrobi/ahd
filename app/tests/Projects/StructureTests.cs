@@ -183,7 +183,8 @@ public sealed class StructureTests
 
         Assert.True(StructureEdits.CanEdit(node, StructureEdits.Name));
         Assert.True(StructureEdits.CanEdit(node, StructureEdits.P1s));
-        Assert.True(StructureEdits.CanEdit(node, StructureEdits.Wp));
+        // Jeden WP na ścieżce drzewa: węzeł z WP-1 w poddrzewie nie dostaje kolejnego WP.
+        Assert.False(StructureEdits.CanEdit(node, StructureEdits.Wp));
         Assert.True(StructureEdits.CanEdit(leaf, StructureEdits.CostCategory));
         Assert.True(StructureEdits.CanEdit(node, StructureEdits.BacHours));   // jeden WP w poddrzewie (WP-1)
         var two = ProjectService.Structure(Objectives(), Inputs(), [Wp("XYZ-1", "WP-1"), Wp("AC-CAB.6.38.01", "WP-2")], []);
@@ -199,9 +200,49 @@ public sealed class StructureTests
         var empty = ProjectService.Structure(Objectives(), Inputs(), [], []);
         Assert.True(StructureEdits.CanEditWithNewWp(Of(empty, "p1s:AC-CAB.6.38.07"), StructureEdits.Start));
         Assert.False(StructureEdits.CanEditWithNewWp(Of(empty, "p1s:AC-CAB.6.38.07"), StructureEdits.Cam));
-        // WP niżej nie przeszkadza – nowy WP wiersza ma własny budżet (np. węzeł spinający nad wydzieleniami).
-        Assert.True(StructureEdits.CanEditWithNewWp(Of(structure, "p1s:AC-CAB.6.38.07"), StructureEdits.Start));   // WP-1 niżej (XYZ-1)
+        // WP niżej (XYZ-1 – WP-1) – nowego WP w tym wierszu nie ma (jeden WP na ścieżce drzewa).
+        Assert.False(StructureEdits.CanEditWithNewWp(Of(structure, "p1s:AC-CAB.6.38.07"), StructureEdits.Start));
         Assert.False(StructureEdits.CanEditWithNewWp(leaf, StructureEdits.BacHours));   // ma już WP
+    }
+
+    /// <summary>Nakładka zapisana: węzeł wirtualny V (NodeId 50) nad elementem CES E1 (NodeId 51, P1S AC-CAB.6.38) i E2 (bez Legacy WBS).</summary>
+    private static PoTree Saved()
+    {
+        var tree = new PoTree();
+        tree.Add(new PoNode { Key = 50, NodeId = 50, Version = 1, IsVirtual = true, Name = "Wirtualny" });
+        tree.Add(new PoNode { Key = 51, NodeId = 51, Version = 1, ParentKey = 50, WbsElement = "E1", Name = "E1", LegacyWbs = "AC-CAB.6.38" });
+        tree.Add(new PoNode { Key = 52, NodeId = 52, Version = 1, ParentKey = 50, SortOrder = 1, WbsElement = "E2", Name = "E2" });
+        return tree;
+    }
+
+    [Fact]
+    public void Wp_on_virtual_node_covers_subtree_and_takes_its_costs()
+    {
+        var empty = ProjectService.Structure(Saved(), Inputs(), [], []);
+        var node = Of(empty, "po:50");
+        Assert.Equal("V-50", node.WpKey);   // numer wirtualny – węzeł bez kodu P1S
+        Assert.True(StructureEdits.CanEdit(node, StructureEdits.Wp));
+        Assert.Equal("V-52", Of(empty, "E2").WpKey);
+
+        var structure = ProjectService.Structure(Saved(), Inputs(), [Wp("V-50", "V-50")], [Budget("V-50", "100", bac: "1000")],
+            costs: new Dictionary<string, decimal> { ["E1"] = 10m, ["E2"] = 5m });
+        var virtualRow = Of(structure, "po:50");
+        Assert.Equal(("V-50", 1000m), (virtualRow.Wp, virtualRow.Bac));
+        // Poddrzewo pod WP: bez braku „bez WP”, bez kolejnego WP, koszt elementów do WP przodka.
+        var e1 = Of(structure, "E1");
+        Assert.Equal("V-50", e1.InheritedWp);
+        Assert.False(StructureEdits.CanEdit(e1, StructureEdits.Wp));
+        Assert.Null(e1.Gap);
+        Assert.Contains(structure.CostTargets!, t => t.WbsElement == "E1" && t.Wp == "V-50");
+        Assert.Contains(structure.CostTargets!, t => t.WbsElement == "E2" && t.Wp == "V-50");
+        Assert.Equal(15m, virtualRow.Acwp);
+
+        // WP zapisany pod WP przodka (sprzed reguły) – brak do poprawy.
+        var nested = ProjectService.Structure(Saved(), Inputs(), [Wp("V-50", "V-50"), Wp("AC-CAB.6.38", "WP-1")], []);
+        Assert.Contains("WP pod WP V-50", Of(nested, "E1").Gap);
+        // Numer wirtualny w zakresie programu („WP i CAM” – walidacja).
+        Assert.Equal("V-52", ObjectivesMapping.Scope(Saved(), Inputs()).RootOf("V-52"));
+        Assert.Null(ObjectivesMapping.Scope(Saved(), Inputs()).RootOf("V-999"));
     }
 
     [Fact]
