@@ -89,18 +89,77 @@
   font-weight: 500;
 }
 
+.dashboard__section-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px -4px;
+}
+
+.dashboard__section-header h2 {
+  margin: 0;
+  font-size: var(--fs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.phase-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.phase-strip__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.phase-strip__item.phase-card--error { border-left-color: var(--crit); }
+.phase-strip__item.phase-card--warning { border-left-color: var(--warn); }
+.phase-strip__item.phase-card--ok { border-left-color: var(--ok); }
+.phase-strip__item.phase-card--info { border-left-color: var(--info); }
+
+.phase-strip__item:hover:not(:disabled) {
+  box-shadow: var(--shadow);
+}
+
+.phase-strip__item:disabled {
+  cursor: default;
+}
+
+.phase-strip__name {
+  font-weight: 600;
+}
+
 .dashboard__panels {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  display: flex;
   gap: var(--gap);
 }
 
 .dashboard-panel {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.dashboard-panel__content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .dashboard-panel__header {
@@ -108,7 +167,61 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 14px 16px 8px;
+  padding: 12px 16px 8px 10px;
+}
+
+.dashboard-panel__count {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  background: var(--surface-2);
+  border-radius: 10px;
+  padding: 1px 8px;
+}
+
+/* Zwinięty panel obok drugiego: pionowy pasek z tytułem i licznikami. */
+.dashboard-panel--collapsed {
+  flex: 0 0 52px;
+}
+
+.dashboard-panel__strip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border-radius: var(--radius);
+}
+
+.dashboard-panel__strip:hover {
+  background: var(--surface-hover);
+}
+
+.dashboard-panel__strip h2 {
+  margin: 0;
+  writing-mode: vertical-rl;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.dashboard-panel__badges {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.dashboard-panel__strip .ui-badge {
+  writing-mode: vertical-rl;
+  height: auto;
+  padding: 9px 0;
+  width: 22px;
 }
 
 .dashboard-panel__header h2 {
@@ -230,6 +343,36 @@
   overflow-wrap: anywhere;
 }
 
+/* Oba panele zwinięte: nagłówki jeden pod drugim, w poziomie. */
+.dashboard__panels.is-all-collapsed {
+  flex: none;
+  flex-direction: column;
+}
+
+.is-all-collapsed .dashboard-panel--collapsed {
+  flex: none;
+}
+
+.is-all-collapsed .dashboard-panel__strip {
+  flex-direction: row;
+  padding: 12px 16px;
+}
+
+.is-all-collapsed .dashboard-panel__strip h2,
+.is-all-collapsed .dashboard-panel__strip .ui-badge {
+  writing-mode: horizontal-tb;
+}
+
+.is-all-collapsed .dashboard-panel__strip .ui-badge {
+  height: 22px;
+  width: auto;
+  padding: 0 9px;
+}
+
+.is-all-collapsed .dashboard-panel__badges {
+  flex-direction: row;
+}
+
 /* Układ zależy od miejsca na ekran (obszar strony w oknie PZL-EV), nie od szerokości okna. */
 .dashboard {
   container-type: inline-size;
@@ -239,12 +382,38 @@
 /* Węższy obszar: panele jeden pod drugim, przewija się cała strona. */
 @container dashboard (max-width: 900px) {
   .dashboard__panels {
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+  }
+
+  /* Zwinięty panel pod drugim: sam nagłówek w poziomie. */
+  .dashboard-panel--collapsed {
+    flex: none;
+  }
+
+  .dashboard-panel__strip {
+    flex-direction: row;
+    padding: 12px 16px;
+  }
+
+  .dashboard-panel__strip h2,
+  .dashboard-panel__strip .ui-badge {
+    writing-mode: horizontal-tb;
+  }
+
+  .dashboard-panel__strip .ui-badge {
+    height: 22px;
+    width: auto;
+    padding: 0 9px;
+  }
+
+  .dashboard-panel__badges {
+    flex-direction: row;
   }
 
   .dashboard__body,
   .dashboard__panels,
   .dashboard-panel,
+  .dashboard-panel__content,
   .dashboard-panel__list {
     flex: none;
     min-height: auto;
@@ -257,6 +426,7 @@
   .dashboard__body,
   .dashboard__panels,
   .dashboard-panel,
+  .dashboard-panel__content,
   .dashboard-panel__list {
     flex: none;
     min-height: auto;

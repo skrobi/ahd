@@ -1,6 +1,7 @@
 // Design system PZL-EV – komponenty wspólne wszystkich ekranów webowych (styl: src/ui/styles.css).
 export { Alert } from './Alert';
 export { Button } from './Button';
+export { CollapseToggle } from './CollapseToggle';
 export { DataTable, type Column } from './DataTable';
 export { DetailPanel, Fields, type Field } from './DetailPanel';
 export { EmptyState } from './EmptyState';

@@ -215,6 +215,9 @@ rozdz. 4.1).
   „Wymaga uwagi” – liczby błędów i ostrzeżeń, filtry poziomu i źródła, wyszukiwanie, „Rozwiązane” po potwierdzeniu;
   „Ostatnie zdarzenia” – grupy dni (Dzisiaj, Wczoraj, …), pełna treść wpisu, filtr obszaru (6 najczęstszych), wyszukiwanie,
   po 20 na stronę; panele przewijają się osobno, w wąskim obszarze – jeden pod drugim; powrót na Pulpit odświeża dane.
+  Zwijanie (strzałka przy tytule): „Fazy globalne” – do wiersza skrótów (nazwa i stan, klik otwiera moduł); „Wymaga uwagi”
+  i „Ostatnie zdarzenia” – do wąskiego paska z tytułem i licznikami (drugi panel zajmuje miejsce; oba zwinięte albo wąski
+  obszar – nagłówki w poziomie). Stan zwinięcia zapamiętany dla użytkownika (ustawienia widoku – `docs/architektura.md`, rozdz. 5.4).
   Ekran WPF (`WebUi.LegacyScreens = [ "dashboard" ]`): zdarzenia po 6 na stronę (‹ ›), treść w jednej linii (pełna w podpowiedzi).
 - Dziennik przebiegu: czas, użytkownik, opis – od najnowszego.
 

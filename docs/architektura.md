@@ -254,6 +254,11 @@ Dane – rekordy C# (DTO) serializowane camelCase, wyliczenia jako tekst; typy T
   metoda `App.Log` do logu aplikacji (`logs\pzl-ev-*.log`).
 - **Metody wspólne** każdego ekranu (`CommonBridgeMethods`): `App.GetInfo`, `App.Log`, `Shell.Navigate` (przejście do
   ekranu innego modułu po kluczu `ModuleKeys` – także do ekranu WPF); zdarzenie `Screen.Activated` (powrót na ekran).
+- **Ustawienia widoku użytkownika** (np. zwinięte panele): `App.GetSettings` / `App.SaveSetting` – tylko w zakresie ekranu
+  (klucz modułu), klucz `[A-Za-z][A-Za-z0-9._-]*`, wartość JSON do 4000 znaków, do 50 ustawień ekranu. Zapis: `FileUserSettings`
+  – `%LOCALAPPDATA%\PZL-EV\ustawienia-uzytkownika.json` (profil Windows; sekcja konta AD), bez bazy – ustawienia nie przechodzą
+  na inny komputer (kontrakt `IUserSettings` pozwala przenieść je do bazy). Frontend: `useUserSetting(klucz, domyślna)`
+  (`src/settings/userSettings.ts`) – wczytanie przed pierwszym renderem, brak dostępu – wartości domyślne.
 
 **Bezpieczeństwo hosta** (`Shared/Utils/Ui/Web/WebScreenHost`): zasoby wyłącznie z exe pod `https://pzl-ev.example/`
 z nagłówkiem Content-Security-Policy (`connect-src 'none'` – ekran nie łączy się z siecią), inne adresy i nowe okna

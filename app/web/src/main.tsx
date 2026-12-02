@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Bridge, logError, setBridge } from './bridge/bridge';
 import { webViewTransport } from './bridge/transport';
+import { loadUserSettings } from './settings/userSettings';
 import './ui/styles.css';
 
 async function start() {
@@ -18,6 +19,7 @@ async function start() {
     return;
   }
   setBridge(new Bridge(transport));
+  await loadUserSettings();
   window.addEventListener('error', (event) => logError('Błąd JavaScript', event.error ?? event.message));
   window.addEventListener('unhandledrejection', (event) => logError('Nieobsłużony błąd', event.reason));
   root.render(

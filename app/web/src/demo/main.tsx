@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bridge, setBridge } from '../bridge/bridge';
 import { createMockTransport } from '../bridge/mock';
+import { loadUserSettings } from '../settings/userSettings';
 import '../ui/styles.css';
 import './demo.css';
 import { DemoShell, shellNavigate } from './DemoShell';
@@ -21,8 +22,9 @@ setBridge(
     }),
   ),
 );
+void loadUserSettings().then(() =>
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <DemoShell />
   </StrictMode>,
-);
+));

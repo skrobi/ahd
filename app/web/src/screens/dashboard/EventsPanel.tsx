@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { DashboardEvent } from '../../bridge/contracts/dashboard';
 import { Button, EmptyState, FilterPanel, Pagination, SearchInput, type FilterValue } from '../../ui/components';
 import { countBy, filterRows, paginate, searchRows } from '../../ui/table';
+import { DashboardPanel } from './DashboardPanel';
 import { groupByDay } from './dashboard';
 
 const PAGE_SIZE = 20;
@@ -9,7 +10,7 @@ const PAGE_SIZE = 20;
 const AREA_FILTERS = 6;
 
 /** „Ostatnie zdarzenia” – dziennik (do 60 wpisów) w grupach dni, pełna treść wpisu, filtr obszaru i wyszukiwanie. */
-export function EventsPanel({ events }: { events: DashboardEvent[] }) {
+export function EventsPanel({ events, collapsed, onToggle }: { events: DashboardEvent[]; collapsed: boolean; onToggle: () => void }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<FilterValue>({});
   const [page, setPage] = useState(1);
@@ -23,11 +24,14 @@ export function EventsPanel({ events }: { events: DashboardEvent[] }) {
   const groups = groupByDay(current.rows, new Date());
 
   return (
-    <section className="ui-card dashboard-panel" aria-labelledby="events-title">
-      <header className="dashboard-panel__header">
-        <h2 id="events-title">Ostatnie zdarzenia</h2>
-        <span className="muted">{events.length} najnowszych wpisów dziennika</span>
-      </header>
+    <DashboardPanel
+      id="events"
+      title="Ostatnie zdarzenia"
+      collapsed={collapsed}
+      onToggle={onToggle}
+      badges={<span className="dashboard-panel__count">{events.length}</span>}
+      note={<span className="muted">najnowsze wpisy dziennika</span>}
+    >
       {events.length > 0 && (
         <div className="dashboard-panel__tools">
           <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(1); }} placeholder="Szukaj: treść, obszar, użytkownik" label="Szukaj w zdarzeniach" />
@@ -70,6 +74,6 @@ export function EventsPanel({ events }: { events: DashboardEvent[] }) {
           <Pagination {...current} onPage={setPage} />
         </div>
       )}
-    </section>
+    </DashboardPanel>
   );
 }

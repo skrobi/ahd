@@ -1,18 +1,50 @@
 import { bridge } from '../../bridge/bridge';
 import type { DashboardCard } from '../../bridge/contracts/dashboard';
-import { StatusBadge, useNotify } from '../../ui/components';
+import { CollapseToggle, StatusBadge, useNotify } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { badgeTone } from './dashboard';
 
 const toneLabel = { error: 'Wymaga działania', warning: 'Do sprawdzenia', ok: 'W porządku', info: 'W toku', neutral: 'Brak danych' } as const;
 
 /** Karty faz globalnych: stan jednym słowem i kolorem, szczegóły w etykietach; klik – ekran modułu. */
-export function PhaseCards({ cards }: { cards: DashboardCard[] }) {
+export function PhaseCards({ cards, collapsed, onToggle }: { cards: DashboardCard[]; collapsed: boolean; onToggle: () => void }) {
   const { notifyError } = useNotify();
   const open = (key: string) => bridge().call('Shell.Navigate', { moduleKey: key }).catch((error) => notifyError('Przejście nie powiodło się', error));
 
+  const header = (
+    <div className="dashboard__section-header">
+      <CollapseToggle collapsed={collapsed} onToggle={onToggle} label="Fazy globalne" controls="phase-cards" />
+      <h2>Fazy globalne</h2>
+    </div>
+  );
+
+  // Zwinięte – jeden wiersz skrótów: nazwa i stan karty, klik otwiera moduł.
+  if (collapsed)
+    return (
+      <section className="dashboard__phases is-collapsed" aria-label="Fazy globalne">
+        {header}
+        <div className="phase-strip" id="phase-cards">
+          {cards.map((card) => (
+            <button
+              key={card.code}
+              type="button"
+              className={`phase-strip__item phase-card--${card.tone}`}
+              disabled={!card.moduleKey}
+              onClick={() => card.moduleKey && open(card.moduleKey)}
+              title={card.subtitle}
+            >
+              <span className="phase-strip__name">{card.code}</span>
+              <StatusBadge tone={badgeTone(card.tone)} label={toneLabel[card.tone]} />
+            </button>
+          ))}
+        </div>
+      </section>
+    );
+
   return (
-    <div className="dashboard__cards">
+    <section className="dashboard__phases" aria-label="Fazy globalne">
+      {header}
+    <div className="dashboard__cards" id="phase-cards">
       {cards.map((card) => {
         const content = (
           <>
@@ -46,5 +78,6 @@ export function PhaseCards({ cards }: { cards: DashboardCard[] }) {
         );
       })}
     </div>
+    </section>
   );
 }

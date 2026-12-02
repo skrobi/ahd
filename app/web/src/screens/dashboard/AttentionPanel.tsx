@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { bridge } from '../../bridge/bridge';
 import type { DashboardProblem } from '../../bridge/contracts/dashboard';
 import { Button, EmptyState, FilterPanel, Modal, SearchInput, StatusBadge, useNotify, type FilterValue } from '../../ui/components';
+import { DashboardPanel } from './DashboardPanel';
 import { countBy, filterRows, searchRows } from '../../ui/table';
 import { badgeTone, plural, whenLabel } from './dashboard';
 
@@ -9,7 +10,9 @@ import { badgeTone, plural, whenLabel } from './dashboard';
  * „Wymaga uwagi” – otwarte problemy (błędy najpierw, jak w C#). Filtry: poziom i źródło; wyszukiwanie w treści.
  * „Rozwiązane” – po potwierdzeniu (zamknięcie problemu z wpisem w dzienniku).
  */
-export function AttentionPanel({ problems, onChanged }: { problems: DashboardProblem[]; onChanged: () => void }) {
+type Props = { problems: DashboardProblem[]; onChanged: () => void; collapsed: boolean; onToggle: () => void };
+
+export function AttentionPanel({ problems, onChanged, collapsed, onToggle }: Props) {
   const { notify, notifyError } = useNotify();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<FilterValue>({});
@@ -40,12 +43,20 @@ export function AttentionPanel({ problems, onChanged }: { problems: DashboardPro
   };
 
   return (
-    <section className="ui-card dashboard-panel" aria-labelledby="attention-title">
-      <header className="dashboard-panel__header">
-        <h2 id="attention-title">Wymaga uwagi</h2>
-        {errors > 0 && <StatusBadge tone="error" label={plural(errors, 'błąd', 'błędy', 'błędów')} />}
-        {warnings > 0 && <StatusBadge tone="warning" label={plural(warnings, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')} />}
-      </header>
+    <DashboardPanel
+      id="attention"
+      title="Wymaga uwagi"
+      collapsed={collapsed}
+      onToggle={onToggle}
+      grow={1.15}
+      badges={
+        <>
+          {errors > 0 && <StatusBadge tone="error" label={plural(errors, 'błąd', 'błędy', 'błędów')} />}
+          {warnings > 0 && <StatusBadge tone="warning" label={plural(warnings, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')} />}
+          {problems.length === 0 && <StatusBadge tone="ok" label="brak problemów" />}
+        </>
+      }
+    >
       {problems.length > 0 && (
         <div className="dashboard-panel__tools">
           <SearchInput value={query} onChange={setQuery} placeholder="Szukaj w problemach" label="Szukaj w problemach" />
@@ -123,6 +134,6 @@ export function AttentionPanel({ problems, onChanged }: { problems: DashboardPro
           </>
         )}
       </Modal>
-    </section>
+    </DashboardPanel>
   );
 }

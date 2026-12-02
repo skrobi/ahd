@@ -278,6 +278,24 @@ a {
   flex: none;
 }
 
+.ui-collapse {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ui-collapse:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
 /* ---------- statusy ---------- */
 
 .ui-badge {

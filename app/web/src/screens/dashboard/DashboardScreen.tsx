@@ -1,4 +1,5 @@
 import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
+import { useUserSetting } from '../../settings/userSettings';
 import { Alert, Button, LoadingIndicator, PageHeader } from '../../ui/components';
 import { AttentionPanel } from './AttentionPanel';
 import { EventsPanel } from './EventsPanel';
@@ -13,6 +14,10 @@ export function DashboardScreen() {
   const overview = useBridgeQuery('Dashboard.GetOverview');
   useBridgeEvent('Screen.Activated', overview.reload);
   const data = overview.data;
+  // Zwinięte panele – zapamiętane dla użytkownika (App.SaveSetting).
+  const [cardsCollapsed, setCardsCollapsed] = useUserSetting('panels.cards.collapsed', false);
+  const [attentionCollapsed, setAttentionCollapsed] = useUserSetting('panels.attention.collapsed', false);
+  const [eventsCollapsed, setEventsCollapsed] = useUserSetting('panels.events.collapsed', false);
   const readAt = data ? new Date(data.readAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : null;
 
   return (
@@ -37,10 +42,15 @@ export function DashboardScreen() {
       {!data && overview.loading && <LoadingIndicator label="Wczytywanie pulpitu…" />}
       {data && (
         <div className="dashboard__body">
-          <PhaseCards cards={data.cards} />
-          <div className="dashboard__panels">
-            <AttentionPanel problems={data.attention} onChanged={overview.reload} />
-            <EventsPanel events={data.events} />
+          <PhaseCards cards={data.cards} collapsed={cardsCollapsed} onToggle={() => setCardsCollapsed(!cardsCollapsed)} />
+          <div className={`dashboard__panels${attentionCollapsed && eventsCollapsed ? ' is-all-collapsed' : ''}`}>
+            <AttentionPanel
+              problems={data.attention}
+              onChanged={overview.reload}
+              collapsed={attentionCollapsed}
+              onToggle={() => setAttentionCollapsed(!attentionCollapsed)}
+            />
+            <EventsPanel events={data.events} collapsed={eventsCollapsed} onToggle={() => setEventsCollapsed(!eventsCollapsed)} />
           </div>
         </div>
       )}

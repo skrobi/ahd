@@ -18,6 +18,9 @@ export type AppMethods = {
   'App.Log': { params: WebLogEntry; result: boolean };
   /** Przejście do ekranu modułu (stary WPF albo nowy) – klucz z ModuleKeys.cs. */
   'Shell.Navigate': { params: { moduleKey: string }; result: boolean };
+  /** Ustawienia widoku użytkownika dla tego ekranu (np. zwinięte panele) – src/settings/userSettings.ts. */
+  'App.GetSettings': { params: void; result: Record<string, unknown> };
+  'App.SaveSetting': { params: { key: string; value: unknown }; result: boolean };
 };
 
 export type AppEvents = {
