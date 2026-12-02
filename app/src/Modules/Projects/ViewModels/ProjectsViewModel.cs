@@ -52,14 +52,20 @@ public sealed class ProjectsViewModel : ObservableObject
 
     public void ShowWizard() => Page = new WizardViewModel(_service, _dialogs, Busy, ShowList, code => _ = ShowProject(code));
 
-    public async Task ShowProject(string code)
+    /// <summary>Ekran programu WPF; tab – zakładka (indeks w ProjectDetailView.xaml), null – pierwsza.</summary>
+    public async Task ShowProject(string code, int? tab = null)
     {
         try
         {
             if (await Busy.Run($"Otwieranie programu {code}…", () => _service.Find(code)) is { } project)
             {
-                Page = new ProjectDetailViewModel(_service, _dialogs, Busy, project, ShowList,
+                var detail = new ProjectDetailViewModel(_service, _dialogs, Busy, project, ShowList,
                     _navigator is null ? null : link => _navigator.NavigateTo(ModuleKeys.MasterData, link));
+                if (_webList)
+                    detail.BackLabel = $"← Program {code}";   // powrót – ekran webowy programu (tam lista)
+                if (tab is { } index)
+                    detail.SelectedTab = index;
+                Page = detail;
                 return;
             }
         }

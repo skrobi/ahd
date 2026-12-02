@@ -140,6 +140,9 @@ public sealed partial class ProjectDetailViewModel : ObservableObject, IDisposab
     /// <summary>Przebieg programu – zakładka Przebieg (panel modułu Przebiegi: etapy, potwierdzenia, ponowne wykonanie); null – moduł niedostępny.</summary>
     public object? RunPanel => _runPanel?.View;
 
+    /// <summary>Napis przycisku powrotu: lista programów albo (lista webowa) ekran webowy programu.</summary>
+    public string BackLabel { get; set; } = "← Lista programów";
+
     /// <summary>Wybrana zakładka ekranu programu (indeks – kolejność w ProjectDetailView.xaml).</summary>
     public int SelectedTab { get => _selectedTab; set => SetProperty(ref _selectedTab, value); }
 

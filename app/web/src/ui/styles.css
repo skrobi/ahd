@@ -637,6 +637,12 @@ th[aria-sort='descending'] .ui-table__sort {
   font-weight: 600;
 }
 
+.ui-sidebar__external {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+
 .ui-sidebar__badge {
   margin-left: auto;
   font-family: var(--mono);

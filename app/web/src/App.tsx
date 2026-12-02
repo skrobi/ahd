@@ -1,6 +1,7 @@
 import { RouterProvider, Routes, type Route } from './router/router';
 import { DashboardScreen } from './screens/dashboard/DashboardScreen';
 import { ImportScreen } from './screens/import/ImportScreen';
+import { ProjectScreen } from './screens/projects/ProjectScreen';
 import { ProjectsScreen } from './screens/projects/ProjectsScreen';
 import { PreviewScreen } from './screens/preview/PreviewScreen';
 import { NotFound } from './screens/NotFound';
@@ -16,6 +17,9 @@ const routes: Route[] = [
   { pattern: '/import/history', render: () => <ImportScreen view={{ kind: 'history' }} /> },
   { pattern: '/import/history/:id', render: ({ id }) => <ImportScreen view={{ kind: 'batch', batchId: Number(id) }} /> },
   { pattern: '/projects', render: () => <ProjectsScreen /> },
+  { pattern: '/projects/:code', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="indicators" /> },
+  { pattern: '/projects/:code/reports', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="reports" /> },
+  { pattern: '/projects/:code/folders', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="folders" /> },
   { pattern: '/preview', render: () => <PreviewScreen view="overview" /> },
   { pattern: '/preview/:view', render: ({ view }) => <PreviewScreen view={view ?? 'overview'} /> },
 ];

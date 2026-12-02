@@ -15,9 +15,10 @@ window.history.replaceState(null, '', '#/dashboard');
 setBridge(
   new Bridge(
     createMockTransport({
-      'Projects.Open': (params) => {
-        const { code } = params as { code: string };
-        showWpfPage(`Program ${code}`, 'zakładki Wskaźniki, Struktura, Raporty, Słowniki programu, Konfiguracja, Przebieg, Foldery');
+      'Projects.OpenClassic': (params) => {
+        const { code, tab } = params as { code: string; tab: string };
+        const names: Record<string, string> = { structure: 'Struktura', dictionaries: 'Słowniki programu', configuration: 'Konfiguracja', run: 'Przebieg' };
+        showWpfPage(`Program ${code} – ${names[tab] ?? tab}`, `ekran programu WPF na zakładce ${names[tab] ?? tab}; przycisk „← Program ${code}” wraca do nowego ekranu programu`);
         return true;
       },
       'Projects.New': () => {

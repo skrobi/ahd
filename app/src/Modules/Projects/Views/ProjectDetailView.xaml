@@ -53,7 +53,7 @@
         <partials:PageHeader Title="{Binding Title}" Subtitle="{Binding Subtitle}">
             <partials:PageHeader.Actions>
                 <StackPanel Orientation="Horizontal">
-                    <Button Content="← Lista programów" Style="{StaticResource Btn}" Command="{Binding Back}" />
+                    <Button Content="{Binding BackLabel}" Style="{StaticResource Btn}" Command="{Binding Back}" />
                 </StackPanel>
             </partials:PageHeader.Actions>
         </partials:PageHeader>

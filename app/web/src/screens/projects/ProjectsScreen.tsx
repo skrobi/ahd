@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { bridge } from '../../bridge/bridge';
 import type { ProjectListEntry } from '../../bridge/contracts/projects';
 import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
+import { navigate } from '../../router/router';
 import { BridgeError } from '../../bridge/types';
 import {
   Alert,
@@ -25,7 +26,7 @@ import { attentionRank, runName, runState, runStateView, type RunState } from '.
 import './projects.css';
 
 /**
- * Programy – lista (ekran webowy modułu Projects). „Otwórz” i „Nowy program” – dotychczasowe ekrany WPF (program, kreator)
+ * Programy – lista (ekran webowy modułu Projects). „Otwórz” – ekran programu (#/projects/<kod>); „Nowy program” – kreator WPF
  * w tym samym miejscu; po powrocie lista odświeża się (Screen.Activated). Zakończony przebieg – Projects.RunFinished.
  */
 export function ProjectsScreen() {
@@ -36,19 +37,9 @@ export function ProjectsScreen() {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<FilterValue>({});
   const [sort, setSort] = useState<SortState>(null);
-  const [opening, setOpening] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ProjectListEntry | null>(null);
 
-  const open = async (code: string) => {
-    setOpening(code);
-    try {
-      await bridge().call('Projects.Open', { code });
-    } catch (error) {
-      notifyError(`Nie udało się otworzyć programu ${code}`, error);
-    } finally {
-      setOpening(null);
-    }
-  };
+  const open = (code: string) => navigate(`/projects/${encodeURIComponent(code)}`);
   const create = () => bridge().call('Projects.New').catch((error) => notifyError('Nie udało się otworzyć kreatora', error));
 
   const columns: Column<ProjectListEntry>[] = [
@@ -93,7 +84,7 @@ export function ProjectsScreen() {
       align: 'right',
       render: (p) => (
         <div className="project-actions" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="primary" onClick={() => open(p.code)} busy={opening === p.code}>
+          <Button size="sm" variant="primary" onClick={() => open(p.code)}>
             Otwórz
           </Button>
           <Button size="sm" variant="ghost" icon="x" aria-label={`Usuń program ${p.code}`} title="Usuń program" onClick={() => setToDelete(p)} />

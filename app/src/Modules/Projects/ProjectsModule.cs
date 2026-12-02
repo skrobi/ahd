@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using PzlEv.Modules.Projects.Data;
+using PzlEv.Modules.Projects.Models;
 using PzlEv.Modules.Projects.Services;
 using PzlEv.Modules.Projects.ViewModels;
 using PzlEv.Modules.Projects.Views;
@@ -47,9 +48,10 @@ public sealed class ProjectsModule : IModule
     }
 
     /// <summary>
-    /// Lista programów – ekran webowy (React, trasa „projects”); kreator i ekran programu – dotychczasowe strony WPF w tym samym
-    /// miejscu (ProjectsViewModel.Page): widoczny jest ekran webowy, gdy stroną jest lista. pzl-ev.json WebUi.LegacyScreens =
-    /// [ "projects" ] – lista WPF.
+    /// Lista programów i ekran programu (zakładki Wskaźniki, Raporty, Foldery) – ekran webowy (React, trasy „projects”,
+    /// „projects/&lt;kod&gt;”); kreator i ekran programu WPF (zakładki Struktura, Słowniki, Konfiguracja, Przebieg) – dotychczasowe
+    /// strony WPF w tym samym miejscu (ProjectsViewModel.Page): widoczny jest ekran webowy, gdy stroną jest lista; powrót ze
+    /// strony WPF – ekran webowy w miejscu, z którego ją otwarto. pzl-ev.json WebUi.LegacyScreens = [ "projects" ] – całość WPF.
     /// </summary>
     public FrameworkElement CreateView(ModuleContext context)
     {
@@ -59,14 +61,23 @@ public sealed class ProjectsModule : IModule
 
         var pages = new ProjectsViewModel(service, new FileDialogs(), context.Navigator, webList: true);
         var wpf = new ProjectsView { DataContext = pages };
-        var api = new ProjectListApi(
+        var dialogs = new FileDialogs();
+        var overview = new ProjectOverviewService(service);
+        var api = new ProjectsApi(
             () =>
             {
                 var runs = service.Runs?.Latest() ?? new Dictionary<string, RunPinRow>();
-                return service.Projects().Select(p => ProjectListApi.Entry(p, runs.GetValueOrDefault(p.Code), service.Folders.PathOf(p.Code))).ToList();
+                return service.Projects().Select(p => ProjectsApi.Entry(p, runs.GetValueOrDefault(p.Code), service.Folders.PathOf(p.Code))).ToList();
             },
             service.Delete,
-            code => Application.Current.Dispatcher.InvokeAsync(() => pages.ShowProject(code)).Task.Unwrap(),
+            code => overview.Read(code, DateOnly.FromDateTime(DateTime.Today)),
+            (code, report) => ExportReport(service, dialogs, code, report),
+            code =>
+            {
+                var created = service.Folders.Create(code);
+                return new ProjectActionResult(true, created.Count == 0 ? "Wszystkie foldery programu istnieją." : $"Utworzono foldery: {string.Join(", ", created)}.");
+            },
+            (code, tab) => Application.Current.Dispatcher.InvokeAsync(() => pages.ShowProject(code, tab)).Task.Unwrap(),
             () => Application.Current.Dispatcher.InvokeAsync(pages.ShowWizard).Task,
             handler =>
             {
@@ -92,5 +103,20 @@ public sealed class ProjectsModule : IModule
         };
         Show();
         return host;
+    }
+
+    /// <summary>Raport do Excela z ekranu webowego programu: okno zapisu pliku (wątek okna), zapis w tle – jak zakładka Raporty WPF.</summary>
+    private static ProjectActionResult ExportReport(ProjectService service, FileDialogs dialogs, string code, string report)
+    {
+        var cas = report == "casCosts";
+        var path = Application.Current.Dispatcher.Invoke(() =>
+            dialogs.SaveExcel(cas ? "Raport kosztów CES" : "Raport kosztów programu", cas ? $"{code}_koszty_CES.xlsx" : $"{code}_koszty.xlsx"));
+        if (path is null)
+            return new ProjectActionResult(false, "Anulowano – raport nie został zapisany.");
+        if (!cas)
+            return new ProjectActionResult(true, $"Zapisano – {service.ExportCostReport(path, code)} wierszy (Project definition × Cost Element).", path);
+        var (rows, notes) = service.ExportCasCostReport(path, code);
+        return new ProjectActionResult(true, $"Zapisano – {rows} wierszy (Project definition × Cost Element)"
+            + (notes > 0 ? $"; uwagi: {notes} (arkusz „Uwagi” – brak grupy narzutowej albo wskaźnika)." : "."), path);
     }
 }

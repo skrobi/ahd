@@ -98,9 +98,9 @@ export function DemoShell() {
           {current.route && wpfPage && (
             <div className="ui-card ui-card__body demo-wpf">
               <h1 className="demo-wpf__title">{wpfPage.title}</h1>
-              <p className="muted">W PZL-EV.exe w tym miejscu otwiera się dotychczasowy ekran WPF ({wpfPage.doc}). „Wróć” na tym ekranie wraca do nowej listy.</p>
+              <p className="muted">W PZL-EV.exe w tym miejscu otwiera się dotychczasowy ekran WPF ({wpfPage.doc}). „Wróć” na tym ekranie wraca do nowego ekranu.</p>
               <button type="button" className="ui-btn ui-btn--primary" onClick={() => setWpfPage(null)}>
-                Wróć do listy programów
+                Wróć
               </button>
             </div>
           )}

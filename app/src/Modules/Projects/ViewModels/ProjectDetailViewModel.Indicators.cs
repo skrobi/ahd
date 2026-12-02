@@ -24,39 +24,18 @@ public sealed partial class ProjectDetailViewModel
     public bool StructureDataUnapproved => _costs is not null && _approved is null;
 
     /// <summary>Waluta projektu w statusie (zakładka Wskaźniki): kod z danych ACTUALS i zestaw walutowy („Parametry projektu”).</summary>
-    public string CurrencyInfo
-    {
-        get
-        {
-            var set = ProjectSettings.SetOf(_costsField);
-            return _currencyProblem is not null ? $"Waluta: ⚠ kilka walut ({set.CurrencyColumn})"
-                : $"Waluta: {_currency ?? "—"} ({set.CurrencyColumn} / {set.AmountColumn})";
-        }
-    }
+    public string CurrencyInfo => ProjectIndicators.CurrencyInfo(_costsField, _currency, _currencyProblem);
 
-    public string CurrencyDetails => _currencyProblem
-        ?? $"Zestaw walutowy ACTUALS (Konfiguracja → „Parametry programu”): kwota {ProjectSettings.SetOf(_costsField).AmountColumn}, waluta z kolumny "
-           + $"{ProjectSettings.SetOf(_costsField).CurrencyColumn} ostatniego importu ACTUALS programu{(_currency is null ? " – brak danych" : "")}. "
-           + "W tej walucie: ACWP, raport kosztów, materiały z vAPD (USD przeliczone kursem bieżącym), BAC Material, BAC Cost, ETC Cost i EAC; "
-           + "kwoty „Harmonogram i budżet” zapisują walutę programu (wpisane w innej walucie – przeliczone).";
+    public string CurrencyDetails => ProjectIndicators.CurrencyDetails(_costsField, _currency, _currencyProblem);
 
 
     /// <summary>Dane produkcyjne (PZLPROD na żywo): chwila odczytu albo powód braku (status).</summary>
-    public string ProductionInfo => _production is null ? "Produkcja: wczytywanie…"
-        : _production.Error is null ? $"Produkcja (PZLPROD) {_production.ReadAt:yyyy-MM-dd HH:mm}" : "Produkcja: brak danych";
+    public string ProductionInfo => ProjectIndicators.ProductionInfo(_production);
 
-    public string ProductionDetails => _production is null ? ""
-        : (_production.Error ?? $"Operational EV i Actual Material odczytane na żywo z PZLPROD (LOG.vAHDD, LOG.vAPD) o {_production.ReadAt:yyyy-MM-dd HH:mm} – " +
-            $"elementów z danymi: {_production.ByPspnr.Count}. Ponowny odczyt: „Odśwież P1S i koszty”.")
-          + (_production.Note is { } note ? $"\nUwaga: {note}" : "")
-          + "\nZapytanie: sql/pzlprod/produkcja.sql; parametry – słowniki „Wskaźniki DJK” i „Parametry produkcji”; wydzielenia (np. Paint) – węzły wirtualne nakładki z kodem P1S ELEMENT_P1S.NAZWA.CPLGR.";
+    public string ProductionDetails => ProjectIndicators.ProductionDetails(_production);
 
     /// <summary>Wskaźniki w grupach jak w tabeli struktury: Operational EV, Materials, Financial EV.</summary>
     public ObservableCollection<KpiGroup> Kpis { get; } = [];
-
-    /// <summary>Wskaźniki EV – liczone w przebiegach (docs/ev-obliczenia.md); do tego czasu kafelki bez wartości.</summary>
-    private static readonly IReadOnlyList<KpiTile> EvKpis =
-        new[] { "BCWS", "BCWP", "CPI", "SPI", "EAC" }.Select(k => new KpiTile(k, "—", "po obliczeniu EV w przebiegu", Pending: true)).ToList();
 
     /// <summary>Daty danych ACTUALS (w tle); błąd odczytu – informacja w statusie (zakładka Wskaźniki), ekran działa dalej.</summary>
     private ActualsFreshness ReadActuals()
@@ -118,23 +97,8 @@ public sealed partial class ProjectDetailViewModel
 
     private void ShowKpis(StructureSummary summary)
     {
-        static string Amount(decimal value) => PzlEv.Shared.Utils.Files.PolishNumber.ToDisplay(Math.Round(value, 2));
         Kpis.Clear();
-        Kpis.Add(new KpiGroup(StructureColumns.OperationalEv,
-            [new KpiTile("BAC HOURS", Amount(summary.BacHours), "budżet godzin – Harmonogram i budżet")]));
-        Kpis.Add(new KpiGroup(StructureColumns.Materials,
-            [new KpiTile("BAC MATERIAL", Amount(summary.BacMaterial), "budżet materiałów")]));
-        Kpis.Add(new KpiGroup(StructureColumns.FinancialEv,
-        [
-            new KpiTile("BAC", Amount(summary.Bac), "budżet kosztowy – Harmonogram i budżet"),
-            _costsError is null
-                ? new KpiTile("ACWP", Amount(summary.Acwp), ProjectProcess.AcwpDescription(_currency)
-                    ?? $"koszt rzeczywisty narastająco – {ProjectSettings.SetOf(_costsField).AmountColumn}, {_currency ?? ProjectSettings.CurrencyOf(_costsField)}; "
-                       + $"{(_approved is { } a ? $"dane zatwierdzone w przebiegu {a.RunCode} #{a.PinNo}" : "ostatni import ACTUALS (niezatwierdzone)")}, bez wykluczeń")
-                : new KpiTile("ACWP", "—", _costsError, Pending: true),
-            new KpiTile("Koszt bez WP", Amount(summary.AcwpWithoutWp + summary.AcwpOutside),
-                $"bez przypisania do WP: {Amount(summary.AcwpWithoutWp)} (brak WP / kilka WP – O45); elementy CES spoza nakładki: {Amount(summary.AcwpOutside)}"),
-            .. EvKpis,
-        ]));
+        foreach (var group in ProjectIndicators.Kpis(summary, _costsError, _currency, _costsField, _approved, ProjectProcess.AcwpDescription(_currency)))
+            Kpis.Add(group);
     }
 }
