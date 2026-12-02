@@ -18,6 +18,7 @@ const routes: Route[] = [
   { pattern: '/import/history/:id', render: ({ id }) => <ImportScreen view={{ kind: 'batch', batchId: Number(id) }} /> },
   { pattern: '/projects', render: () => <ProjectsScreen /> },
   { pattern: '/projects/:code', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="indicators" /> },
+  { pattern: '/projects/:code/structure', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="structure" /> },
   { pattern: '/projects/:code/reports', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="reports" /> },
   { pattern: '/projects/:code/folders', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="folders" /> },
   { pattern: '/preview', render: () => <PreviewScreen view="overview" /> },

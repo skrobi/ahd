@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { bridge } from '../../bridge/bridge';
 import type { ClassicTab, KpiGroup, ProjectActionResult, ProjectOverview, ProjectStatusChip } from '../../bridge/contracts/projects';
 import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
-import { Alert, Button, EmptyState, LoadingIndicator, PageHeader, Sidebar, StatusBadge, useNotify, type SidebarItem, type Tone } from '../../ui/components';
+import { Alert, Button, EmptyState, LoadingIndicator, Modal, PageHeader, Sidebar, StatusBadge, useNotify, type SidebarItem, type Tone } from '../../ui/components';
 import { formatDateTime } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { plural } from '../dashboard/dashboard';
+import { StructureTab } from './structure/StructureTab';
+import { hasUnsavedObjectives } from './objectives/useObjectivesDraft';
 import { runName, runState, runStateView } from './projects';
 import './project.css';
 
-export type ProjectTab = 'indicators' | 'reports' | 'folders';
+export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'folders';
 
 const classicTitle = 'Otwiera dotychczasowy ekran programu (WPF) na tej zakładce; „← Program” wraca tutaj';
 
@@ -26,14 +28,17 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
 
   const classic = (target: ClassicTab) =>
     bridge().call('Projects.OpenClassic', { code, tab: target }).catch((error) => notifyError('Nie udało się otworzyć zakładki', error));
+  // Niezapisane zmiany nakładki – ekran WPF czyta nakładkę z bazy; najpierw zapis albo świadome przejście.
+  const [leaving, setLeaving] = useState<ClassicTab | null>(null);
+  const classicGuarded = (target: ClassicTab) => (hasUnsavedObjectives(code) ? setLeaving(target) : void classic(target));
   const base = `/projects/${encodeURIComponent(code)}`;
   const items: SidebarItem[] = [
     { key: 'indicators', label: 'Wskaźniki', to: base, icon: 'activity' },
-    { key: 'structure', label: 'Struktura', onSelect: () => classic('structure'), external: true, title: classicTitle, icon: 'layers' },
+    { key: 'structure', label: 'Struktura', to: `${base}/structure`, icon: 'layers' },
     { key: 'reports', label: 'Raporty', to: `${base}/reports`, icon: 'file' },
-    { key: 'dictionaries', label: 'Słowniki programu', onSelect: () => classic('dictionaries'), external: true, title: classicTitle, icon: 'book' },
-    { key: 'configuration', label: 'Konfiguracja', onSelect: () => classic('configuration'), external: true, title: classicTitle, icon: 'settings' },
-    { key: 'run', label: 'Przebieg', onSelect: () => classic('run'), external: true, title: classicTitle, icon: 'pulse' },
+    { key: 'dictionaries', label: 'Słowniki programu', onSelect: () => classicGuarded('dictionaries'), external: true, title: classicTitle, icon: 'book' },
+    { key: 'configuration', label: 'Konfiguracja', onSelect: () => classicGuarded('configuration'), external: true, title: classicTitle, icon: 'settings' },
+    { key: 'run', label: 'Przebieg', onSelect: () => classicGuarded('run'), external: true, title: classicTitle, icon: 'pulse' },
     { key: 'folders', label: 'Foldery', to: `${base}/folders`, icon: 'folder' },
   ];
   const state = data ? runState(data.lastRun) : null;
@@ -60,10 +65,25 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
           </Alert>
         )}
         {!data && overview.loading && <LoadingIndicator label="Wczytywanie programu – struktura P1S, koszty ACTUALS, produkcja PZLPROD…" />}
-        {data && tab === 'indicators' && <IndicatorsTab data={data} onClassic={classic} />}
+        {data && tab === 'indicators' && <IndicatorsTab data={data} onClassic={classicGuarded} />}
+        {data && tab === 'structure' && <StructureTab code={code} onClassic={() => classicGuarded('structure')} />}
         {data && tab === 'reports' && <ReportsTab data={data} />}
         {data && tab === 'folders' && <FoldersTab data={data} onChanged={overview.reload} />}
       </div>
+      <Modal
+        open={leaving !== null}
+        title="Niezapisane zmiany struktury"
+        onClose={() => setLeaving(null)}
+        footer={
+          <>
+            <Button onClick={() => setLeaving(null)}>Zostań i zapisz</Button>
+            <Button onClick={() => { const t = leaving!; setLeaving(null); void classic(t); }}>Przejdź mimo to</Button>
+          </>
+        }
+      >
+        Nakładka Performance Objectives ma niezapisane zmiany. Dotychczasowy ekran pokaże wersję zapisaną w bazie; Twoje zmiany zostaną
+        tu do zapisu albo odrzucenia.
+      </Modal>
     </div>
   );
 }

@@ -4,10 +4,12 @@
 import type { AppMethods, AppEvents } from './contracts/app';
 import type { DashboardMethods } from './contracts/dashboard';
 import type { ImportEvents, ImportMethods } from './contracts/import';
+import type { ObjectivesMethods } from './contracts/objectives';
+import type { StructureMethods } from './contracts/structure';
 import type { ProjectsEvents, ProjectsMethods } from './contracts/projects';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 
-export type ApiMethods = AppMethods & DashboardMethods & ImportMethods & ProjectsMethods & PreviewMethods;
+export type ApiMethods = AppMethods & DashboardMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & PreviewMethods;
 export type ApiEvents = AppEvents & ImportEvents & ProjectsEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;

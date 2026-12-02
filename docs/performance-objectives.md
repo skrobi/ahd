@@ -49,7 +49,8 @@ Powiązane: `docs/funkcjonalnosc.md` (F01 – kreator projektu), `docs/zrodla-da
     (elementy o tym samym `WBS element` zachowują identyfikator i historię; węzły wirtualne i ręczne zmiany nie są
     przenoszone). Zapis „Zapisz Performance Objectives” tworzy nowe wersje zmienionych węzłów, „Anuluj” odrzuca zmiany.
     Tabela edytora na ekranie projektu sięga do dołu okna (jak tabela struktury); w kreatorze – stała wysokość;
-  - w tabeli struktury zmienia się nazwę węzła i `Legacy WBS` (zapis od razu, z historią).
+  - w tabeli struktury zmienia się nazwę węzła i `Legacy WBS` (zapis od razu, z historią) – ekran WPF; na ekranie
+    webowym (rozdz. 4.2a) nazwa i P1S węzła są częścią zmian drzewa i zapisują się przyciskiem „Zapisz strukturę”.
 - **Element CES należy do co najwyżej jednej nakładki** (jednego projektu) – element z nakładki innego projektu
   jest odrzucany przy wczytaniu i zapisie (ERROR z kodem projektu, który go ma).
 - **Elementy w strukturze:** przenoszenie z poddrzewem (przeciągnięcie na inny węzeł albo na korzeń, zmiana kolejności:
@@ -244,6 +245,32 @@ i budżetem (`StructureBuilder`).
   z budżetem lub datami wymaga potwierdzenia (usuwa harmonogram WP).
 
 ---
+
+### 4.2a Struktura na ekranie webowym
+
+Zakładka **Struktura** ekranu programu (ekran webowy, `docs/architektura.md`, rozdz. 5.4) to ta sama tabela-drzewo
+(wiersze, kolumny w grupach, edycja komórek i reguły jak w rozdz. 4.2) z edycją drzewa nakładki w tej samej tabeli –
+bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, grupy kolumn, filtr) i TanStack Virtual
+(tylko widoczne wiersze); `app/web/src/screens/projects/structure/`.
+
+- **Dane** – `Projects.GetStructure {code, refresh}` (`StructureApi`, `StructureSession` – odczyt słowników, kosztów
+  i P1S jak dotąd, pamiętany do zapisu albo „Odśwież P1S i koszty”): wiersze z listą kolumn edytowalnych w wierszu,
+  kolumny i grupy, listy CAM / Cost Category / MPK, węzły nakładki.
+- **Komórki zapisują się od razu** (`Projects.SaveStructureCells` – te same reguły i zapis co ekran WPF,
+  `ProjectService.SaveStructureEdits`); po zapisie – przeliczona tabela. Edycja: dwuklik, F2, Enter albo pisanie;
+  listy z wyszukiwaniem (CAM, kategoria, MPK); WP – spacja albo klik (odznaczenie WP z budżetem – potwierdzenie);
+  zaznaczenie zakresu (Shift, mysz), Ctrl+C / Ctrl+V (TSV – z Excela), Ctrl+D (wypełnij w dół), Delete (wyczyść);
+  stan zapisu w komórce (zapisywanie / błąd z powodem w podpowiedzi).
+- **Drzewo zapisuje się przyciskiem „Zapisz strukturę”** (`Projects.ValidateObjectives` w trakcie edycji,
+  `Projects.SaveObjectives` – `ObjectivesApi`, zapis jak „Zapisz Performance Objectives”; konflikt wersji – komunikat
+  z „Wczytaj aktualną”). Polecenia: przeciągnięcie wiersza za uchwyt ⋮⋮ (górna część wiersza – przed, dolna – za,
+  środek – do węzła; linia / podświetlenie celu), węzeł wirtualny, element CES, grupuj (Ctrl+G), przenieś do… (Ctrl+M,
+  okno z wyszukiwaniem węzła), wyżej / niżej (Alt+↑/↓), poziom wyżej (Alt+Shift+←), usuń węzeł (Ctrl+Delete – elementy
+  poziom wyżej), cofnij / ponów (Ctrl+Z / Ctrl+Y – także zmiany drzewa; komórek już zapisanych nie cofa w bazie, tylko
+  zapisuje poprzednią wartość). Zmienione węzły – kropka przy nazwie; „Odrzuć” – powrót do zapisanej struktury.
+- **Ustawienia użytkownika:** zwinięte grupy kolumn i szerokości kolumn (`structure.collapsedGroups`, `structure.widths`).
+- Excel (pobierz / wczytaj strukturę, „Dołóż z Excela”), import źródeł i „Zmiany ACWP” – „Więcej (Excel…)” otwiera
+  dotychczasową zakładkę WPF (z ostrzeżeniem, gdy są niezapisane zmiany drzewa).
 
 ## 5. Układ Excela
 

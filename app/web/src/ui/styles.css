@@ -922,3 +922,9 @@ th[aria-sort='descending'] .ui-table__sort {
     justify-content: flex-start;
   }
 }
+
+/* Własny przycisk czyszczenia – bez natywnego „×” pola search (WebView2/Chromium). */
+.ui-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}

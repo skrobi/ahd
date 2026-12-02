@@ -84,7 +84,20 @@ public sealed class ProjectsModule : IModule
                 if (service.Runs is { } runs)
                     runs.Finished += handler;
             });
-        var web = (WebScreenHost)WebScreen.Create(context, Key, "projects", api.Register);
+        var structure = new StructureApi(service);
+        var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe, service.ValidateObjectives, (code, tree) =>
+        {
+            var saved = service.SaveObjectives(code, tree);
+            if (saved.Result?.Success == true)
+                structure.Invalidate(code);
+            return saved;
+        });
+        var web = (WebScreenHost)WebScreen.Create(context, Key, "projects", router =>
+        {
+            api.Register(router);
+            structure.Register(router);
+            objectives.Register(router);
+        });
         var host = new Grid { Children = { web, wpf } };
 
         void Show()

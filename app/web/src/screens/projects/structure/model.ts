@@ -1,0 +1,175 @@
+// Tabela struktury – logika bez Reacta (testy: model.test.ts): wiersze tabeli z wierszy serwera i roboczego drzewa nakładki,
+// formatowanie i odczyt wartości komórek, schowek (TSV jak w Excelu).
+import type { PoNode } from '../../../bridge/contracts/objectives';
+import type { StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
+import { flatten, type Tree } from '../objectives/tree';
+
+/** Wiersz tabeli: dane serwera (albo nowy węzeł z drzewa roboczego), węzeł nakładki, kolumny edytowalne, dzieci. */
+export type GridRow = {
+  id: string;
+  row: StructureRow;
+  node: PoNode | null;
+  editable: string[];
+  /** Węzeł roboczy bez wiersza w bazie (nowy węzeł wirtualny / element) – sumy po zapisie. */
+  pending: boolean;
+  /** Węzeł przeniesiony pod innego rodzica albo przemianowany w drzewie roboczym (niezapisany). */
+  moved: boolean;
+  subRows: GridRow[];
+};
+
+const objectiveId = (key: number) => `po:${key}`;
+
+function pendingRow(node: PoNode): StructureRow {
+  return {
+    id: objectiveId(node.key), parentId: null, depth: 0, kind: 'objective', nodeKey: node.key, isVirtual: node.isVirtual, name: node.name, wbsElement: node.wbsElement,
+    p1s: node.legacyWbs, note: null, isGreyed: false, wp: null, cam: null, costCategory: null, wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null,
+  };
+}
+
+/**
+ * Wiersze tabeli: węzły nakładki w kolejności drzewa roboczego (przeniesienia, grupy, nowe węzły – od razu widoczne), pod każdym
+ * jego rozwinięcie P1S z serwera; na końcu wiersze P1S spoza nakładki. Węzeł usunięty w drzewie roboczym – bez swoich wierszy P1S.
+ */
+export function composeRows(server: StructureGridRow[], draft: Tree | null, saved: Tree): GridRow[] {
+  const byId = new Map(server.map((r) => [r.row.id, r]));
+  const p1sChildren = new Map<string | null, StructureGridRow[]>();
+  for (const r of server) {
+    if (r.row.kind !== 'p1s') continue;
+    const list = p1sChildren.get(r.row.parentId) ?? [];
+    list.push(r);
+    p1sChildren.set(r.row.parentId, list);
+  }
+  const savedByKey = new Map(saved.map((n) => [n.key, n]));
+  const p1s = (parentId: string): GridRow[] =>
+    (p1sChildren.get(parentId) ?? []).map((r) => ({ id: r.row.id, row: r.row, node: null, editable: r.editable, pending: false, moved: false, subRows: p1s(r.row.id) }));
+
+  const tree = draft ?? saved;
+  const items = new Map<number, GridRow>();
+  const roots: GridRow[] = [];
+  for (const { node } of flatten(tree)) {
+    const server = byId.get(objectiveId(node.key));
+    const before = savedByKey.get(node.key);
+    const row: StructureRow = server ? { ...server.row, name: node.name, p1s: node.legacyWbs ?? server.row.p1s } : pendingRow(node);
+    const moved = !!before && (before.parentKey !== node.parentKey || before.name !== node.name || before.legacyWbs !== node.legacyWbs);
+    const item: GridRow = { id: row.id, row, node, editable: server ? server.editable : ['Name'], pending: !server, moved, subRows: [] };
+    items.set(node.key, item);
+    if (node.parentKey == null) roots.push(item);
+    else items.get(node.parentKey)?.subRows.push(item);
+  }
+  // Rozwinięcie P1S pod węzłami (po węzłach podrzędnych nakładki – jak w C#).
+  for (const item of items.values()) if (!item.pending) item.subRows.push(...p1s(item.id));
+  // Wiersze P1S najwyższego poziomu (np. „Elementy P1S spoza struktury”).
+  for (const r of p1sChildren.get(null) ?? []) roots.push({ id: r.row.id, row: r.row, node: null, editable: r.editable, pending: false, moved: false, subRows: p1s(r.row.id) });
+  return roots;
+}
+
+const number = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ratio = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const percent = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const RATIOS = new Set(['SpiHours', 'CpiHours', 'Spi', 'Cpi']);
+const PERCENTS = new Set(['PercentComplete', 'PercentDelivered', 'PercentSpent']);
+
+/** Klucz kolumny → pole wiersza (C# PascalCase → JSON camelCase). */
+export const field = (key: string) => key.charAt(0).toLowerCase() + key.slice(1);
+
+/** Wartość komórki do pokazania (tekst). */
+export function display(row: StructureRow, column: StructureColumn): string {
+  const key = column.key;
+  if (key === 'Name') return row.name;
+  if (key === 'P1s') return row.p1s ?? '';
+  if (key === 'Wp') return row.wp ? 'WP' : '';
+  if (key === 'Gaps') return row.gap ? '⚠' : '';
+  if (key === 'Parts') {
+    const parts = row['parts'] as number | null;
+    return parts == null ? '' : `${parts} / ${(row['partsDelivered'] as number | null) ?? 0}`;
+  }
+  const value = row[field(key)];
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'number') {
+    if (RATIOS.has(key)) return ratio.format(value);
+    if (PERCENTS.has(key)) return `${percent.format(value)}%`;
+    if (key === 'NextDeliveryYear') return String(value);
+    return number.format(value);
+  }
+  return String(value);
+}
+
+/** Wartość komórki do edycji i kopiowania (liczby bez separatora tysięcy, z przecinkiem). */
+export function rawValue(row: StructureRow, column: StructureColumn): string {
+  if (column.key === 'Wp') return row.wp ? 'true' : 'false';
+  if (column.key === 'Name') return row.name;
+  if (column.key === 'P1s') return row.p1s ?? '';
+  const value = row[field(column.key)];
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return String(Math.round(value * 100) / 100).replace('.', ',');
+  return String(value);
+}
+
+/** Liczba wpisana po polsku albo z Excela: „1 234,5”, „1234.5”, „1 234,50 zł” → „1234,5”; null – nie liczba. */
+export function parseNumber(text: string): string | null {
+  const cleaned = text.replace(/[\s ]/g, '').replace(/zł|PLN|USD|EUR/gi, '');
+  if (cleaned === '') return '';
+  const normalized = /,\d*$/.test(cleaned) ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned.replace(/,/g, '');
+  const value = Number(normalized);
+  return Number.isFinite(value) ? String(value).replace('.', ',') : null;
+}
+
+/** Data RRRR-MM-DD (także „2026.03.01”, „01.03.2026”); null – nie data. */
+export function parseDate(text: string): string | null {
+  const t = text.trim();
+  if (t === '') return '';
+  let m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/.exec(t);
+  let y: number, mo: number, d: number;
+  if (m) [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else {
+    m = /^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/.exec(t);
+    if (!m) return null;
+    [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** Znacznik WP z wpisu: „WP”, „tak”, „x”, „1”, „true” – zaznaczony; puste / „nie” / „0” – odznaczony. */
+export function parseCheck(text: string): string {
+  return /^(wp|tak|x|1|true|✓)$/i.test(text.trim()) ? 'true' : 'false';
+}
+
+/** Tekst ze schowka (TSV z Excela) → wiersze komórek; pusta ostatnia linia pominięta, „"…"” z tabulatorem/nową linią obsłużone. */
+export function parseTsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === '') quoted = true;
+    else if (ch === '\t') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+export function toTsv(cells: string[][]): string {
+  const quote = (v: string) => (/[\t\n"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return cells.map((r) => r.map(quote).join('\t')).join('\r\n');
+}
