@@ -1,5 +1,6 @@
 import { RouterProvider, Routes, type Route } from './router/router';
 import { DashboardScreen } from './screens/dashboard/DashboardScreen';
+import { ImportScreen } from './screens/import/ImportScreen';
 import { PreviewScreen } from './screens/preview/PreviewScreen';
 import { NotFound } from './screens/NotFound';
 import { ErrorBoundary, NotificationProvider } from './ui/components';
@@ -10,6 +11,9 @@ import { ErrorBoundary, NotificationProvider } from './ui/components';
  */
 const routes: Route[] = [
   { pattern: '/dashboard', render: () => <DashboardScreen /> },
+  { pattern: '/import', render: () => <ImportScreen view={{ kind: 'sources' }} /> },
+  { pattern: '/import/history', render: () => <ImportScreen view={{ kind: 'history' }} /> },
+  { pattern: '/import/history/:id', render: ({ id }) => <ImportScreen view={{ kind: 'batch', batchId: Number(id) }} /> },
   { pattern: '/preview', render: () => <PreviewScreen view="overview" /> },
   { pattern: '/preview/:view', render: ({ view }) => <PreviewScreen view={view ?? 'overview'} /> },
 ];

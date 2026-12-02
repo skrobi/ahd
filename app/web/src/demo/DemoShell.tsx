@@ -8,7 +8,7 @@ type Module = { key: string; label: string; icon: IconName; route?: string; doc:
 // Menu jak Shell/ModuleCatalog.cs; route – moduł z ekranem webowym, bez route – ekran WPF (w podglądzie zaślepka).
 const modules: Module[] = [
   { key: ModuleKeys.dashboard, label: 'Pulpit', icon: 'grid', route: '/dashboard', doc: '' },
-  { key: ModuleKeys.import, label: 'Import RABIT', icon: 'download', doc: 'import źródeł, historia importów – ekran webowy w etapie 2' },
+  { key: ModuleKeys.import, label: 'Import RABIT', icon: 'download', route: '/import', doc: '' },
   { key: ModuleKeys.projects, label: 'Programy', icon: 'folder', doc: 'lista programów, kreator, ekran programu' },
   { key: ModuleKeys.cam, label: 'CAM', icon: 'history', doc: 'estymacje WP, zatwierdzanie, wyniki EV' },
   { key: ModuleKeys.runs, label: 'Przebiegi', icon: 'pulse', doc: 'szablony przebiegów i reguły walidacji' },

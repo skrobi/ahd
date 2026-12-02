@@ -19,7 +19,7 @@ namespace PzlEv.Modules.Import.Services;
 /// SHA-256), zaimportowany (wersja pliku + dane kanoniczne) albo błąd. Błąd pliku lub niedostępna lokalizacja
 /// nie zatrzymuje pozostałych. Kontrola przepływu: wiersze i sumy kwot kanonicznych = kolumny pliku (także w bazie po zapisie).
 /// </summary>
-public sealed class ImportService(IImportStore store, AppServices services, Func<FileDownloader>? downloader = null, Func<SharePointListing>? listing = null)
+public sealed class ImportService(IImportStore store, AppServices services, Func<FileDownloader>? downloader = null, Func<SharePointListing>? listing = null) : IImportOperations
 {
     public const string StageDownload = "1/4 pobieranie na dysk";
     public const string StageCheck = "2/4 sprawdzanie pliku (duplikat, nagłówek, parser)";

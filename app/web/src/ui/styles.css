@@ -606,7 +606,7 @@ th[aria-sort='descending'] .ui-table__sort {
 /* ---------- menu boczne ekranu ---------- */
 
 .ui-sidebar {
-  width: 210px;
+  width: 190px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -861,8 +861,39 @@ th[aria-sort='descending'] .ui-table__sort {
   }
 }
 
-/* Wąskie okno (np. podgląd obok czatu, tablet pionowo): menu widoków ekranu nad treścią. */
-@media (max-width: 760px) {
+/* Zakładki widoków nad treścią (Sidebar horizontal). */
+.ui-sidebar--tabs {
+  width: auto;
+  flex-direction: row;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--gap);
+  overflow-x: auto;
+}
+
+.ui-sidebar--tabs .ui-sidebar__item {
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+
+.ui-sidebar--tabs .ui-sidebar__item[aria-current='page'] {
+  background: transparent;
+  border-bottom-color: var(--accent);
+}
+
+.ui-sidebar--tabs .ui-sidebar__badge {
+  margin-left: 6px;
+}
+
+/* Układ ekranu zależy od miejsca na ekran (obszar strony w oknie PZL-EV), nie od szerokości okna. */
+.ui-page {
+  container-type: inline-size;
+}
+
+/* Wąski obszar (np. podgląd obok czatu, tablet pionowo): menu widoków nad treścią, akcje pod tytułem. */
+@container (max-width: 760px) {
   .ui-page-body {
     flex-direction: column;
   }
@@ -879,5 +910,9 @@ th[aria-sort='descending'] .ui-table__sort {
 
   .ui-page-header {
     flex-direction: column;
+  }
+
+  .ui-page-header__actions {
+    justify-content: flex-start;
   }
 }
