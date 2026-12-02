@@ -100,7 +100,7 @@ let busy: string | null = null;
 let run: { batchId: number | null; startedAt: string; message: string; files: Map<string, { location: string; fileName: string; status: string }>; controller: AbortController } | null = null;
 
 function check(): ImportCheck {
-  const files: ImportFile[] = templates.map((t, i) => ({
+  const files: ImportFile[] = templates.filter((t) => t.matches).map((t, i) => ({
     location: t.location,
     fileName: t.file,
     size: t.size,
@@ -129,18 +129,19 @@ export const importMocks: Record<string, MockHandler> = {
     busy,
     run: run && { batchId: run.batchId, startedAt: run.startedAt, message: run.message, files: [...run.files.values()] },
     lastCheck,
+    lastBatch: history[0] ?? null,
   }),
   'Import.GetHistory': (params) => history.slice(0, (params as { count: number }).count),
   'Import.GetBatchDetails': (params): ImportBatchDetails => {
     const { batchId } = params as { batchId: number };
     const batch = history.find((b) => b.id === batchId) ?? null;
     if (!batch) return { batch: null, files: [], problems: [] };
-    const files = seenFor(batch);
+    const files = seenFor(batch).filter((f) => f.decision !== 'nierozpoznany');
     const problems = files
-      .filter((f) => f.decision === 'błąd' || f.decision === 'nierozpoznany')
-      .map((f) => ({ level: f.decision === 'błąd' ? ('error' as const) : ('warning' as const), message: f.description, element: f.fileName }))
-      .sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
-    return { batch, files, problems: batch.id === history[0]?.id ? problems : problems.filter((p) => p.level === 'error' && batch.errors > 0) };
+      .filter((f) => f.decision === 'błąd')
+      .map((f) => ({ level: 'error' as const, message: `${f.fileName}: ${f.description}`, element: f.location }));
+    if (batch.id % 4 === 0) problems.push({ level: 'error', message: 'Lokalizacja niedostępna: IOException: The network path was not found', element: 'Struktura P1S' } as never);
+    return { batch, files, problems };
   },
   'Import.CheckSources': async (_params, emit, signal) => {
     if (busy) throw new MockError('Busy', `Trwa ${busy} – poczekaj na zakończenie.`);
@@ -178,7 +179,7 @@ export const importMocks: Record<string, MockHandler> = {
         lastCheck = check();
         emit('Import.Checked', lastCheck);
         progress(`Import #${batchId} rozpoczęty…`, { batchId });
-        for (const [index, t] of templates.entries()) {
+        for (const [index, t] of templates.filter((x) => x.matches).entries()) {
           const label = `[${index + 1}] ${t.location} / ${t.file}`;
           const file = { location: t.location, fileName: t.file };
           if (t.matches && t.outcome !== 'skipped') {
@@ -197,6 +198,7 @@ export const importMocks: Record<string, MockHandler> = {
         cancelled = true;
         for (const f of current.files.values()) if (/^[1-4]\/4/.test(f.status)) progress('przerwany', { location: f.location, fileName: f.fileName, status: 'przerwany – plik nie zapisany' });
       }
+      counts.unrecognized = templates.filter((t) => !t.matches).length;
       const files = counts.imported + counts.skipped + counts.unrecognized + counts.errors;
       const status = cancelled ? 'przerwany' : counts.errors > 0 ? 'zakończony z błędami' : 'zakończony';
       history = [{ id: batchId, startedAt: current.startedAt, finishedAt: now(), user: 'PZL\\programista', machine: 'PZL-NB-DEMO', appVersion: '0.60.0', files, imported: counts.imported, skipped: counts.skipped, duplicates: 0, unrecognized: counts.unrecognized, errors: counts.errors, status }, ...history];
@@ -207,10 +209,10 @@ export const importMocks: Record<string, MockHandler> = {
         cancelled,
         notStarted: null,
         summary: `Pliki: ${files} · zaimportowane ${counts.imported} · pominięte ${counts.skipped} · duplikaty 0 · nierozpoznane ${counts.unrecognized} · błędy ${counts.errors}${cancelled ? ' · PRZERWANY' : ''}`,
-        files,
+        files: files - counts.unrecognized,
         ...counts,
         duplicates: 0,
-        issues: cancelled ? [] : [{ level: 'error', message: '14 wierszy z datą księgowania spoza okresu 2026-11', element: 'CES_COSTS_S70.csv' }, { level: 'warning', message: 'Plik nierozpoznany – nazwa nie pasuje do żadnej definicji', element: 'RABIT_export_0112.xlsx' }],
+        issues: cancelled ? [] : [{ level: 'error', message: 'CES_COSTS_S70.csv: 14 wierszy z datą księgowania spoza okresu 2026-11 – plik nie został zapisany', element: 'Koszty CES' }],
       });
     })();
     return { startedAt: current.startedAt };

@@ -37,11 +37,15 @@ public class ImportApiTests
         public ImportRunResult Run(IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default, IReadOnlySet<string>? sources = null)
         {
             progress?.Report(new ImportProgress("Import #9 rozpoczęty…", BatchId: 9));
+            progress?.Report(new ImportProgress("[1] notatki", null, "Koszty CES", "notatki.txt", "nierozpoznany – brak pasującego prefiksu"));
             progress?.Report(new ImportProgress("plik", null, "Koszty CES", "ACTUALS_M28.xlsx", "3/4 odczyt i zapis wierszy do bazy"));
             Gate?.Task.Wait(cancellation);
             progress?.Report(new ImportProgress("plik", null, "Koszty CES", "ACTUALS_M28.xlsx", "zaimportowany – 120 wierszy"));
-            return new ImportRunResult(9, [new FileResult("Koszty CES", "ACTUALS_M28.xlsx", FileDecisions.Imported, "ACTUALS", 120, "120 wierszy")],
-                [Issue.Warning("Kolumna dodatkowa", "ACTUALS_M28.xlsx")], cancellation.IsCancellationRequested);
+            return new ImportRunResult(9,
+                [new FileResult("Koszty CES", "ACTUALS_M28.xlsx", FileDecisions.Imported, "ACTUALS", 120, "120 wierszy"),
+                 new FileResult("Koszty CES", "notatki.txt", FileDecisions.Unrecognized, null, null, "brak pasującego prefiksu")],
+                [Issue.Warning("Kolumna dodatkowa", "ACTUALS_M28.xlsx"), Issue.Warning(ImportService.UnrecognizedPrefix + "notatki.txt", "Koszty CES")],
+                cancellation.IsCancellationRequested);
         }
     }
 
@@ -51,7 +55,13 @@ public class ImportApiTests
             [new ImportBatchRow(9, At, At.AddMinutes(3), @"PZL\anowak", "PC1", "0.60.0", 1, 1, 0, 0, 0, 0, "zakończony")];
 
         public IReadOnlyList<SourceFileSeenRow> Seen(long batchId) =>
-            batchId == 9 ? [new SourceFileSeenRow(1, 9, "Koszty CES", "ACTUALS_M28.xlsx", 1200, At, "abc", FileDecisions.Imported, "ACTUALS", 120, "120 wierszy")] : [];
+            batchId == 9
+                ?
+                [
+                    new SourceFileSeenRow(1, 9, "Koszty CES", "ACTUALS_M28.xlsx", 1200, At, "abc", FileDecisions.Imported, "ACTUALS", 120, "120 wierszy"),
+                    new SourceFileSeenRow(2, 9, "Koszty CES", "notatki.txt", 10, At, null, FileDecisions.Unrecognized, null, null, "brak pasującego prefiksu"),
+                ]
+                : [];
 
         public IReadOnlyList<SourceDefinitionRow> ActiveDefinitions() => throw new NotSupportedException();
         public ParserRow? ActiveParser(string code) => throw new NotSupportedException();
@@ -75,7 +85,8 @@ public class ImportApiTests
 
         public IReadOnlyList<ProblemRecord> Open() =>
         [
-            new(1, At, CheckLevel.Warning, "plik", "Import", "notatki.txt", "Plik nierozpoznany", ImportBatchRow.ProblemReference(9), false),
+            new(1, At, CheckLevel.Warning, ImportService.UnrecognizedCheck, "Import", "Koszty CES", "Plik nierozpoznany: notatki.txt", ImportBatchRow.ProblemReference(9), false),
+            new(4, At, CheckLevel.Warning, "pliki w podfolderach", "Import", "Koszty CES", "Pliki w podfolderach są pomijane", ImportBatchRow.ProblemReference(9), false),
             new(2, At, CheckLevel.Error, "plik", "Import", "X.xlsx", "Brak kolumny", ImportBatchRow.ProblemReference(9), false),
             new(3, At, CheckLevel.Error, "plik", "Import", null, "Inny import", ImportBatchRow.ProblemReference(8), false),
         ];
@@ -113,10 +124,11 @@ public class ImportApiTests
         Assert.True(state.GetProperty("locations")[1].GetProperty("isManualFolder").GetBoolean());
         Assert.Contains("jkowalski", state.GetProperty("runningElsewhere").GetString());
         Assert.Equal(JsonValueKind.Null, state.GetProperty("busy").ValueKind);
+        Assert.Equal(9, state.GetProperty("lastBatch").GetProperty("id").GetInt64());   // kiedy był ostatni import
     }
 
     [Fact]
-    public async Task History_and_details_with_open_problems_of_that_import_only()
+    public async Task History_and_details_without_unrecognized_files_and_their_problems()
     {
         var router = Create().Router;
 
@@ -125,24 +137,25 @@ public class ImportApiTests
         var bad = await Call(router, "Import.GetBatchDetails", """{"batchId":0}""");
 
         Assert.Equal(9, history[0].GetProperty("id").GetInt64());
-        Assert.Equal("zaimportowany", details.GetProperty("files")[0].GetProperty("decision").GetString());
+        Assert.Equal(["zaimportowany"], details.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("decision").GetString()));
         var problems = details.GetProperty("problems").EnumerateArray().ToList();
-        Assert.Equal(["error", "warning"], problems.Select(p => p.GetProperty("level").GetString()));   // błędy najpierw, bez importu #8
+        // błędy najpierw; bez importu #8 i bez problemu pliku nierozpoznanego
+        Assert.Equal(["Brak kolumny", "Pliki w podfolderach są pomijane"], problems.Select(p => p.GetProperty("message").GetString()));
         Assert.Equal(BridgeErrorCodes.InvalidParams, bad.GetProperty("error").GetProperty("code").GetString());
     }
 
     [Fact]
-    public async Task Check_signs_in_then_returns_files_and_keeps_last_check()
+    public async Task Check_signs_in_then_returns_only_files_matching_definitions()
     {
         var (router, _, _, events) = Create();
 
         var check = (await Call(router, "Import.CheckSources")).GetProperty("result");
         var state = (await Call(router, "Import.GetState")).GetProperty("result");
 
-        Assert.Equal(2, check.GetProperty("files").GetArrayLength());
+        Assert.Equal(1, check.GetProperty("files").GetArrayLength());   // notatki.txt – spoza maski
         Assert.Equal(ImportService.WillImport, check.GetProperty("files")[0].GetProperty("note").GetString());
         Assert.Equal("Import.Progress", events.Single().GetProperty("event").GetString());   // komunikat logowania
-        Assert.Equal(2, state.GetProperty("lastCheck").GetProperty("files").GetArrayLength());
+        Assert.Equal(1, state.GetProperty("lastCheck").GetProperty("files").GetArrayLength());
     }
 
     [Fact]
@@ -170,7 +183,9 @@ public class ImportApiTests
         var payload = completed.GetProperty("payload");
         Assert.Equal(9, payload.GetProperty("batchId").GetInt64());
         Assert.Equal(1, payload.GetProperty("imported").GetInt32());
-        Assert.Equal("warning", payload.GetProperty("issues")[0].GetProperty("level").GetString());
+        Assert.Equal(1, payload.GetProperty("files").GetInt32());   // bez pliku nierozpoznanego
+        Assert.Equal(["Kolumna dodatkowa"], payload.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("message").GetString()));
+        Assert.DoesNotContain(events, e => e.GetProperty("payload").TryGetProperty("fileName", out var f) && f.GetString() == "notatki.txt");
         var fileEvents = events.Where(e => e.GetProperty("event").GetString() == "Import.Progress" && e.GetProperty("payload").GetProperty("fileName").ValueKind == JsonValueKind.String);
         Assert.Equal("zaimportowany – 120 wierszy", fileEvents.Last().GetProperty("payload").GetProperty("status").GetString());
     }

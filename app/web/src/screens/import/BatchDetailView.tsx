@@ -18,7 +18,7 @@ import {
 } from '../../ui/components';
 import { formatDateTime, formatDuration, formatNumber } from '../../ui/format';
 import { countBy, filterRows, searchRows, sortRows, type SortState } from '../../ui/table';
-import { batchKind, batchView, decisionView, Decisions, durationSeconds, formatSize } from './importStatus';
+import { batchKind, batchView, decisionView, Decisions, durationSeconds, formatSize, visibleFiles } from './importStatus';
 
 const decision = (d: string) => decisionView[d] ?? { tone: 'neutral' as const, label: d };
 
@@ -38,11 +38,10 @@ const tiles: Array<{ key: string; label: string; decision: string | null; tone?:
   { key: 'imported', label: 'Zaimportowane', decision: Decisions.imported },
   { key: 'skipped', label: 'Pominięte', decision: Decisions.skipped },
   { key: 'duplicates', label: 'Duplikaty', decision: Decisions.duplicate },
-  { key: 'unrecognized', label: 'Nierozpoznane', decision: Decisions.unrecognized, tone: 'warning' },
   { key: 'errors', label: 'Błędy', decision: Decisions.error, tone: 'error' },
 ];
 
-/** Szczegóły importu: podsumowanie (kafelki filtrują pliki), kto i kiedy, problemy, pliki z decyzjami; poprzedni / następny import. */
+/** Szczegóły importu: podsumowanie (kafelki filtrują pliki), kto i kiedy, problemy, pliki z decyzjami (bez plików spoza maski definicji); starszy / nowszy import. */
 export function BatchDetailView({ batchId, version }: { batchId: number; version: number }) {
   const details = useBridgeQuery('Import.GetBatchDetails', { batchId });
   const history = useBridgeQuery('Import.GetHistory', { count: 500 });
@@ -65,7 +64,7 @@ export function BatchDetailView({ batchId, version }: { batchId: number; version
   const searched = useMemo(() => searchRows(files, query, (f) => [f.fileName, f.location, f.sourceCode, f.description]), [files, query]);
   const filtered = useMemo(() => filterRows(searched, filters, (f, k) => (k === 'decision' ? f.decision : f.location)), [searched, filters]);
   // Domyślnie: błędy i nierozpoznane najpierw.
-  const rank = [Decisions.error, Decisions.unrecognized, Decisions.imported, Decisions.duplicate, Decisions.skipped] as string[];
+  const rank = [Decisions.error, Decisions.imported, Decisions.duplicate, Decisions.skipped] as string[];
   const sorted = useMemo(
     () => (sort ? sortRows(filtered, columns.find((c) => c.key === sort.key)?.sortValue, sort.direction) : [...filtered].sort((a, b) => rank.indexOf(a.decision) - rank.indexOf(b.decision))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,7 +107,7 @@ export function BatchDetailView({ batchId, version }: { batchId: number; version
         <div className="ui-stack">
           <div className="import-tiles">
             {tiles.map((tile) => {
-              const value = batch[tile.key as keyof typeof batch] as number;
+              const value = tile.key === 'files' ? visibleFiles(batch) : (batch[tile.key as keyof typeof batch] as number);
               const pressed = tile.decision ? activeDecision === tile.decision : activeDecision === null && !filters.decision?.length;
               return (
                 <button

@@ -35,6 +35,12 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     /// <summary>Blokada pełnego importu (wszystkie źródła) – jeden naraz; import źródeł projektu jej nie bierze.</summary>
     public const string LockName = "import";
     public const string WillImport = "zostanie zaimportowany";
+
+    /// <summary>Kontrola problemu „plik nierozpoznany” (nazwa nie pasuje do maski żadnej definicji) – meta.Problem.Check.</summary>
+    public const string UnrecognizedCheck = "plik nierozpoznany";
+
+    /// <summary>Początek treści problemu pliku nierozpoznanego (Issue.Message).</summary>
+    public const string UnrecognizedPrefix = "Plik nierozpoznany: ";
     public const string WillSkip = "zostanie pominięty – bez zmian od ostatniego importu";
     private const string ManualFolderName = "Do_importu";
     public const string NoRabitLocation =
@@ -328,7 +334,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             {
                 decision = FileDecisions.Unrecognized;
                 description = "brak pasującego prefiksu w definicjach źródeł – plik nie jest importowany";
-                problem("plik nierozpoznany", Issue.Warning($"Plik nierozpoznany: {file.Name}", location.Name));
+                problem(UnrecognizedCheck, Issue.Warning($"{UnrecognizedPrefix}{file.Name}", location.Name));
             }
             else if (last is not null && last.Size == file.Length && last.ModifiedAt == modified)
             {

@@ -15,6 +15,8 @@ namespace PzlEv.Modules.Import.Services;
 /// (ImportService.Run) z postępem plików; „Sprawdź źródła” – bez importu; „Anuluj” – przerwanie importu.
 /// Import działa w tle: wynik od razu (Import.Run), dalej zdarzenia Import.Progress, Import.Checked, Import.Completed,
 /// Import.Error. Jedna operacja ekranu naraz (Busy). signIn – logowanie do SharePoint (okno WPF, moduł).
+/// Pliki, których nazwa nie pasuje do maski żadnej definicji źródła (nierozpoznane), ekran nie pokazuje: nie ma ich
+/// w sprawdzeniu, postępie, wyniku ani szczegółach importu (razem z ich problemami); w bazie są zapisane jak dotąd.
 /// </summary>
 public sealed class ImportApi(IImportOperations operations, IImportStore store, IProblemLog problems, IClock clock, Func<Action<string>, Task<bool>> signIn)
 {
@@ -55,7 +57,8 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
             var run = _busy == Importing
                 ? new ImportRunSnapshot(_batchId, _startedAt, _message, _fileStatuses.Select(f => new ImportFileStatus(f.Key.Item1, f.Key.Item2, f.Value)).ToList())
                 : null;
-            return new ImportState(operations.Locations(), _busy == Importing || holder is null ? null : holder.Text, _busy, run, _lastCheck);
+            return new ImportState(operations.Locations(), _busy == Importing || holder is null ? null : holder.Text, _busy, run, _lastCheck,
+                store.Batches(1).FirstOrDefault());
         }
     }
 
@@ -65,9 +68,10 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
             throw new BridgeException(BridgeErrorCodes.InvalidParams, "Niepoprawny numer importu");
         var batch = store.Batches(MaxHistory).FirstOrDefault(b => b.Id == batchId);
         var reference = ImportBatchRow.ProblemReference(batchId);
-        var open = problems.Open().Where(p => p.Reference == reference).OrderBy(p => p.Level == CheckLevel.Error ? 0 : 1)
+        var open = problems.Open().Where(p => p.Reference == reference && p.Check != ImportService.UnrecognizedCheck)
+            .OrderBy(p => p.Level == CheckLevel.Error ? 0 : 1)
             .Select(p => new ImportIssueView(Level(p.Level), p.Message, p.Element)).ToList();
-        return new ImportBatchDetails(batch, store.Seen(batchId), open);
+        return new ImportBatchDetails(batch, store.Seen(batchId).Where(f => f.Decision != FileDecisions.Unrecognized).ToList(), open);
     }
 
     private async Task<ImportCheckView> CheckSources(BridgeRouter router, CancellationToken cancellation)
@@ -124,11 +128,13 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
             router.Publish("Import.Checked", check);
             var progress = new SyncProgress(p => OnProgress(router, p));
             var result = operations.Run(progress, cancellation.Token);
+            var unrecognized = result.Count(FileDecisions.Unrecognized);
             router.Publish("Import.Completed", new ImportCompletedEvent(
-                result.BatchId, result.Cancelled, result.NotStarted, result.Summary, result.Files.Count,
+                result.BatchId, result.Cancelled, result.NotStarted, result.Summary, result.Files.Count - unrecognized,
                 result.Count(FileDecisions.Imported), result.Count(FileDecisions.Skipped), result.Count(FileDecisions.Duplicate),
-                result.Count(FileDecisions.Unrecognized), result.Count(FileDecisions.Error),
-                result.Issues.Select(i => new ImportIssueView(Level(i.Level), i.Message, i.Element)).ToList()));
+                unrecognized, result.Count(FileDecisions.Error),
+                result.Issues.Where(i => !i.Message.StartsWith(ImportService.UnrecognizedPrefix, StringComparison.Ordinal))
+                    .Select(i => new ImportIssueView(Level(i.Level), i.Message, i.Element)).ToList()));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -158,6 +164,9 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
 
     private void OnProgress(BridgeRouter router, ImportProgress progress)
     {
+        // Plik spoza maski definicji – ekran go nie pokazuje.
+        if (progress.Status?.StartsWith(FileDecisions.Unrecognized, StringComparison.Ordinal) == true)
+            return;
         lock (_gate)
         {
             _message = progress.Message;
@@ -195,7 +204,7 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
     }
 
     private ImportCheckView Map(SourcesCheckResult check) =>
-        new(check.Locations, check.Files.Select(ImportFileView.From).ToList(), clock.Now);
+        new(check.Locations, check.Files.Where(f => f.Matches).Select(ImportFileView.From).ToList(), clock.Now);
 
     private static string Level(CheckLevel level) => level == CheckLevel.Error ? "error" : level == CheckLevel.Warning ? "warning" : "ok";
 

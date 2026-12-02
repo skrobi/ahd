@@ -15,7 +15,10 @@ export type ImportState = {
   /** Operacja tego ekranu: „sprawdzanie źródeł” albo „import”; null – brak. */
   busy: string | null;
   run: ImportRunSnapshot | null;
+  /** Pliki pasujące do maski definicji (pozostałych ekran nie pokazuje). */
   lastCheck: ImportCheck | null;
+  /** Ostatni import z historii; null – brak importów. */
+  lastBatch: ImportBatch | null;
 };
 
 /** ImportBatchRow.cs */

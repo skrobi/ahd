@@ -94,3 +94,8 @@ export function durationSeconds(startedAt: string, finishedAt: string | null): n
   if (!finishedAt) return null;
   return Math.max(0, (Date.parse(finishedAt) - Date.parse(startedAt)) / 1000);
 }
+
+/** Liczba plików importu bez plików spoza maski definicji (ekran ich nie pokazuje; w bazie są liczone). */
+export function visibleFiles(batch: { files: number; unrecognized: number }): number {
+  return Math.max(0, batch.files - batch.unrecognized);
+}

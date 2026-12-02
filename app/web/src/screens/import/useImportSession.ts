@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { bridge } from '../../bridge/bridge';
-import type { ImportCheck, ImportCompletedEvent, ImportLocation } from '../../bridge/contracts/import';
+import type { ImportBatch, ImportCheck, ImportCompletedEvent, ImportLocation } from '../../bridge/contracts/import';
 import { useBridgeEvent } from '../../bridge/hooks';
 import { BridgeError } from '../../bridge/types';
 import { useNotify } from '../../ui/components';
@@ -19,6 +19,8 @@ export type ImportSession = {
   startedAt: string | null;
   message: string;
   check: ImportCheck | null;
+  /** Ostatni import z historii (kiedy był); null – brak importów. */
+  lastBatch: ImportBatch | null;
   /** Statusy plików z bieżącego / ostatniego importu (klucz: lokalizacja/plik). */
   live: Map<string, LiveFile>;
   result: ImportCompletedEvent | null;
@@ -49,6 +51,7 @@ export function useImportSession(): ImportSession {
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [check, setCheck] = useState<ImportCheck | null>(null);
+  const [lastBatch, setLastBatch] = useState<ImportBatch | null>(null);
   const [live, setLive] = useState<Map<string, LiveFile>>(new Map());
   const [result, setResult] = useState<ImportCompletedEvent | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -65,6 +68,7 @@ export function useImportSession(): ImportSession {
         setRunningElsewhere(state.runningElsewhere);
         setBusy(state.busy);
         if (state.lastCheck) setCheck(state.lastCheck);
+        setLastBatch(state.lastBatch);
         if (state.run) {
           setBatchId(state.run.batchId);
           setStartedAt(state.run.startedAt);
@@ -96,11 +100,13 @@ export function useImportSession(): ImportSession {
     }
   });
   useBridgeEvent('Import.Checked', setCheck);
+  const refreshState = () => setVersion((v) => v + 1);
   useBridgeEvent('Import.Completed', (r) => {
     setBusy(null);
     setResult(r);
     setMessage('');
     setHistoryVersion((v) => v + 1);
+    refreshState();
     notify({
       tone: r.cancelled ? 'warning' : r.errors > 0 ? 'error' : 'ok',
       title: r.notStarted ? 'Import nie rozpoczęty' : `Import #${r.batchId} ${r.cancelled ? 'przerwany' : 'zakończony'}`,
@@ -112,6 +118,7 @@ export function useImportSession(): ImportSession {
     setFailure(e.message);
     setMessage('');
     setHistoryVersion((v) => v + 1);
+    refreshState();
   });
 
   const checkSources = useCallback(async () => {
@@ -151,12 +158,12 @@ export function useImportSession(): ImportSession {
 
   const progress = useMemo(() => {
     const total = check?.files.filter((f) => fileStage(f.note) === 'toImport').length ?? 0;
-    const done = [...live.values()].filter((f) => finalStages.has(fileStage(f.status)) && fileStage(f.status) !== 'unrecognized').length;
+    const done = [...live.values()].filter((f) => finalStages.has(fileStage(f.status)) && fileStage(f.status) !== 'skipped').length;
     return { done: Math.min(done, total), total };
   }, [check, live]);
 
   return {
-    loaded, loadError, locations, runningElsewhere, busy, batchId, startedAt, message, check, live, result, failure, historyVersion, progress,
+    loaded, loadError, locations, runningElsewhere, busy, batchId, startedAt, message, check, lastBatch, live, result, failure, historyVersion, progress,
     checkSources, runImport, cancel, reload,
   };
 }
