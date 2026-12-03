@@ -19,6 +19,9 @@ public sealed record AdminIdRequest(long Id);
 
 public sealed record AdminDeleteDefinitionRequest(long DefinitionId, int Version);
 
+/// <summary>Usunięcie parsera albo lokalizacji: identyfikator logiczny (ParserId / LocationId) i bieżąca wersja.</summary>
+public sealed record AdminDeleteRequest(long Id, int Version);
+
 /// <summary>Pole parsera z ekranu: długość i dopełnianie zerami jako tekst – błędną wartość zgłasza walidacja zapisu (jak ekran WPF).</summary>
 public sealed record ParserFieldInput(string? Field, string? Column, string? Type, string? Length, string? PadDigits, bool Required, string? Slot);
 

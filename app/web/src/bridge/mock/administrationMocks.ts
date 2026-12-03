@@ -80,6 +80,23 @@ export const administrationMocks: Record<string, MockHandler> = {
     definitions = definitions.filter((d) => d !== old);
     return ok(`Usunięto definicję ${old.code}.`);
   },
+  'Admin.DeleteParser': (p) => {
+    const r = p as { id: number; version: number };
+    const old = parsers.find((x) => x.parserId === r.id);
+    if (!old || old.version !== r.version) return fail('Parser zmieniono albo usunięto w międzyczasie – odśwież dane.', []);
+    if (old.code === 'ACTUALS') return fail(`Parsera ${old.code} nie można usunąć – korzystają z niego raporty i procedury w bazie. Można go wyłączyć (Aktywny).`, []);
+    const used = definitions.filter((d) => d.parser === old.code).map((d) => d.code);
+    if (used.length) return fail(`Parser ${old.code} jest wskazany w definicjach: ${used.join(', ')} – zmień parser tych definicji albo je usuń.`, []);
+    parsers = parsers.filter((x) => x !== old);
+    return ok(`Usunięto parser ${old.code}.`);
+  },
+  'Admin.DeleteLocation': (p) => {
+    const r = p as { id: number; version: number };
+    const old = locations.find((l) => l.locationId === r.id);
+    if (!old || old.version !== r.version) return fail('Lokalizację zmieniono albo usunięto w międzyczasie – odśwież dane.', []);
+    locations = locations.filter((l) => l !== old);
+    return ok(`Usunięto lokalizację ${old.name}.`);
+  },
   'Admin.SaveLocation': (p) => {
     const r = p as LocationInput;
     const issues = [...(r.name.trim() ? [] : ['Nazwa: pole wymagane']), ...(r.path.trim() ? [] : ['Ścieżka: pole wymagane'])];

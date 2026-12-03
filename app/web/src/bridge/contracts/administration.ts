@@ -29,8 +29,11 @@ export type AdministrationMethods = {
   'Admin.SaveDefinition': { params: DefinitionInput; result: ConfigSaveResult };
   'Admin.DeleteDefinition': { params: { definitionId: number; version: number }; result: ConfigSaveResult };
   'Admin.SaveLocation': { params: LocationInput; result: ConfigSaveResult };
+  'Admin.DeleteLocation': { params: { id: number; version: number }; result: ConfigSaveResult };
   'Admin.ParserHistory': { params: { id: number }; result: Parser[] };
   'Admin.SaveParser': { params: ParserInput; result: ConfigSaveResult };
+  /** Odmowa – parser wskazany przez definicję albo ACTUALS (raporty i procedury w bazie). */
+  'Admin.DeleteParser': { params: { id: number; version: number }; result: ConfigSaveResult };
   /** „Kolumny z pliku…” – okno pliku otwiera C#; done false – anulowano albo błąd odczytu (message). */
   'Admin.ColumnsFromFile': { params: { fields: ParserFieldInput[] }; result: { done: boolean; message: string; fields: ParserFieldView[] } };
 };

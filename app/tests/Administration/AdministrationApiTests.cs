@@ -131,5 +131,13 @@ public sealed class AdministrationApiTests : IDisposable
         Assert.True(location.GetProperty("success").GetBoolean(), location.GetRawText());
         var saved = (await Call(router, "Admin.Get")).GetProperty("result").GetProperty("locations").EnumerateArray().Single(l => l.GetProperty("name").GetString() == "Test");
         Assert.StartsWith(@"\\firma.sharepoint.com@SSL\DavWWWRoot\", saved.GetProperty("path").GetString());
+
+        var locationDeleted = (await Call(router, "Admin.DeleteLocation", $$"""{"id":{{saved.GetProperty("locationId").GetInt64()}},"version":{{saved.GetProperty("version").GetInt32()}}}""")).GetProperty("result");
+        Assert.True(locationDeleted.GetProperty("success").GetBoolean(), locationDeleted.GetRawText());
+        var parserDeleted = (await Call(router, "Admin.DeleteParser", $$"""{"id":{{row.GetProperty("parserId").GetInt64()}},"version":{{row.GetProperty("version").GetInt32()}}}""")).GetProperty("result");
+        Assert.True(parserDeleted.GetProperty("success").GetBoolean(), parserDeleted.GetRawText());
+        var after = (await Call(router, "Admin.Get")).GetProperty("result");
+        Assert.DoesNotContain(after.GetProperty("parsers").EnumerateArray(), p => p.GetProperty("code").GetString() == "TESTP");
+        Assert.DoesNotContain(after.GetProperty("locations").EnumerateArray(), l => l.GetProperty("name").GetString() == "Test");
     }
 }

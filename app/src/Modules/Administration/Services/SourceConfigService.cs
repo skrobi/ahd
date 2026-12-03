@@ -170,6 +170,39 @@ public sealed partial class SourceConfigService(ISourceConfigStore store, IJourn
         return new ConfigSaveResult(true, [], $"Usunięto definicję {definition?.Code}.");
     }
 
+    /// <summary>
+    /// Usuwa parser: bieżąca wersja zostaje zamknięta (historia i dane zapisanych plików zostają), kod można użyć ponownie.
+    /// Odmowa – parser wskazany przez definicję źródła (najpierw zmień albo usuń definicję) albo parser ACTUALS (raporty i procedury w bazie).
+    /// </summary>
+    public ConfigSaveResult DeleteParser(long parserId, int version)
+    {
+        var parser = store.Parsers().FirstOrDefault(p => p.ParserId == parserId);
+        if (parser is not null)
+        {
+            if (parser.Code == SourceParsers.Actuals)
+                return new ConfigSaveResult(false, [], $"Parsera {parser.Code} nie można usunąć – korzystają z niego raporty i procedury w bazie. Można go wyłączyć (Aktywny).");
+            var used = store.Definitions().Where(d => d.Parser == parser.Code).Select(d => d.Code).ToList();
+            if (used.Count > 0)
+                return new ConfigSaveResult(false, [], $"Parser {parser.Code} jest wskazany w definicjach: {string.Join(", ", used)} – zmień parser tych definicji albo je usuń.");
+        }
+        var conflict = store.DeleteParser(parserId, version);
+        if (conflict is not null)
+            return new ConfigSaveResult(false, [], conflict);
+        journal.Add(Area, $"Parser {parser?.Code} usunięty");
+        return new ConfigSaveResult(true, [], $"Usunięto parser {parser?.Code}.");
+    }
+
+    /// <summary>Usuwa lokalizację RABIT: bieżąca wersja zostaje zamknięta (historia zostaje); import przestaje czytać ten folder.</summary>
+    public ConfigSaveResult DeleteLocation(long locationId, int version)
+    {
+        var location = store.Locations().FirstOrDefault(l => l.LocationId == locationId);
+        var conflict = store.DeleteLocation(locationId, version);
+        if (conflict is not null)
+            return new ConfigSaveResult(false, [], conflict);
+        journal.Add(Area, $"Lokalizacja RABIT {location?.Name} ({location?.Path}) usunięta");
+        return new ConfigSaveResult(true, [], $"Usunięto lokalizację {location?.Name}.");
+    }
+
     public ConfigSaveResult SaveLocation(LocationInput input)
     {
         // Link do folderu SharePoint skopiowany z przeglądarki zamieniany na ścieżkę WebDAV (UNC).

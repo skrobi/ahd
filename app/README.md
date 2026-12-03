@@ -149,7 +149,7 @@ na ekranie **Diagnostyka** i w stopce okna.
 5. **Import nie widzi plików** – **Sprawdź źródła** pokazuje dla każdej lokalizacji czytaną ścieżkę (WebDAV), dostęp
    albo pełny błąd, liczbę plików i podfoldery (import czyta tylko główny folder lokalizacji). Szczegóły, decyzja dla
    każdego pliku importu i pełna treść wyjątków – `logs\pzl-ev-RRRRMMDD.log` obok `.exe`.
-6. **Administracja** – definicję źródła można usunąć (**Usuń definicję** → **Potwierdź usunięcie**); historia zostaje.
+6. **Administracja** – definicję źródła, parser (niewskazany przez definicję, inny niż ACTUALS) i lokalizację można usunąć (**Usuń** w wierszu → **Potwierdź usunięcie**); historia zostaje.
 7. **Struktura P1S** – **Diagnostyka → Sprawdź PZLPROD**: liczba elementów `LOG.WBS`, grup `WBS_DIC`
    i faktyczne wartości `Z_ACTIVE` / `LOEKZ` (aplikacja przyjmuje: `LOEKZ` niepuste = usunięty; `Z_ACTIVE` puste,
    `0` albo `N` = nieaktywny). **Słowniki → Struktura P1S (PZLPROD)**: drzewo Z_KAT_ZBIORCZA → Z_KATEGORIA → Z_OPIS →

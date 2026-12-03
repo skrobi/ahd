@@ -11,7 +11,7 @@ namespace PzlEv.Modules.Administration.Services;
 /// <summary>
 /// Metody mostka ekranu webowego Administracja (F08; docs/zrodla-danych.md, rozdz. 2–3) – jak ekran WPF (AdministrationViewModel,
 /// ParserEditorViewModel): Admin.Get (definicje, lokalizacje, parsery), Admin.DefinitionHistory, Admin.SaveDefinition,
-/// Admin.DeleteDefinition, Admin.SaveLocation, Admin.ParserHistory, Admin.SaveParser, Admin.ColumnsFromFile (okno pliku otwiera C#;
+/// Admin.DeleteDefinition, Admin.SaveLocation, Admin.DeleteLocation, Admin.ParserHistory, Admin.SaveParser, Admin.DeleteParser, Admin.ColumnsFromFile (okno pliku otwiera C#;
 /// ekran dostaje tylko pola i przykłady). Walidacja, konflikty wersji i dziennik – SourceConfigService.
 /// </summary>
 public sealed class AdministrationApi(SourceConfigService service, Func<string, string?>? openFile = null)
@@ -26,6 +26,8 @@ public sealed class AdministrationApi(SourceConfigService service, Func<string, 
         router.Register<DefinitionInput, ConfigSaveResult>("Admin.SaveDefinition", (r, ct) => Task.Run(() => service.SaveDefinition(Clean(r)), ct));
         router.Register<AdminDeleteDefinitionRequest, ConfigSaveResult>("Admin.DeleteDefinition", (r, ct) =>
             Task.Run(() => service.DeleteDefinition(r.DefinitionId, r.Version), ct));
+        router.Register<AdminDeleteRequest, ConfigSaveResult>("Admin.DeleteParser", (r, ct) => Task.Run(() => service.DeleteParser(r.Id, r.Version), ct));
+        router.Register<AdminDeleteRequest, ConfigSaveResult>("Admin.DeleteLocation", (r, ct) => Task.Run(() => service.DeleteLocation(r.Id, r.Version), ct));
         router.Register<LocationInput, ConfigSaveResult>("Admin.SaveLocation", (r, ct) =>
             Task.Run(() => service.SaveLocation(r with { Name = r.Name ?? "", Path = r.Path ?? "" }), ct));
         router.Register<AdminIdRequest, IReadOnlyList<ParserRow>>("Admin.ParserHistory", (r, ct) =>
