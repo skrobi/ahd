@@ -210,3 +210,52 @@ export function wpBlocked(row: StructureRow): string | undefined {
 
 /** Kolumny ACWP z oknem „Zmiany ACWP” (dwuklik / PPM). */
 export const ACWP_COLUMNS = ['Acwp', 'AcwpLabor', 'AcwpMaterial', 'AcwpOther'];
+
+/** Niezapisana komórka trybu edycji: ostatnia wartość i wartość z bazy (sprzed pierwszej zmiany). */
+export type PendingCell = { rowId: string; column: string; value: string; previous: string };
+/** Niezapisane komórki: klucz „wiersz|kolumna” → zmiana. Zapis – „Zapisz strukturę”, jedną paczką. */
+export type PendingCells = ReadonlyMap<string, PendingCell>;
+
+/**
+ * Zmiany komórek do wersji roboczej: jedna pozycja na komórkę (ostatnia wartość, wartość z bazy – z pierwszej zmiany); komórka,
+ * która wróciła do wartości z bazy, wypada z listy.
+ */
+export function stageCells(pending: PendingCells, changes: Array<{ rowId: string; column: string; value: string; previous: string }>): PendingCells {
+  const next = new Map(pending);
+  for (const c of changes) {
+    const key = `${c.rowId}|${c.column}`;
+    const previous = next.get(key)?.previous ?? c.previous;
+    if (c.value === previous) next.delete(key);
+    else next.set(key, { rowId: c.rowId, column: c.column, value: c.value, previous });
+  }
+  return next;
+}
+
+/** Paczka do Projects.SaveStructureCells: zmiany pogrupowane po wierszach (pusta wartość – wyczyszczenie). */
+export function pendingEdits(pending: PendingCells): Array<{ rowId: string; changes: Record<string, string | null> }> {
+  const byRow = new Map<string, Record<string, string | null>>();
+  for (const c of pending.values()) byRow.set(c.rowId, { ...(byRow.get(c.rowId) ?? {}), [c.column]: c.value === '' ? null : c.value });
+  return [...byRow].map(([rowId, changes]) => ({ rowId, changes }));
+}
+
+/**
+ * Jeden WP na ścieżce drzewa także w zmianach roboczych: wiersz, w którym WP ma zostać zaznaczony, nie może mieć WP (zapisanego
+ * albo zaznaczonego, niezapisanego) u przodka ani w poddrzewie. Zwraca nazwę wiersza z WP na ścieżce; undefined – brak konfliktu.
+ * Serwer sprawdza to samo względem stanu z bazy (StructureEdits.CanHaveWp) – tu chodzi o dwa niezapisane WP na jednej ścieżce.
+ */
+export function wpConflict(rows: GridRow[], rowId: string, pending: PendingCells): string | undefined {
+  const hasWp = (r: GridRow) => {
+    const p = pending.get(`${r.id}|Wp`);
+    return p ? p.value === 'true' : r.row.wp != null;
+  };
+  const below = (r: GridRow): GridRow | undefined => r.subRows.find(hasWp) ?? r.subRows.map(below).find(Boolean);
+  const walk = (list: GridRow[], path: GridRow[]): string | undefined | null => {
+    for (const r of list) {
+      if (r.id === rowId) return (path.find(hasWp) ?? below(r))?.row.name;
+      const found = walk(r.subRows, [...path, r]);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return walk(rows, []) ?? undefined;
+}

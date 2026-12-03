@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
 import { moveNodes, virtualNode, addNode } from '../objectives/tree';
-import { composeRows, wpBlocked, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, type GridRow } from './model';
+import { composeRows, wpBlocked, wpConflict, display, parseCheck, parseDate, parseNumber, parseTsv, pendingEdits, rawValue, stageCells, toTsv, type GridRow } from './model';
 
 const row = (id: string, parentId: string | null, kind: 'objective' | 'p1s', name: string, extra: Partial<StructureRow> = {}): StructureGridRow => ({
   row: {
@@ -98,5 +98,28 @@ describe('tabela struktury – komórki', () => {
   it('schowek TSV w obie strony (z cudzysłowami)', () => {
     expect(parseTsv('a\tb\r\nc\t"d\te"\r\n')).toEqual([['a', 'b'], ['c', 'd\te']]);
     expect(toTsv([['a', 'b\tc']])).toBe('a\t"b\tc"');
+  });
+});
+
+describe('tabela struktury – zmiany niezapisane komórek', () => {
+  it('jedna pozycja na komórkę, wartość z bazy z pierwszej zmiany, powrót do niej usuwa zmianę', () => {
+    let p = stageCells(new Map(), [{ rowId: 'po:1', column: 'Wp', value: 'true', previous: 'false' }, { rowId: 'po:1', column: 'Bac', value: '10', previous: '' }]);
+    p = stageCells(p, [{ rowId: 'po:1', column: 'Bac', value: '20', previous: '10' }]);
+    expect(p.get('po:1|Bac')).toEqual({ rowId: 'po:1', column: 'Bac', value: '20', previous: '' });
+    expect(pendingEdits(p)).toEqual([{ rowId: 'po:1', changes: { Wp: 'true', Bac: '20' } }]);
+    p = stageCells(p, [{ rowId: 'po:1', column: 'Bac', value: '', previous: '20' }]);
+    expect([...p.keys()]).toEqual(['po:1|Wp']);
+  });
+
+  it('jeden WP na ścieżce: niezapisany WP przodka albo potomka blokuje, odznaczony – nie', () => {
+    const rows = composeRows(server, null, saved);
+    expect(wpConflict(rows, 'p1s:x', new Map())).toBeUndefined();
+    const parentWp = stageCells(new Map(), [{ rowId: 'po:2', column: 'Wp', value: 'true', previous: 'false' }]);
+    expect(wpConflict(rows, 'p1s:x', parentWp)).toBe('B');
+    expect(wpConflict(rows, 'po:1', parentWp)).toBe('B');
+    expect(wpConflict(rows, 'po:3', parentWp)).toBeUndefined();
+    const withSaved = composeRows([...server.filter((r) => r.row.id !== 'p1s:y'), row('p1s:y', 'p1s:x', 'p1s', 'Y', { wp: 'Y.1' })], null, saved);
+    expect(wpConflict(withSaved, 'po:2', new Map())).toBe('Y');
+    expect(wpConflict(withSaved, 'po:2', stageCells(new Map(), [{ rowId: 'p1s:y', column: 'Wp', value: 'false', previous: 'true' }]))).toBeUndefined();
   });
 });

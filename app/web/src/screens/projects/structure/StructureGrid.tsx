@@ -22,8 +22,8 @@ const HEADER_HEIGHT = 60;
 
 /** Zmiana komórki zgłaszana przez tabelę: wiersz, kolumna, nowa i poprzednia wartość. */
 export type CellChange = { row: GridRow; column: StructureColumn; value: string; previous: string };
-/** Stan komórki w zapisie: zapisywana albo z błędem (powód w podpowiedzi). */
-export type CellState = { value: string; state: 'saving' | 'error'; message?: string };
+/** Stan komórki: zmieniona w trybie edycji, niezapisana (zapis – „Zapisz strukturę”), zapisywana albo z błędem (powód w podpowiedzi). */
+export type CellState = { value: string; state: 'pending' | 'saving' | 'error'; message?: string };
 /** Menu kontekstowe (PPM) komórki: miejsce, wiersz, kolumna i węzły nakładki zaznaczenia (po kliknięciu). */
 export type GridMenu = { x: number; y: number; row: GridRow; column: StructureColumn; nodes: number[]; rows: GridRow[] };
 const READ_ONLY = 'Podgląd – zmiany wprowadza się w trybie edycji („Edytuj strukturę”).';
@@ -200,6 +200,8 @@ export function StructureGrid(props: Props) {
     }
   };
 
+  /** Wartość komórki z uwzględnieniem zmiany niezapisanej (tryb edycji). */
+  const current = (row: GridRow, col: StructureColumn) => cellStates.get(cellKey(row.id, col.key))?.value ?? rawValue(row.row, col);
   const change = (cells: Array<{ r: number; c: number; text: string }>, parsed = false) => {
     if (props.readOnly) return props.onNotice(READ_ONLY);
     const changes: CellChange[] = [];
@@ -217,8 +219,8 @@ export function StructureGrid(props: Props) {
         continue;
       }
       const row = visibleRows[r]!.original;
-      const previous = rawValue(row.row, col);
-      if (value === previous || (col.editor === 'check' && value === 'false' && !row.row.wp)) continue;
+      const previous = current(row, col);
+      if (value === previous) continue;
       changes.push({ row, column: col, value, previous });
     }
     if (changes.length) props.onChange(changes);
@@ -246,7 +248,7 @@ export function StructureGrid(props: Props) {
     const col = meta(cell.c);
     const row = visibleRows[cell.r]!.original;
     if (col.editor === 'check') {
-      change([{ r: cell.r, c: cell.c, text: row.row.wp ? 'false' : 'true' }], true);
+      change([{ r: cell.r, c: cell.c, text: current(row, meta(cell.c)) === 'true' ? 'false' : 'true' }], true);
       return;
     }
     setEditing({ cell, value: initial ?? rawValue(row.row, col) });
@@ -611,8 +613,8 @@ export function StructureGrid(props: Props) {
                     ) : c === 0 ? (
                       <NameCell row={row} data={data} readOnly={props.readOnly} onDragStart={(e) => startDrag(e, r)} />
                     ) : col.editor === 'check' ? (
-                      <span className={`sg__check${data.row.wp ? ' is-on' : ''}`}>
-                        {data.row.wp ? <Icon name="check" /> : editable ? <span className="sg__check-box" /> : blocked && data.row.inheritedWp ? <span className="sg__check-inherited">↑</span> : null}
+                      <span className={`sg__check${current(data, col) === 'true' ? ' is-on' : ''}`}>
+                        {current(data, col) === 'true' ? <Icon name="check" /> : editable ? <span className="sg__check-box" /> : blocked && data.row.inheritedWp ? <span className="sg__check-inherited">↑</span> : null}
                       </span>
                     ) : col.key === 'Gaps' && data.row.gap ? (
                       <span className="sg__gap">⚠</span>

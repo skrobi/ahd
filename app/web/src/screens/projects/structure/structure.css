@@ -532,3 +532,8 @@
 .st-toolbar__mode { font-weight: 600; color: var(--accent); font-size: var(--fs-sm); padding: 0 4px; }
 .st.is-editing .st-toolbar { box-shadow: inset 0 -2px 0 var(--accent); }
 .st-help__notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+
+.sg__td.is-pending {
+  background: #fff7dc !important;
+  box-shadow: inset 2px 0 0 #e0b100;
+}

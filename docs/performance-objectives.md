@@ -275,24 +275,30 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   programu (sesja oznaczona jako nieaktualna), import źródeł z ekranu programu. Struktura P1S (`LOG.WBS`) – raz na sesję
   aplikacji, ponownie tylko na „Odśwież”. Koszty ACTUALS (baza PZL_EV) czytane równolegle z odczytami PZLPROD (P1S,
   produkcja); czasy kroków – log `Program <kod>: przegląd / struktura (ekran webowy) …`.
-- **Komórki zapisują się od razu** (`Projects.SaveStructureCells` – reguły i zapis
-  `ProjectService.SaveStructureEdits`); po zapisie – przeliczona tabela. Edycja: dwuklik, F2, Enter albo pisanie;
+- **Komórki czekają lokalnie do „Zapisz strukturę”** – zmiana WP, CAM, budżetu, dat… nie wywołuje zapisu ani
+  przeliczenia tabeli (wcześniej każdy klik zapisywał i budował strukturę od nowa). Zmieniona komórka – żółta z paskiem;
+  jedna pozycja na komórkę (powrót do wartości z bazy ją usuwa); zmiany przeżywają przełączanie zakładek (jak wersja
+  robocza drzewa). „Zapisz strukturę” wysyła wszystkie komórki jedną paczką (`Projects.SaveStructureCells` – reguły
+  i zapis `ProjectService.SaveStructureEdits`, jedno przeliczenie tabeli), potem zmiany drzewa; komórki odrzucone przez
+  serwer zostają w zmianach z powodem w podpowiedzi. Jeden WP na ścieżce także w zmianach niezapisanych: WP nie zaznaczy
+  się pod / nad WP zaznaczonym przed zapisem (`model.ts`, `wpConflict`); WP pod odznaczonym, jeszcze niezapisanym WP –
+  po zapisie. „Wczytaj strukturę z Excela” i „Importuj źródła” wymagają zapisania albo odrzucenia komórek. Edycja: dwuklik, F2, Enter albo pisanie;
   listy z wyszukiwaniem (CAM, kategoria, MPK); WP – spacja albo klik (odznaczenie WP z budżetem – potwierdzenie);
   zaznaczenie zakresu (Shift, mysz), Ctrl+C / Ctrl+V (TSV – z Excela), Ctrl+D (wypełnij w dół), Delete (wyczyść);
-  stan zapisu w komórce (zapisywanie / błąd z powodem w podpowiedzi).
+  stan komórki (niezapisana / zapisywanie / błąd z powodem w podpowiedzi).
 - **Drzewo zapisuje się przyciskiem „Zapisz strukturę”** (`Projects.ValidateObjectives` w trakcie edycji,
   `Projects.SaveObjectives` – `ObjectivesApi`, zapis jak „Zapisz Performance Objectives”; konflikt wersji – komunikat
   z „Wczytaj aktualną”). Polecenia: przeciągnięcie wiersza za uchwyt ⋮⋮ (górna część wiersza – przed, dolna – za,
   środek – do węzła; linia / podświetlenie celu), węzeł wirtualny, element CES, grupuj (Ctrl+G), przenieś do… (Ctrl+M,
   okno z wyszukiwaniem węzła), wyżej / niżej (Alt+↑/↓), poziom wyżej (Alt+Shift+←), usuń węzeł (Ctrl+Delete – elementy
-  poziom wyżej), cofnij / ponów (Ctrl+Z / Ctrl+Y – także zmiany drzewa; komórek już zapisanych nie cofa w bazie, tylko
-  zapisuje poprzednią wartość). Zmienione węzły – kropka przy nazwie; „Odrzuć” – powrót do zapisanej struktury.
+  poziom wyżej), cofnij / ponów (Ctrl+Z / Ctrl+Y – zmiany drzewa i komórek w wersji roboczej). Zmienione węzły – kropka przy nazwie;
+  „Odrzuć” – powrót do zapisanej struktury i komórek z bazy.
 - **Podgląd i tryb edycji.** Zakładka otwiera się w podglądzie: przeglądanie, wyszukiwanie, kopiowanie, rozwijanie,
   „Pobierz do Excela”, kolumny, „?” i „Zmiany ACWP” (dwuklik w kolumnie ACWP / PPM); komórki, wklejanie, przeciąganie
   i polecenia drzewa są wyłączone (komunikat „Podgląd – zmiany wprowadza się w trybie edycji”). „Edytuj strukturę” włącza
   tryb edycji (pamiętany per program przy przełączaniu zakładek; niezapisane zmiany drzewa – zawsze edycja): pasek
   „Zakończ edycję”, Cofnij / Ponów, „Dodaj” (węzeł wirtualny, element CES, wszystkie nowe z ACTUALS), „Excel”, „Importuj
-  źródła”. „Zakończ edycję” przy niezapisanych zmianach drzewa pyta: zapisz / odrzuć / zostań.
+  źródła”. „Zakończ edycję” przy niezapisanych zmianach (drzewa albo komórek) pyta: zapisz / odrzuć / zostań.
 - **Menu prawego przycisku (PPM)** zastępuje przyciski poleceń drzewa (skróty zostają; także klawisz menu / Shift+F10):
   zaznacz / odznacz WP, zmień nazwę (F2), nowy węzeł wirtualny obok (Insert) / wewnątrz, nowy element CES, grupuj
   (Ctrl+G), przenieś do… (Ctrl+M), wyżej / niżej (Alt+↑/↓), na początek / na koniec (Alt+Home / Alt+End), poziom wyżej

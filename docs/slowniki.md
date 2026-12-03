@@ -110,7 +110,7 @@ i „Odśwież” – tylko do odczytu (mostek `P1s.Get` / `P1s.Search`, `Master
   w komórkach jak na ekranie Słowniki (dodaj / zmień / usuń wiersz, „Zapisz” z walidacją, „Odrzuć zmiany”, filtr)
   oraz pobranie i wczytanie z Excela z podglądem różnic (Cost Category w arkuszu „WP i CAM” – lista kategorii projektu
   w arkuszu „Listy”). „WP i CAM” oraz „Harmonogram i budżet” zmienia się też
-  w komórkach tabeli w zakładce Struktura – to te same słowniki (zapis od razu po zatwierdzeniu wiersza, z tą samą
+  w komórkach tabeli w zakładce Struktura – to te same słowniki (zapis przyciskiem „Zapisz strukturę”, z tą samą
   walidacją i historią; `docs/performance-objectives.md`, rozdz. 4.2).
 - Harmonogram i budżet mogą się zmieniać w trakcie projektu – każda zmiana jest w historii, a przebieg liczy
   na stanie z chwili przypięcia.

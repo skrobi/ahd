@@ -105,7 +105,7 @@ export function HelpDialog({ open, columns, groups, onClose }: { open: boolean; 
       <div className="ui-stack st-help" style={{ gap: 12 }}>
         <p style={{ margin: 0 }}>
           <strong>Podgląd</strong> – przeglądanie, wyszukiwanie, kopiowanie, „Zmiany ACWP” (dwuklik w kolumnie ACWP). <strong>Tryb edycji</strong> („Edytuj strukturę”) –
-          komórki (WP, CAM, budżet, daty…) zapisują się od razu, zmiany drzewa – „Zapisz strukturę”. WP można zaznaczyć na każdym poziomie (także w węźle wirtualnym –
+          zmiany komórek (WP, CAM, budżet, daty…) i drzewa czekają lokalnie (zmieniona komórka – żółta) – zapis jedną paczką: „Zapisz strukturę”. WP można zaznaczyć na każdym poziomie (także w węźle wirtualnym –
           numer wirtualny V-…); WP nadrzędny obejmuje poddrzewo, więc pod nim WP się nie zaznacza.
         </p>
         <ul className="st-help__notes">

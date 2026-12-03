@@ -1,5 +1,5 @@
 import type { ExpandedState } from '@tanstack/react-table';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { bridge } from '../../../bridge/bridge';
 import type { ObjectivesIssue } from '../../../bridge/contracts/objectives';
 import type { NewElementCandidate, StructureColumn, StructureFileSummary, StructureView } from '../../../bridge/contracts/structure';
@@ -12,25 +12,26 @@ import { addNode, canMove, children, dropTarget, group, localIssues, moveNodes, 
 import { useObjectivesDraft } from '../objectives/useObjectivesDraft';
 import type { Tree } from '../objectives/tree';
 import { ElementDialog, HelpDialog, MoveDialog, StructureFileDialog } from './dialogs';
-import { ACWP_COLUMNS, composeRows, wpBlocked, type GridRow } from './model';
+import { ACWP_COLUMNS, composeRows, pendingEdits, stageCells, wpBlocked, wpConflict, type GridRow, type PendingCells } from './model';
 import { cellKey, StructureGrid, type CellChange, type CellState, type GridMenu } from './StructureGrid';
 import './structure.css';
 
-/** Wpis historii cofania: zmiana drzewa (cofa wersja robocza) albo komórki zapisane w bazie (cofnięcie zapisuje poprzednie wartości). */
+/** Wpis historii cofania: zmiana drzewa (cofa wersja robocza) albo zmiana komórek (cofnięcie przywraca poprzednie wartości w zmianach niezapisanych). */
 type Action = { kind: 'tree' } | { kind: 'cells'; changes: CellChange[] };
 
 const expandedByCode = new Map<string, ExpandedState>();
 /** Tryb edycji per program (przeżywa przełączanie zakładek – jak wersja robocza drzewa). */
 const editingByCode = new Map<string, boolean>();
+/** Niezapisane komórki per program (przeżywają przełączanie zakładek). */
+const pendingByCode = new Map<string, PendingCells>();
 type Confirm = { title: string; body: string; label: string; danger?: boolean; run: () => void };
-const SAVE_DELAY = 250;
 
 /**
  * Zakładka Struktura ekranu programu: jedna tabela – nakładka Performance Objectives z rozwinięciem P1S i kolumnami WP, CAM,
  * Cost Category, Baseline, Schedule, Operational EV, Materials, Financial EV.
- * Podgląd – tylko przeglądanie (wyszukiwanie, kopiowanie, Excel, „Zmiany ACWP”). Tryb edycji („Edytuj strukturę”): komórki (WP,
- * CAM, budżet, daty…) zapisują się od razu; zmiany drzewa (przeciąganie, polecenia z menu PPM, węzły wirtualne, nazwa, element CES
- * i P1S węzła, nowe elementy z ACTUALS, Excel Performance Objectives) – „Zapisz strukturę”.
+ * Podgląd – tylko przeglądanie (wyszukiwanie, kopiowanie, Excel, „Zmiany ACWP”). Tryb edycji („Edytuj strukturę”): zmiany komórek
+ * (WP, CAM, budżet, daty…) i drzewa (przeciąganie, polecenia z menu PPM, węzły wirtualne, nazwa, element CES i P1S węzła, nowe
+ * elementy z ACTUALS, Excel Performance Objectives) czekają lokalnie – „Zapisz strukturę” zapisuje komórki jedną paczką, potem drzewo.
  */
 export function StructureTab({ code }: { code: string }) {
   const draft = useObjectivesDraft(code);
@@ -40,7 +41,9 @@ export function StructureTab({ code }: { code: string }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selection, setSelection] = useState<number[]>([]);
-  const [cellStates, setCellStates] = useState<Map<string, CellState>>(new Map());
+  const [pending, setPendingState] = useState<PendingCells>(() => pendingByCode.get(code) ?? new Map());
+  /** Powody odrzucenia komórek przy ostatnim zapisie (komórka zostaje w zmianach niezapisanych). */
+  const [cellErrors, setCellErrors] = useState<ReadonlyMap<string, string>>(new Map());
   const [notice, setNotice] = useState('');
   const [issues, setIssues] = useState<ObjectivesIssue[]>([]);
   const [saving, setSaving] = useState(false);
@@ -63,8 +66,6 @@ export function StructureTab({ code }: { code: string }) {
   const [expanded, setExpandedState] = useState<ExpandedState>(() => expandedByCode.get(code) ?? {});
   const [collapsedGroups, setCollapsedGroups] = useUserSetting<string[]>('structure.collapsedGroups', ['Schedule', 'Operational EV', 'Materials', 'Financial EV']);
   const [widths, setWidths] = useUserSetting<Record<string, number>>('structure.widths', {});
-  const queue = useRef<CellChange[]>([]);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const setEditing = (on: boolean) => {
     editingByCode.set(code, on);
@@ -73,8 +74,8 @@ export function StructureTab({ code }: { code: string }) {
   };
   // Niezapisane zmiany drzewa (np. po powrocie na zakładkę) – zawsze w trybie edycji.
   useEffect(() => {
-    if (draft.changes > 0 && !editing) setEditing(true);
-  }, [draft.changes]); // eslint-disable-line react-hooks/exhaustive-deps
+    if ((draft.changes > 0 || pending.size > 0) && !editing) setEditing(true);
+  }, [draft.changes, pending.size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setExpanded = (e: ExpandedState) => {
     expandedByCode.set(code, e);
@@ -133,52 +134,54 @@ export function StructureTab({ code }: { code: string }) {
     record({ kind: 'tree' });
   };
 
-  // ---------- zapis komórek (od razu, paczkami) ----------
-  const flush = useCallback(async () => {
-    const batch = queue.current;
-    queue.current = [];
-    if (batch.length === 0) return;
-    const byRow = new Map<string, Record<string, string | null>>();
-    for (const c of batch) byRow.set(c.row.id, { ...(byRow.get(c.row.id) ?? {}), [c.column.key]: c.value === '' ? null : c.value });
-    try {
-      const result = await bridge().call('Projects.SaveStructureCells', { code, edits: [...byRow].map(([rowId, changes]) => ({ rowId, changes })) }, { timeoutMs: 120_000 });
-      const failed = new Map(result.results.filter((r) => !r.saved).map((r) => [r.id, r.message]));
-      setCellStates((states) => {
-        const next = new Map(states);
-        for (const c of batch) {
-          const key = cellKey(c.row.id, c.column.key);
-          if (failed.has(c.row.id)) next.set(key, { value: c.value, state: 'error', message: failed.get(c.row.id) });
-          else next.delete(key);
-        }
-        return next;
-      });
-      setView(result.view);
-      const ok = result.results.filter((r) => r.saved);
-      setNotice(failed.size > 0 ? `Nie zapisano (${failed.size}): ${[...failed.values()].slice(0, 2).join(' · ')}` : ok.length > 1 ? `Zapisano wierszy: ${ok.length}.` : (ok[0]?.message ?? ''));
-    } catch (error) {
-      setCellStates((states) => {
-        const next = new Map(states);
-        for (const c of batch) next.set(cellKey(c.row.id, c.column.key), { value: c.value, state: 'error', message: error instanceof Error ? error.message : String(error) });
-        return next;
-      });
-      notifyError('Zapis komórek nie powiódł się', error);
-    }
-  }, [code, notifyError]);
+  // ---------- komórki: zmiany niezapisane (zapis – „Zapisz strukturę”) ----------
+  const setPending = (next: PendingCells) => {
+    pendingByCode.set(code, next);
+    setPendingState(next);
+  };
+  const cellStates = useMemo(() => {
+    const states = new Map<string, CellState>();
+    for (const [key, c] of pending) states.set(key, { value: c.value, state: cellErrors.has(key) ? 'error' : saving ? 'saving' : 'pending', message: cellErrors.get(key) });
+    return states;
+  }, [pending, cellErrors, saving]);
 
-  const sendCells = (changes: CellChange[], log = true) => {
+  const stage = (changes: CellChange[], log = true) => {
     if (changes.length === 0) return;
-    setCellStates((states) => {
-      const next = new Map(states);
-      for (const c of changes) next.set(cellKey(c.row.id, c.column.key), { value: c.value, state: 'saving' });
+    setPending(stageCells(pendingByCode.get(code) ?? pending, changes.map((c) => ({ rowId: c.row.id, column: c.column.key, value: c.value, previous: c.previous }))));
+    setCellErrors((errors) => {
+      if (!changes.some((c) => errors.has(cellKey(c.row.id, c.column.key)))) return errors;
+      const next = new Map(errors);
+      for (const c of changes) next.delete(cellKey(c.row.id, c.column.key));
       return next;
     });
-    queue.current.push(...changes);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), SAVE_DELAY);
     if (log) record({ kind: 'cells', changes });
   };
 
-  /** Zmiany z tabeli: nazwa, element CES i P1S węzła nakładki – drzewo robocze; pozostałe komórki – zapis od razu (odznaczenie WP z budżetem – potwierdzenie). */
+  /** Zapis komórek jedną paczką; odrzucone zostają w zmianach niezapisanych z powodem. true – wszystkie zapisane. */
+  const saveCells = async (): Promise<boolean> => {
+    const batch = pendingByCode.get(code) ?? pending;
+    if (batch.size === 0) return true;
+    try {
+      const result = await bridge().call('Projects.SaveStructureCells', { code, edits: pendingEdits(batch) }, { timeoutMs: 120_000 });
+      const failed = new Map(result.results.filter((r) => !r.saved).map((r) => [r.id, r.message]));
+      const left = new Map([...batch].filter(([, c]) => failed.has(c.rowId)));
+      // Zapisane wypadają (chyba że w międzyczasie zmienione ponownie).
+      const rest = new Map(pendingByCode.get(code) ?? batch);
+      for (const [key, c] of batch) if (!failed.has(c.rowId) && rest.get(key)?.value === c.value) rest.delete(key);
+      setPending(rest);
+      setCellErrors(new Map([...left].map(([key, c]) => [key, failed.get(c.rowId) ?? ''])));
+      setView(result.view);
+      const ok = result.results.filter((r) => r.saved);
+      setNotice(failed.size > 0 ? `Nie zapisano (${failed.size}): ${[...failed.values()].slice(0, 2).join(' · ')}` : ok.length > 1 ? `Zapisano wierszy: ${ok.length}.` : (ok[0]?.message ?? ''));
+      if (failed.size > 0) notify({ tone: 'warning', title: `Nie zapisano ${plural(failed.size, 'wiersza', 'wierszy', 'wierszy')}`, message: 'Komórki z powodem (najedź) zostały w zmianach – popraw albo odrzuć.' });
+      return failed.size === 0;
+    } catch (error) {
+      notifyError('Zapis komórek nie powiódł się', error);
+      return false;
+    }
+  };
+
+  /** Zmiany z tabeli: nazwa, element CES i P1S węzła nakładki – drzewo robocze; pozostałe komórki – zmiany niezapisane (odznaczenie WP z budżetem – potwierdzenie). */
   const onChange = (changes: CellChange[]) => {
     if (!tree || !editing) return;
     let next = tree;
@@ -193,12 +196,17 @@ export function StructureTab({ code }: { code: string }) {
           continue;
         }
         next = updateNode(next, c.row.node.key, key === 'Name' ? { name: v } : key === 'WbsElement' ? { wbsElement: v } : { legacyWbs: v || null });
-      } else if (!c.row.pending && !c.row.candidate) cells.push(c);
+      } else if (!c.row.pending && !c.row.candidate) {
+        // Dwa niezapisane WP na jednej ścieżce drzewa – serwer widzi tylko stan z bazy, więc kontrola tutaj.
+        const conflict = c.column.key === 'Wp' && c.value === 'true' ? wpConflict(rows, c.row.id, stageCells(pendingByCode.get(code) ?? pending, cells.map((x) => ({ rowId: x.row.id, column: x.column.key, value: x.value, previous: x.previous })))) : undefined;
+        if (conflict) setNotice(`Nie zaznaczono WP w „${c.row.row.name}” – na ścieżce drzewa jest WP „${conflict}” (jeden WP na ścieżce).`);
+        else cells.push(c);
+      }
     }
     applyTree(next);
     const risky = cells.filter((c) => c.column.key === 'Wp' && c.value === 'false' && (c.row.row['bac'] || c.row.row['bacHours'] || c.row.row['start']));
     if (risky.length > 0) setConfirmWp(cells);
-    else sendCells(cells);
+    else stage(cells);
   };
 
   const undo = () => {
@@ -207,7 +215,7 @@ export function StructureTab({ code }: { code: string }) {
     setHistory((h) => h.slice(0, -1));
     setFuture((f) => [last, ...f]);
     if (last.kind === 'tree') draft.undo();
-    else sendCells(last.changes.map((c) => ({ ...c, value: c.previous, previous: c.value })), false);
+    else stage(last.changes.map((c) => ({ ...c, value: c.previous, previous: c.value })), false);
   };
   const redo = () => {
     const next = future[0];
@@ -215,7 +223,7 @@ export function StructureTab({ code }: { code: string }) {
     setFuture((f) => f.slice(1));
     setHistory((h) => [...h, next]);
     if (next.kind === 'tree') draft.redo();
-    else sendCells(next.changes, false);
+    else stage(next.changes, false);
   };
 
   // ---------- polecenia drzewa ----------
@@ -268,7 +276,10 @@ export function StructureTab({ code }: { code: string }) {
   const moveTo = (direction: -1 | 1 | 'first' | 'last', keys = sel) => tree && applyTree(shift(tree, keys, direction));
 
   // ---------- pliki (okna otwiera C#) ----------
-  const runFile = async (label: string, fn: () => Promise<void>) => {
+  const runFile = async (label: string, fn: () => Promise<void>, needsSaved = false) => {
+    // Zapis z pliku i import czytają tabelę z bazy – niezapisane komórki najpierw zapisz albo odrzuć.
+    if (needsSaved && pending.size > 0)
+      return notify({ tone: 'warning', title: `${label} – najpierw zapisz zmiany`, message: `${plural(pending.size, 'niezapisana komórka', 'niezapisane komórki', 'niezapisanych komórek')} – „Zapisz strukturę” albo „Odrzuć”.` });
     setBusy(label);
     try {
       await fn();
@@ -288,7 +299,7 @@ export function StructureTab({ code }: { code: string }) {
       const r = await bridge().call('Projects.ReadStructureFile', { code }, { timeoutMs: 10 * 60_000 });
       if (r.done && r.token) setFileSummary(r);
       else notify({ tone: r.done ? 'info' : 'info', title: r.done ? 'Brak zmian' : 'Wczytywanie anulowane', message: [r.message, ...r.problems.slice(0, 3)].join(' · ') });
-    });
+    }, true);
   const applyStructureFile = () =>
     runFile('Zapis struktury z pliku', async () => {
       const r = await bridge().call('Projects.ApplyStructureFile', { code, token: fileSummary!.token! }, { timeoutMs: 10 * 60_000 });
@@ -296,7 +307,7 @@ export function StructureTab({ code }: { code: string }) {
       setFileSummary(null);
       const failed = r.results.filter((x) => !x.saved);
       notify({ tone: failed.length ? 'warning' : 'ok', title: 'Zapisano strukturę z pliku', message: failed.length ? `Nie zapisano (${failed.length}): ${failed.slice(0, 2).map((f) => f.message).join(' · ')}` : `Zapisano wierszy: ${r.results.length}.` });
-    });
+    }, true);
   const readObjectives = (mode: 'add' | 'replace') =>
     runFile(mode === 'add' ? 'Dołóż z Excela' : 'Wczytaj Excel – podmiana', async () => {
       const r = await bridge().call('Projects.ReadObjectivesFile', { code, mode, nodes: [...(tree ?? [])] }, { timeoutMs: 10 * 60_000 });
@@ -308,7 +319,7 @@ export function StructureTab({ code }: { code: string }) {
       const r = await bridge().call('Projects.ImportSources', { code }, { timeoutMs: 60 * 60_000 });
       notify({ tone: r.done ? 'ok' : 'warning', title: 'Import źródeł', message: r.message });
       if (r.done) await load();
-    });
+    }, true);
   // „Zmiany ACWP” – ekran /projects/<kod>/acwp z zakresem komórki (rodzaj kolumny, elementy WBS wiersza z poddrzewem).
   const showAcwp = (row: GridRow, column: string) =>
     runFile('Zmiany ACWP', async () => {
@@ -317,11 +328,14 @@ export function StructureTab({ code }: { code: string }) {
       navigate(`/projects/${encodeURIComponent(code)}/acwp`);
     });
 
-  const saveStructure = async () => {
-    if (!tree) return;
+  /** Komórki jedną paczką, potem zmiany drzewa. true – wszystko zapisane. */
+  const saveStructure = async (): Promise<boolean> => {
+    if (!tree) return false;
     setSaving(true);
     setConflict(null);
     try {
+      const cellsSaved = await saveCells();
+      if (draft.changes === 0) return cellsSaved;
       const result = await bridge().call('Projects.SaveObjectives', { code, nodes: [...tree] }, { timeoutMs: 120_000 });
       setIssues(result.issues);
       if (result.saved) {
@@ -330,10 +344,14 @@ export function StructureTab({ code }: { code: string }) {
         setFuture([]);
         await draft.reset();
         await load();
-      } else if (result.conflict) setConflict(result.conflict);
+        return cellsSaved;
+      }
+      if (result.conflict) setConflict(result.conflict);
       else notify({ tone: 'error', title: 'Nie zapisano struktury – popraw błędy', message: result.issues.filter((i) => i.level === 'error').map((i) => `${i.element ?? ''} ${i.message}`).slice(0, 3).join(' · ') });
+      return false;
     } catch (error) {
       notifyError('Zapis struktury nie powiódł się', error);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -364,17 +382,24 @@ export function StructureTab({ code }: { code: string }) {
   if (!view || !tree) return <LoadingIndicator label="Wczytywanie struktury…" />;
 
   const errors = local.length + issues.filter((i) => i.level === 'error').length;
-  const saving_cells = [...cellStates.values()].filter((s) => s.state === 'saving').length;
-  const failed_cells = [...cellStates.values()].filter((s) => s.state === 'error').length;
+  const failed_cells = cellErrors.size;
+  const changes = draft.changes + pending.size;
   const allNodes = (to: boolean) => setExpanded(to ? true : {});
   const openElement = (parentKey: number | null) => setElementParent(parentKey);
   const wpColumn = view.columns.find((c) => c.key === 'Wp');
 
-  const finishEditing = () => (draft.changes > 0 ? setLeaveOpen(true) : setEditing(false));
+  const finishEditing = () => (changes > 0 ? setLeaveOpen(true) : setEditing(false));
   const discard = () => {
-    setHistory((h) => h.filter((a) => a.kind !== 'tree'));
+    setHistory([]);
+    setFuture([]);
+    setPending(new Map());
+    setCellErrors(new Map());
     void draft.reset();
   };
+  const changesLabel = [
+    pending.size > 0 && plural(pending.size, 'komórka', 'komórki', 'komórek'),
+    draft.changes > 0 && `struktura: ${plural(draft.changes, 'zmiana', 'zmiany', 'zmian')}`,
+  ].filter(Boolean).join(' · ');
 
   /** Menu PPM: podgląd – kopiowanie, „Zmiany ACWP”, rozwijanie; edycja – także polecenia drzewa i WP wiersza. */
   const menuItems = (m: GridMenu): MenuItem[] => {
@@ -402,13 +427,15 @@ export function StructureTab({ code }: { code: string }) {
     const items: MenuItem[] = [];
     if (wpColumn && !row.pending) {
       const canWp = row.editable.includes('Wp');
+      const wpCell = pending.get(cellKey(row.id, 'Wp'));
+      const hasWp = wpCell ? wpCell.value === 'true' : row.row.wp != null;
       items.push({
-        label: row.row.wp ? `Odznacz WP ${row.row.wp}` : 'Zaznacz jako WP',
+        label: hasWp ? `Odznacz WP ${row.row.wp ?? ''}`.trim() : 'Zaznacz jako WP',
         icon: 'check',
         shortcut: 'Spacja',
         disabled: !canWp,
         hint: wpBlocked(row.row),
-        onSelect: () => onChange([{ row, column: wpColumn, value: row.row.wp ? 'false' : 'true', previous: row.row.wp ? 'true' : 'false' }]),
+        onSelect: () => onChange([{ row, column: wpColumn, value: hasWp ? 'false' : 'true', previous: hasWp ? 'true' : 'false' }]),
       });
     }
     const node = row.node;
@@ -540,17 +567,17 @@ export function StructureTab({ code }: { code: string }) {
           {sel.length > 1 && ` · zaznaczone węzły: ${sel.length}`}
         </span>
         <span className="st-status__notice" title={notice}>
-          {busy ? `${busy}…` : saving_cells > 0 ? `Zapisywanie (${saving_cells})…` : failed_cells > 0 ? `${failed_cells} komórek nie zapisano – najedź, aby zobaczyć powód` : notice}
+          {busy ? `${busy}…` : saving ? 'Zapisywanie…' : failed_cells > 0 ? `${plural(failed_cells, 'komórki', 'komórek', 'komórek')} nie zapisano – najedź, aby zobaczyć powód` : notice}
         </span>
-        {draft.changes > 0 ? (
+        {changes > 0 ? (
           <>
-            <StatusBadge tone="warning" label={`Struktura: ${plural(draft.changes, 'niezapisana zmiana', 'niezapisane zmiany', 'niezapisanych zmian')}`} />
+            <StatusBadge tone="warning" label={`Niezapisane: ${changesLabel}`} />
             {errors > 0 && <StatusBadge tone="error" label={plural(errors, 'błąd', 'błędy', 'błędów')} title={[...local.map((l) => l.message), ...issues.map((i) => `${i.element ?? ''}: ${i.message}`)].join('\n')} />}
             <Button size="sm" onClick={() => setDiscardOpen(true)}>Odrzuć</Button>
             <Button size="sm" variant="primary" icon="check" onClick={saveStructure} busy={saving} disabled={local.length > 0}>Zapisz strukturę</Button>
           </>
         ) : (
-          <span className="muted">{editing ? 'Komórki zapisują się od razu · drzewo – „Zapisz strukturę”' : 'Podgląd – zmiany w trybie edycji'}</span>
+          <span className="muted">{editing ? 'Zmiany komórek i drzewa – „Zapisz strukturę”' : 'Podgląd – zmiany w trybie edycji'}</span>
         )}
       </div>
 
@@ -609,24 +636,24 @@ export function StructureTab({ code }: { code: string }) {
         footer={
           <>
             <Button onClick={() => setConfirmWp(null)}>Zostaw WP</Button>
-            <Button variant="danger" onClick={() => { sendCells(confirmWp!); setConfirmWp(null); }}>Odznacz i usuń budżet</Button>
+            <Button variant="danger" onClick={() => { stage(confirmWp!); setConfirmWp(null); }}>Odznacz WP</Button>
           </>
         }
       >
-        Odznaczenie WP usuwa jego przypisanie (CAM, Cost Category, MPK) oraz budżet i daty z „Harmonogram i budżet”. Ctrl+Z przywróci znacznik, ale budżet trzeba będzie wpisać ponownie.
+        Po zapisaniu struktury odznaczenie WP usunie jego przypisanie (CAM, Cost Category, MPK) oraz budżet i daty z „Harmonogram i budżet”. Do zapisu Ctrl+Z albo „Odrzuć” przywraca znacznik bez strat.
       </Modal>
       <Modal
         open={discardOpen}
-        title="Odrzucić niezapisane zmiany struktury?"
+        title="Odrzucić niezapisane zmiany?"
         onClose={() => setDiscardOpen(false)}
         footer={
           <>
             <Button onClick={() => setDiscardOpen(false)}>Anuluj</Button>
-            <Button variant="danger" onClick={() => { setDiscardOpen(false); discard(); }}>Odrzuć {draft.changes}</Button>
+            <Button variant="danger" onClick={() => { setDiscardOpen(false); discard(); }}>Odrzuć {changes}</Button>
           </>
         }
       >
-        Struktura wróci do wersji zapisanej w bazie. Zapisane komórki (WP, CAM, budżet…) zostają.
+        Niezapisane: {changesLabel}. Struktura i komórki (WP, CAM, budżet…) wrócą do wersji zapisanej w bazie.
       </Modal>
       <Modal
         open={leaveOpen}
@@ -636,11 +663,11 @@ export function StructureTab({ code }: { code: string }) {
           <>
             <Button onClick={() => setLeaveOpen(false)}>Zostań w edycji</Button>
             <Button variant="danger" onClick={() => { setLeaveOpen(false); discard(); setEditing(false); }}>Odrzuć zmiany</Button>
-            <Button variant="primary" icon="check" disabled={local.length > 0} onClick={() => { setLeaveOpen(false); void saveStructure().then(() => setEditing(false)); }}>Zapisz strukturę</Button>
+            <Button variant="primary" icon="check" disabled={local.length > 0} onClick={() => { setLeaveOpen(false); void saveStructure().then((ok) => ok && setEditing(false)); }}>Zapisz strukturę</Button>
           </>
         }
       >
-        Struktura ma {plural(draft.changes, 'niezapisaną zmianę', 'niezapisane zmiany', 'niezapisanych zmian')}. Komórki (WP, CAM, budżet…) są już zapisane.
+        Niezapisane: {changesLabel}. Zapisz je albo odrzuć.
       </Modal>
       <Modal
         open={confirm !== null}
