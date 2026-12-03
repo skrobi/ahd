@@ -22,8 +22,9 @@ const details = (p: P): RunDetails => {
     ],
     log: [
       { at: ago(20), user: 'PZL\\anowak', message: 'Start przebiegu 2026-T48 #4' },
-      { at: ago(19.9), user: 'PZL\\anowak', message: 'Etap 1 „Import źródeł” – zakończony (3 pliki)' },
-      { at: ago(19.8), user: 'PZL\\anowak', message: 'Etap 3 „Walidacja danych” – błąd: 3 ERROR, 2 WARNING' },
+      { at: ago(19.95), user: 'PZL\\anowak', message: 'Etap 1 „Weryfikacja programu” – zakończony (parametry programu kompletne)' },
+      { at: ago(19.9), user: 'PZL\\anowak', message: 'Etap 2 „Import źródeł” – zakończony (3 pliki)' },
+      { at: ago(19.8), user: 'PZL\\anowak', message: 'Etap 4 „Walidacja danych” – błąd: 3 ERROR, 2 WARNING' },
     ],
     matrixColumns: [
       { pinId: 1109, label: 'T44 #9', detail: '2026-T44 #9, zamknięcie okresu 2026/10' },

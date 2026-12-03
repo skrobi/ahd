@@ -111,7 +111,12 @@ export function brief(view: RunScreen): Brief {
       headline: `Zatrzymałem się na etapie ${failed.no} „${failed.name}” – ${plural(failed.errors, 'błąd blokuje', 'błędy blokują', 'błędów blokuje')} dalszą pracę.`,
       details: [
         `Zrobione ${done} z ${total} etapów. Błędy opisuję niżej, w „Co znalazłem”.`,
-        'Masz dwie drogi: popraw dane (np. strukturę albo słownik) i kliknij „Sprawdź ponownie”, albo – jeśli błąd jest znany i wynik mimo to jest dobry – zaakceptuj go z komentarzem.',
+        // Błędów Weryfikacji programu i Importu źródeł nie można zaakceptować (C#: RunActions.Rejects → canConfirm false).
+        failed.canConfirm
+          ? 'Masz dwie drogi: popraw dane (np. strukturę albo słownik) i kliknij „Sprawdź ponownie”, albo – jeśli błąd jest znany i wynik mimo to jest dobry – zaakceptuj go z komentarzem.'
+          : failed.action === 'Weryfikacja programu'
+            ? 'Program nie ma wymaganych parametrów – kliknij „Uzupełnij parametry…” (albo popraw je w zakładce Konfiguracja i „Sprawdź ponownie”). Tych błędów nie można zaakceptować.'
+            : 'Popraw przyczynę (np. pliki źródeł) i kliknij „Sprawdź ponownie” – tych błędów nie można zaakceptować, przebieg jest odrzucony.',
         ...older,
       ],
       next: failed.canConfirm || failed.canRerun ? { kind: 'decide', step: failed } : { kind: 'none' },

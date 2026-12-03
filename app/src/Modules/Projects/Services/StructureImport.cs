@@ -79,7 +79,7 @@ public static class StructureImport
         var current = schedule.Where(r => r["WP"] is not null).GroupBy(r => r["WP"]!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var edits = new Dictionary<string, (StructureRow Row, Dictionary<string, string?> Changes, string Id)>(StringComparer.Ordinal);
-        var budgets = new Dictionary<string, (string Element, Dictionary<string, string?> Values)>(StringComparer.OrdinalIgnoreCase);
+        var budgets = new Dictionary<string, (string Element, Dictionary<string, string> Values)>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < data.Rows.Count; i++)
         {
@@ -120,7 +120,7 @@ public static class StructureImport
                 && row.Wp is null && wp is null)
                 wp = p1s;   // CAM / Cost Category zaznacza WP (StructureEdits.WpCam)
 
-            var values = new Dictionary<string, string?>();
+            var values = new Dictionary<string, string>();   // tylko poprawne wartości (canonical)
             foreach (var (header, column, date) in Budget)
             {
                 if (Cell(header) is not { } text)

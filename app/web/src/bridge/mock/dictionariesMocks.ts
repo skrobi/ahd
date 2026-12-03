@@ -67,12 +67,13 @@ const project = (code: string): Dict[] => [
   {
     code: 'project-settings', name: 'Parametry programu', description: 'Parametry programu: Pole kwoty ACTUALS, Przebieg.', group: 'configuration', actions: [], lastChange: '2026-11-02 08:00 · e101002',
     columns: [c('Parametr', { key: true, required: true, type: 'choice', choices: ['Pole kwoty ACTUALS', 'Przebieg'] }), c('Wartość', { required: true, lookup: 'project-settings' }), c('Opis')],
-    rows: [r(['Pole kwoty ACTUALS', 'ValueObjCrcy', null])],
+    // MRO-2026 – nowy program bez parametrów (przebieg odrzucony w etapie Weryfikacja programu).
+    rows: code === 'MRO-2026' ? [] : [r(['Pole kwoty ACTUALS', 'ValueObjCrcy', null])],
   },
   {
     code: 'project-sources', name: 'Źródła danych', description: 'Definicje źródeł (Administracja) importowane dla programu.', group: 'configuration', actions: [], lastChange: null,
     columns: [c('Definicja źródła', { key: true, lookup: 'project-sources' }), c('Opis')],
-    rows: [r(['ACTUALS', null])],
+    rows: code === 'MRO-2026' ? [] : [r(['ACTUALS', null])],
   },
 ];
 
@@ -195,6 +196,20 @@ const hr = [
   { usrid: 'e103002', name: 'Magdalena Kamińska', details: '30012 · e103002 · magdalena.kaminska@pzl.example · MFG' },
   { usrid: 'e100231', name: 'Anna Nowak', details: '10023 · e100231 · anna.nowak@pzl.example · ENG' },
 ];
+
+/** Braki parametrów programu do etapu Weryfikacja programu atrapy przebiegu (C#: RunService.VerifyStep). */
+export function programParamsMissing(code: string): Array<{ element: string; message: string }> {
+  const sources = find('project-sources', code).rows.map((x) => x.cells[0]).filter((v): v is string => !!v);
+  const amount = find('project-settings', code).rows.find((x) => x.cells[0] === 'Pole kwoty ACTUALS')?.cells[1] ?? null;
+  const active = sourceOptions().map((o) => o.value.toLowerCase());
+  return [
+    ...(sources.length === 0 ? [{ element: 'Źródła danych', message: 'Program nie ma źródeł danych – dodaj definicje źródeł w słowniku „Źródła danych”.' }] : []),
+    ...sources.filter((x) => !active.includes(x.toLowerCase())).map((x) => ({ element: 'Źródła danych', message: `Źródło ${x}: brak aktywnej definicji z prefiksem plików.` })),
+    ...(!amount || !currencySets.some((x) => x.value === amount)
+      ? [{ element: 'Waluta ACTUALS', message: `Zestaw walutowy ACTUALS ${amount ? `nieznany (${amount})` : 'nieustawiony'} – „Parametry programu” → Pole kwoty ACTUALS.` }]
+      : []),
+  ];
+}
 
 export const dictionariesMocks: Record<string, MockHandler> = {
   'Dictionaries.List': (params) => {

@@ -35,6 +35,18 @@ describe('przebieg – komunikat asystenta', () => {
     expect(b.headline).toBe('Zatrzymałem się na etapie 2 „Etap 2” – 3 błędy blokują dalszą pracę.');
     expect(b.next).toEqual({ kind: 'decide', step: failed });
     expect(confirmLabel(failed)).toBe('Akceptuję błędy – idź dalej');
+    expect(b.details.some((d) => d.includes('zaakceptuj go z komentarzem'))).toBe(true);
+  });
+
+  it('błąd etapu bez akceptacji (Weryfikacja programu, Import źródeł) – bez propozycji akceptacji', () => {
+    const verify = step(1, 'Błąd', { action: 'Weryfikacja programu', errors: 2, canRerun: true });
+    const v = brief(screen([verify, step(2, 'Oczekuje')]));
+    expect(v.next).toEqual({ kind: 'decide', step: verify });
+    expect(v.details.some((d) => d.includes('Uzupełnij parametry') && d.includes('nie można zaakceptować'))).toBe(true);
+    expect(v.details.some((d) => d.includes('zaakceptuj go'))).toBe(false);
+    const imp = step(2, 'Błąd', { action: 'Import źródeł', errors: 1, canRerun: true });
+    const i = brief(screen([step(1, 'Zakończony'), imp]));
+    expect(i.details.some((d) => d.includes('przebieg jest odrzucony'))).toBe(true);
   });
 
   it('wymaga akcji – decyzja z ostrzeżeniami; starsze uruchomienie bez akcji', () => {

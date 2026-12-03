@@ -1,14 +1,20 @@
 import type { RunPin, RunProblem, RunScreen, RunStep } from '../contracts/runs';
+import { programParamsMissing } from './dictionariesMocks';
 import { MockError, type MockHandler } from './mockTransport';
 
 // Atrapa zakładki Przebieg: scenariusze programów (M28 – stoi na błędach walidacji, BH-KITS – czeka na zatwierdzenie ETC, S70 – w toku,
-// S70-ENG – z ostrzeżeniami, W3A – bez problemów, R44-PL – bez przebiegów). Akcje symulują przebieg w tle: etapy po kolei
+// S70-ENG – z ostrzeżeniami, W3A – bez problemów, MRO-2026 – odrzucony w etapie 1 (brak parametrów programu), R44-PL – bez przebiegów).
+// Etap 1 „Weryfikacja programu” sprawdza słowniki programu z atrapy słowników (źródła danych, zestaw walutowy ACTUALS). Akcje symulują przebieg w tle: etapy po kolei
 // (zdarzenia Projects.RunProgress), zatrzymanie na etapie zatwierdzenia, na końcu Projects.RunFinished.
 type Run = { pin: RunPin; steps: RunStep[]; problems: RunProblem[] };
 type Program = { runs: Run[]; running: boolean; progress: string | null };
 
+const VERIFY = 'Weryfikacja programu';
+// Błędów tych etapów nie można zaakceptować – przebieg odrzucony (C#: RunActions.Rejects).
+const REJECTS = [VERIFY, 'Import źródeł'];
 const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const DEF: Array<[string, string]> = [
+  ['Weryfikacja programu', VERIFY],
   ['Import źródeł', 'Import źródeł'],
   ['Przypięcie stanu', 'Przypięcie stanu'],
   ['Walidacja danych', 'Kontrole'],
@@ -28,43 +34,49 @@ const done = (n: number) => Array.from({ length: n }, (_, i) => step(i + 1, 'Zak
 const waiting = (from: number) => DEF.slice(from - 1).map((_, i) => step(from + i, 'Oczekuje'));
 
 const m28Problems: RunProblem[] = [
-  { stepNo: 3, check: 'Koszt bez WP', level: 'error', element: 'M28-0201.4', message: 'Koszt elementu nie trafia do żadnego pakietu pracy (WP) – zaznacz WP w strukturze albo przenieś element.', amount: 48250 },
-  { stepNo: 3, check: 'Koszt bez WP', level: 'error', element: 'M28-0101.5', message: 'Nowy element z ACTUALS – nie ma go w strukturze programu.', amount: 12400 },
-  { stepNo: 3, check: 'Kurs CAS', level: 'error', element: '2026/11', message: 'Brak kursu CAS na okres 2026/11 – koszt w walucie projektu nie może zostać przeliczony.', amount: null },
-  { stepNo: 3, check: 'Data spoza okresu', level: 'warning', element: 'M28-0102.1', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 830 },
-  { stepNo: 3, check: 'Data spoza okresu', level: 'warning', element: 'M28-0102.2', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 1210 },
-  { stepNo: 2, check: 'Zmiana po przypięciu', level: 'warning', element: 'ACTUALS', message: 'Po przypięciu stanu zaimportowano nowszy plik ACTUALS – kolejne uruchomienie weźmie nowe dane.', amount: null },
+  { stepNo: 4, check: 'Koszt bez WP', level: 'error', element: 'M28-0201.4', message: 'Koszt elementu nie trafia do żadnego pakietu pracy (WP) – zaznacz WP w strukturze albo przenieś element.', amount: 48250 },
+  { stepNo: 4, check: 'Koszt bez WP', level: 'error', element: 'M28-0101.5', message: 'Nowy element z ACTUALS – nie ma go w strukturze programu.', amount: 12400 },
+  { stepNo: 4, check: 'Kurs CAS', level: 'error', element: '2026/11', message: 'Brak kursu CAS na okres 2026/11 – koszt w walucie projektu nie może zostać przeliczony.', amount: null },
+  { stepNo: 4, check: 'Data spoza okresu', level: 'warning', element: 'M28-0102.1', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 830 },
+  { stepNo: 4, check: 'Data spoza okresu', level: 'warning', element: 'M28-0102.2', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 1210 },
+  { stepNo: 3, check: 'Zmiana po przypięciu', level: 'warning', element: 'ACTUALS', message: 'Po przypięciu stanu zaimportowano nowszy plik ACTUALS – kolejne uruchomienie weźmie nowe dane.', amount: null },
 ];
+
+/** Problemy etapu Weryfikacja programu (C#: RunService.VerifyStep) – braki w słownikach programu. */
+const verifyProblems = (code: string): RunProblem[] =>
+  programParamsMissing(code).map((m) => ({ stepNo: 1, check: VERIFY, level: 'error', element: m.element, message: m.message, amount: null }));
 
 function scenario(code: string): Program {
   const p = (runs: Run[], running = false, progress: string | null = null): Program => ({ runs, running, progress });
   switch (code) {
     case 'M28':
       return p([
-        { pin: pin(4, 'zatrzymany – błąd', 20, 3, 3, 'zatrzymany – błąd: etap 3 „Walidacja danych” – błąd; błędy 3, ostrzeżenia 3'), steps: [...done(1), step(2, 'Zakończony', 0, 1), step(3, 'Błąd', 3, 2), ...waiting(4)], problems: m28Problems },
-        { pin: pin(3, 'zakończony z ostrzeżeniami', 190, 0, 1, 'zakończony z ostrzeżeniami: wszystkie etapy (6) zakończone'), steps: [...done(5), step(6, 'Zakończony', 0, 1, '2026-11-24 PZL\\jkowalski – estymacje CAM zaakceptowane: brakuje 1 WP, CAM na urlopie')], problems: [
-          { stepNo: 3, check: 'Koszt bez WP', level: 'error', element: 'M28-0201.4', message: 'Koszt elementu nie trafia do żadnego pakietu pracy (WP).', amount: 31700 },
-          { stepNo: 3, check: 'Data spoza okresu', level: 'warning', element: 'M28-0102.1', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 830 },
-          { stepNo: 6, check: 'Estymacje CAM', level: 'warning', element: 'AC-CAB.7.10', message: 'WP bez zatwierdzonej estymacji ETC.', amount: null },
+        { pin: pin(4, 'zatrzymany – błąd', 20, 3, 3, 'zatrzymany – błąd: etap 4 „Walidacja danych” – błąd; błędy 3, ostrzeżenia 3'), steps: [...done(2), step(3, 'Zakończony', 0, 1), step(4, 'Błąd', 3, 2), ...waiting(5)], problems: m28Problems },
+        { pin: pin(3, 'zakończony z ostrzeżeniami', 190, 0, 1, 'zakończony z ostrzeżeniami: wszystkie etapy (7) zakończone'), steps: [...done(6), step(7, 'Zakończony', 0, 1, '2026-11-24 PZL\\jkowalski – estymacje CAM zaakceptowane: brakuje 1 WP, CAM na urlopie')], problems: [
+          { stepNo: 4, check: 'Koszt bez WP', level: 'error', element: 'M28-0201.4', message: 'Koszt elementu nie trafia do żadnego pakietu pracy (WP).', amount: 31700 },
+          { stepNo: 4, check: 'Data spoza okresu', level: 'warning', element: 'M28-0102.1', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 830 },
+          { stepNo: 7, check: 'Estymacje CAM', level: 'warning', element: 'AC-CAB.7.10', message: 'WP bez zatwierdzonej estymacji ETC.', amount: null },
         ] },
-        { pin: pin(9, 'zakończony z ostrzeżeniami', 720, 0, 2, 'zamknięcie okresu 2026/10', '2026-T44', '2026/10'), steps: done(6), problems: [
-          { stepNo: 3, check: 'Data spoza okresu', level: 'warning', element: 'M28-0099.2', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 4100 },
-          { stepNo: 6, check: 'Estymacje CAM', level: 'warning', element: 'AC-CAB.7.10', message: 'WP bez zatwierdzonej estymacji ETC.', amount: null },
+        { pin: pin(9, 'zakończony z ostrzeżeniami', 720, 0, 2, 'zamknięcie okresu 2026/10', '2026-T44', '2026/10'), steps: done(7), problems: [
+          { stepNo: 4, check: 'Data spoza okresu', level: 'warning', element: 'M28-0099.2', message: 'Linia kosztu z datą księgowania po końcu tygodnia przebiegu.', amount: 4100 },
+          { stepNo: 7, check: 'Estymacje CAM', level: 'warning', element: 'AC-CAB.7.10', message: 'WP bez zatwierdzonej estymacji ETC.', amount: null },
         ] },
       ]);
     case 'BH-KITS':
-      return p([{ pin: pin(3, 'wymaga akcji', 5, 0, 1, 'wymaga akcji: etap 6 „Zatwierdzenie ETC”'), steps: [...done(5), step(6, 'Wymaga akcji', 0, 1)], problems: [{ stepNo: 6, check: 'Estymacje CAM', level: 'warning', element: 'BH-K.2.4', message: 'CAM nie przesłał estymacji ETC w tym cyklu.', amount: null }] }]);
+      return p([{ pin: pin(3, 'wymaga akcji', 5, 0, 1, 'wymaga akcji: etap 7 „Zatwierdzenie ETC”'), steps: [...done(6), step(7, 'Wymaga akcji', 0, 1)], problems: [{ stepNo: 7, check: 'Estymacje CAM', level: 'warning', element: 'BH-K.2.4', message: 'CAM nie przesłał estymacji ETC w tym cyklu.', amount: null }] }]);
     case 'S70':
-      return p([{ pin: pin(2, 'w toku', 0.05, 0, 0, ''), steps: [...done(2), step(3, 'W toku'), ...waiting(4)], problems: [] }], true, 'Etap 3 „Walidacja danych” – reguła 7 z 12…');
+      return p([{ pin: pin(2, 'w toku', 0.05, 0, 0, ''), steps: [...done(3), step(4, 'W toku'), ...waiting(5)], problems: [] }], true, 'Etap 4 „Walidacja danych” – reguła 7 z 12…');
     case 'S70-ENG':
-      return p([{ pin: pin(7, 'zakończony z ostrzeżeniami', 30, 0, 2, ''), steps: [...done(3), step(4, 'Zakończony', 0, 2, '2026-12-01 PZL\\anowak – potwierdzony: znane rozliczenie, wyjaśnione z Finansami'), ...done(6).slice(4)], problems: [
-        { stepNo: 4, check: 'Koszt bez przypisania', level: 'warning', element: 'S70E-1.9', message: 'Koszt elementu bez CAM – Kontynuowano bez tego elementu.', amount: 2300 },
-        { stepNo: 4, check: 'Koszt bez przypisania', level: 'warning', element: 'S70E-1.10', message: 'Koszt elementu bez CAM – Kontynuowano bez tego elementu.', amount: 410 },
+      return p([{ pin: pin(7, 'zakończony z ostrzeżeniami', 30, 0, 2, ''), steps: [...done(4), step(5, 'Zakończony', 0, 2, '2026-12-01 PZL\\anowak – potwierdzony: znane rozliczenie, wyjaśnione z Finansami'), ...done(7).slice(5)], problems: [
+        { stepNo: 5, check: 'Koszt bez przypisania', level: 'warning', element: 'S70E-1.9', message: 'Koszt elementu bez CAM – Kontynuowano bez tego elementu.', amount: 2300 },
+        { stepNo: 5, check: 'Koszt bez przypisania', level: 'warning', element: 'S70E-1.10', message: 'Koszt elementu bez CAM – Kontynuowano bez tego elementu.', amount: 410 },
       ] }]);
     case 'R44-PL':
       return p([]);
+    case 'MRO-2026':
+      return p([{ pin: pin(1, 'zatrzymany – błąd', 3, 2, 0, 'Przebieg odrzucony – program nie ma 2 wymaganych parametrów'), steps: [step(1, 'Błąd', 2, 0), ...waiting(2)], problems: verifyProblems(code) }]);
     default:
-      return p([{ pin: pin(12, 'zakończony', 52, 0, 0, ''), steps: done(6), problems: [] }]);
+      return p([{ pin: pin(12, 'zakończony', 52, 0, 0, ''), steps: done(7), problems: [] }]);
   }
 }
 
@@ -116,7 +128,7 @@ function view(code: string, pinId?: number | null, comparePinId?: number | null)
   const first = run?.steps.find((s) => s.status !== 'Zakończony');
   const steps = (run?.steps ?? []).map((s) => ({
     ...s,
-    canConfirm: act && (s.status === 'Wymaga akcji' || s.status === 'Błąd'),
+    canConfirm: act && (s.status === 'Wymaga akcji' || (s.status === 'Błąd' && !REJECTS.includes(s.action))),
     canRerun: act && s.status !== 'W toku' && s.status !== 'Oczekuje' && run!.steps.filter((x) => x.no < s.no).every((x) => x.status === 'Zakończony'),
   }));
   return {
@@ -148,6 +160,14 @@ function advance(code: string, run: Run, from: number, emit: (e: string, p: unkn
     setTimeout(() => {
       s.finishedAt = new Date().toISOString();
       s.actedBy = 'PZL\\programista';
+      if (s.action === VERIFY) {
+        const found = verifyProblems(code);
+        run.problems = [...run.problems.filter((p) => p.stepNo !== 1), ...found];
+        if (found.length > 0) {
+          Object.assign(s, { status: 'Błąd', errors: found.length });
+          return finish();
+        }
+      }
       if (APPROVALS.includes(s.action)) {
         s.status = 'Wymaga akcji';
         return finish();
@@ -207,6 +227,8 @@ export const runsMocks: Record<string, MockHandler> = {
     const run = latest(code, pinId);
     const s = run.steps.find((x) => x.no === stepNo);
     if (!s || !['Wymaga akcji', 'Błąd'].includes(s.status)) throw new MockError('Refused', `Etap ${stepNo} nie wymaga potwierdzenia.`);
+    if (s.status === 'Błąd' && REJECTS.includes(s.action))
+      throw new MockError('Refused', `Błędów etapu „${s.name}” nie można zaakceptować – przebieg odrzucony; popraw i „Wykonaj ponownie”.`);
     const what = s.status === 'Błąd' ? `błędy zaakceptowane (${s.errors})` : 'potwierdzony';
     s.status = 'Zakończony';
     s.comment = `${new Date().toISOString().slice(0, 16).replace('T', ' ')} PZL\\programista – ${what}: ${comment.trim()}`;

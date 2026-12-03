@@ -21,7 +21,7 @@ let projects: ProjectListEntry[] = [
   { code: 'S70-ENG', name: 'S-70i – inżynieria seryjna', type: 'SAC', typeLabel: 'SAC (Sikorsky)', folder: folder('S70-ENG'), lastRun: run(7, 'zakończony z ostrzeżeniami', 30, 0, 2, 'Zmiana po przypięciu – 2 nowe pliki ACTUALS') },
   { code: 'BH-KITS', name: 'Black Hawk – zestawy modyfikacyjne', type: 'SAC', typeLabel: 'SAC (Sikorsky)', folder: folder('BH-KITS'), lastRun: run(3, 'wymaga akcji', 5, 0, 1, 'Zatwierdzenie ETC czeka na Finanse') },
   { code: 'W3A', name: 'W-3A Sokół – przegląd i naprawa', type: 'WEWNETRZNY', typeLabel: 'Wewnętrzny', folder: folder('W3A'), lastRun: run(12, 'zakończony', 52, 0, 0, 'Bez problemów') },
-  { code: 'MRO-2026', name: 'Obsługa techniczna floty 2026', type: 'WEWNETRZNY', typeLabel: 'Wewnętrzny', folder: folder('MRO-2026'), lastRun: run(9, 'zakończony', 76, 0, 0, null) },
+  { code: 'MRO-2026', name: 'Obsługa techniczna floty 2026', type: 'WEWNETRZNY', typeLabel: 'Wewnętrzny', folder: folder('MRO-2026'), lastRun: run(1, 'zatrzymany – błąd', 3, 2, 0, 'Przebieg odrzucony – program nie ma 2 wymaganych parametrów') },
   { code: 'CAS-TOOL', name: 'Oprzyrządowanie CAS – linia 3', type: 'CAS', typeLabel: 'CAS Compliance', folder: folder('CAS-TOOL'), lastRun: run(1, 'przerwany błędem', 100, 1, 0, 'Brak połączenia z PZLPROD') },
   { code: 'R44-PL', name: 'Program szkoleniowy – śmigłowce lekkie', type: 'WEWNETRZNY', typeLabel: 'Wewnętrzny', folder: folder('R44-PL'), lastRun: null },
 ];
