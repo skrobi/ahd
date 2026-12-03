@@ -93,6 +93,19 @@ export type PersonSearchResult = { available: boolean; message: string | null; p
 /** Definicja źródła programu (Administracja) – zakładka Konfiguracja, tylko odczyt. */
 export type SourceDefinition = { code: string; prefix: string; reportType: string; parser: string; active: boolean };
 
+/** Klocek formuły w zapisie słownika: „base”, „p:<id>” – narzut puli, „r:<id>” – wskaźnik puli, + - * / ( ). */
+export type CasToken = string;
+export type CasPool = { id: number; name: string; isFccom: boolean };
+export type CasCell = { pool: number; tokens: CasToken[]; readable: string; problem: string | null };
+export type CasGroup = { id: number; name: string; description: string; cells: CasCell[] };
+export type CasFormulas = { pools: CasPool[]; groups: CasGroup[]; message: string };
+/** tokens null – pula nienaliczana w grupie. */
+export type CasChange = { group: number; pool: number; tokens: CasToken[] | null };
+export type CasSaveResult = { status: SaveStatus; message: string; formulas: CasFormulas | null };
+
+export type P1sNode = { title: string; greyed: boolean; children: P1sNode[] };
+export type P1sTree = { available: boolean; message: string; tree: P1sNode[] };
+
 type Scoped<T> = T & { project?: string | null };
 
 export type DictionariesMethods = {
@@ -114,10 +127,14 @@ export type DictionariesMethods = {
   'Dictionaries.SearchPersons': { params: { text: string }; result: PersonSearchResult };
   'Dictionaries.AddPersons': { params: { usrids: string[] }; result: DictionaryPreview };
   'Dictionaries.FillFromActuals': { params: { dictionary: string }; result: DictionaryPreview };
-  /** „Formuły narzutów” – okno WPF; done – zapisano. */
-  'Dictionaries.EditFormulas': { params: void; result: DictionaryActionResult };
-  /** „Struktura P1S (PZLPROD)” – okno WPF z drzewem LOG.WBS (tylko do odczytu). */
-  'Dictionaries.OpenP1s': { params: void; result: DictionaryActionResult };
+  // „Formuły narzutów CAS” (Modules/MasterData/Services/CasFormulasApi.cs)
+  'CasFormulas.Get': { params: void; result: CasFormulas };
+  /** Formuły grupy po zmianie → formuła do czytania i problem każdego pola (zapętlenia, budowa). */
+  'CasFormulas.Check': { params: { formulas: Array<{ pool: number; tokens: string[] | null }> }; result: CasCell[] };
+  'CasFormulas.Save': { params: { changes: CasChange[] }; result: CasSaveResult };
+  // „Struktura P1S (PZLPROD)” (Modules/MasterData/Services/P1sApi.cs)
+  'P1s.Get': { params: { refresh: boolean }; result: P1sTree };
+  'P1s.Search': { params: { text: string }; result: string[] };
   // Ekran programu – zakładka Konfiguracja
   'Projects.GetSourceDefinitions': { params: { code: string }; result: SourceDefinition[] };
 };

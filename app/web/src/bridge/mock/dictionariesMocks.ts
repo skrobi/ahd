@@ -148,6 +148,35 @@ function preview(d: Dict, p: string | null, rows: DictionaryRow[], source: strin
   };
 }
 
+// Formuły narzutów CAS – pule, grupy, formuły (klocki); problem – prosta kontrola zapętlenia i budowy (naprawdę: C# CasFormula).
+const casPools = [{ id: 1, name: 'Fringe', isFccom: false }, { id: 2, name: 'Overhead', isFccom: false }, { id: 3, name: 'G&A', isFccom: false }, { id: 4, name: 'FCCOM', isFccom: true }];
+const casGroups = [
+  { id: 10, name: 'ENG', description: 'Inżynieria', formulas: new Map<number, string[]>([[1, ['base', '*', 'r:1']], [2, ['(', 'base', '+', 'p:1', ')', '*', 'r:2']]]) },
+  { id: 11, name: 'MFG', description: 'Produkcja', formulas: new Map<number, string[]>([[1, ['base', '*', 'r:1']], [3, ['base', '*', 'r:3']]]) },
+];
+const casName = (id: number) => casPools.find((p) => p.id === id)?.name ?? '(kategoria usunięta)';
+const casReadable = (tokens: string[]) =>
+  tokens.map((t) => (t === 'base' ? 'Base cost elements' : t.startsWith('p:') ? casName(Number(t.slice(2))) : t.startsWith('r:') ? `wskaźnik ${casName(Number(t.slice(2)))}` : ({ '*': '×', '/': '÷', '-': '−' } as Record<string, string>)[t] ?? t)).join(' ');
+const casProblem = (pool: number, tokens: string[], all: Map<number, string[]>): string | null => {
+  if (tokens.length === 0) return 'Formuła jest pusta – dodaj klocki.';
+  if (tokens.includes(`p:${pool}`)) return 'Narzut kategorii nie może zależeć od niego samego – usuń klocek narzutu tej kategorii (wskaźnik kategorii jest dozwolony).';
+  const refs = tokens.filter((t) => t.startsWith('p:')).map((t) => Number(t.slice(2)));
+  if (refs.some((r) => all.get(r)?.includes(`p:${pool}`))) return 'narzut zależy od samego siebie (zapętlenie formuł)';
+  let expect = true;
+  let depth = 0;
+  for (const t of tokens) {
+    if (t === '(') depth++;
+    else if (t === ')') depth--;
+    else if ('+-*/'.includes(t)) { if (expect) return 'Dwa operatory obok siebie albo operator na początku.'; expect = true; }
+    else { if (!expect) return 'Brak operatora między klockami – wstaw +, −, × albo ÷.'; expect = false; }
+  }
+  if (expect) return 'Formuła nie może kończyć się operatorem.';
+  return depth !== 0 ? 'Niedomknięte nawiasy.' : null;
+};
+const casCells = (formulas: Map<number, string[]>) =>
+  casPools.filter((p) => formulas.has(p.id)).map((p) => ({ pool: p.id, tokens: formulas.get(p.id)!, readable: casReadable(formulas.get(p.id)!), problem: casProblem(p.id, formulas.get(p.id)!, formulas) }));
+const casView = (message: string) => ({ pools: casPools, groups: casGroups.map((g) => ({ id: g.id, name: g.name, description: g.description, cells: casCells(g.formulas) })), message });
+
 let pendingOpen: { dictionary: string; filter: string | null } | null = null;
 const hr = [
   { usrid: 'e103001', name: 'Marek Wójcik', details: '30011 · e103001 · marek.wojcik@pzl.example · ENG' },
@@ -221,8 +250,33 @@ export const dictionariesMocks: Record<string, MockHandler> = {
     const d = global[1]!;
     return preview(d, null, [...d.rows, r(['400555', 'ODC', 'Element z ACTUALS'])], 'ACTUALS');
   },
-  'Dictionaries.EditFormulas': () => ({ done: false, message: 'Okno „Formuły narzutów” (WPF) – dostępne w aplikacji.', path: null }),
-  'Dictionaries.OpenP1s': () => ({ done: true, message: 'Otwarto okno „Struktura P1S (PZLPROD)”.', path: null }),
+  'CasFormulas.Get': () => casView(''),
+  'CasFormulas.Check': (params) => casCells(new Map((params as { formulas: Array<{ pool: number; tokens: string[] | null }> }).formulas.filter((f) => f.tokens).map((f) => [f.pool, f.tokens!]))),
+  'CasFormulas.Save': (params) => {
+    const { changes } = params as { changes: Array<{ group: number; pool: number; tokens: string[] | null }> };
+    for (const c of changes) {
+      const g = casGroups.find((x) => x.id === c.group)!;
+      if (c.tokens) g.formulas.set(c.pool, c.tokens);
+      else g.formulas.delete(c.pool);
+    }
+    return { status: 'saved', message: `Zapisano zmiany formuł: ${changes.length}.`, formulas: casView(`Zapisano zmiany formuł: ${changes.length}.`) };
+  },
+  'P1s.Get': () => ({
+    available: true,
+    message: '7 elementów LOG.WBS',
+    tree: [
+      { title: 'Internal Work', greyed: false, children: [{ title: 'Development', greyed: false, children: [{ title: 'Rozwój', greyed: false, children: [
+        { title: 'AC-I39 – Projekt AC-I39', greyed: false, children: [{ title: 'AC-I39.1 – Pakiet 1', greyed: false, children: [
+          { title: 'AC-I39.1.01 – Zlecenie 01', greyed: false, children: [{ title: 'AC-I39.1.01.01 – ENG', greyed: false, children: [] }, { title: 'AC-I39.1.01.02 – MFG', greyed: true, children: [] }] },
+        ] }] },
+      ] }] }] },
+      { title: 'Bez kategorii w WBS', greyed: false, children: [{ title: 'MC-00 – Projekt MC-00', greyed: false, children: [{ title: 'MC-00.001 – Grupa 001', greyed: true, children: [] }] }] },
+    ],
+  }),
+  'P1s.Search': (params) => {
+    const t = (params as { text: string }).text.toLowerCase();
+    return ['AC-I39 – Projekt AC-I39', 'AC-I39.1 – Pakiet 1', 'AC-I39.1.01 – Zlecenie 01', 'MC-00 – Projekt MC-00'].filter((x) => x.toLowerCase().includes(t));
+  },
   'Projects.GetSourceDefinitions': (): SourceDefinition[] => [
     { code: 'ACTUALS', prefix: 'ACT_', reportType: 'KSB1', parser: 'SapActuals', active: true },
     { code: 'BUDGET', prefix: 'BUD_', reportType: 'Budżet', parser: 'BudgetSheet', active: true },

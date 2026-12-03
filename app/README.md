@@ -381,7 +381,7 @@ app/
     ├── App.xaml(.cs)            start: konfiguracja → usługi wspólne → moduły → powłoka
     ├── Shell/                   okno, menu, nawigacja; ModuleCatalog.cs – lista modułów
     ├── Modules/
-    │   ├── MasterData/          Słowniki globalne (F1), podgląd struktury P1S (PZLPROD); ekran webowy – GlobalDictionaryScope, MasterDataApi
+    │   ├── MasterData/          Słowniki globalne (F1), podgląd struktury P1S (PZLPROD); ekran webowy – GlobalDictionaryScope, MasterDataApi, CasFormulasApi, P1sApi
     │   ├── Import/              Import RABIT (F2)
     │   ├── Administration/      definicje źródeł, parsery, lokalizacje RABIT (F2)
     │   ├── Dashboard/           Pulpit: import, źródła, słowniki, otwarte problemy, dziennik (z bazy)

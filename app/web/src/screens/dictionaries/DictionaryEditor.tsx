@@ -6,6 +6,8 @@ import { Alert, Button, LoadingIndicator, Modal, SearchInput, useNotify } from '
 import { formatDateTime } from '../../ui/format';
 import { DictionaryGrid, type CellInput } from './DictionaryGrid';
 import { HrPicker } from './HrPicker';
+import { hasUnsavedFormulas } from './formulas/FormulasView';
+import { navigate } from '../../router/router';
 import {
   addRow, dropDraft, fromTable, getDraft, hasChanges, issueRows, pending, putDraft, removeRows, saveRows, setCells, undo, visibleRows, type Draft, type DraftRow, type Sort,
 } from './model';
@@ -205,13 +207,6 @@ export function DictionaryEditor({ project, dictionary, actions, initialFilter, 
     if (preview?.token) void bridge().call('Dictionaries.DiscardFile', { token: preview.token }).catch(() => undefined);
     setPreview(null);
   };
-  const editFormulas = async () => {
-    const result = await run('Formuły narzutów', () => bridge().call('Dictionaries.EditFormulas', undefined, { timeoutMs: 24 * 3_600_000 }));
-    if (!result) return;
-    if (result.message) notify({ tone: result.done ? 'ok' : 'info', title: result.message });
-    if (result.done && !dirty) query.reload();
-  };
-
   const openHistory = async (row: DraftRow) => {
     if (row.rowId === null || row.inherited) {
       setNotice(row.inherited ? 'Historia pozycji globalnej – w słowniku globalnym (ekran Słowniki).' : 'Nowy wiersz – historii jeszcze nie ma.');
@@ -279,8 +274,8 @@ export function DictionaryEditor({ project, dictionary, actions, initialFilter, 
               </Button>
             )}
             {actions.includes('formulas') && (
-              <Button size="sm" icon="external" onClick={() => void editFormulas()} disabled={!!busy} title="Macierz formuł narzutów CAS – osobne okno">
-                Formuły narzutów
+              <Button size="sm" icon="grid" onClick={() => navigate('/dictionaries/formulas')} disabled={!!busy} title="Macierz formuł narzutów: grupy × kategorie, formuły z klocków">
+                Formuły narzutów{hasUnsavedFormulas() && <span className="dw-item__dot" title="Niezapisane zmiany formuł" />}
               </Button>
             )}
           </div>

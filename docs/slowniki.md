@@ -85,8 +85,9 @@ Słowniki – szablony (kafelki etapów) i reguły walidacji (edytor SQL z teste
 i walidacja przy zapisie; `docs/funkcjonalnosc.md`, rozdz. 2). Słowniki „Kontrole przebiegu” (047) i „Reguły uzgodnień” (049) –
 usunięte migracją 051 (reguły SQL, F5.7).
 
-Na ekranie Słowniki przycisk **„Struktura P1S (PZLPROD)”** otwiera drzewo `LOG.WBS` (Z_KAT_ZBIORCZA → Z_KATEGORIA →
-Z_OPIS → PROJORG → elementy) z wyszukiwarką – tylko do odczytu, to nie jest słownik (`docs/zrodla-danych.md`, rozdz. 5.3).
+Na ekranie Słowniki przycisk **„Struktura P1S (PZLPROD)”** otwiera widok `/dictionaries/p1s`: drzewo `LOG.WBS` (Z_KAT_ZBIORCZA → Z_KATEGORIA →
+Z_OPIS → PROJORG → elementy; nieaktywne i usunięte wyszarzone) z wyszukiwarką (od 2 znaków, kod albo nazwa, do 200 trafień)
+i „Odśwież” – tylko do odczytu (mostek `P1s.Get` / `P1s.Search`, `MasterData/Services/P1sApi`), to nie jest słownik (`docs/zrodla-danych.md`, rozdz. 5.3).
 
 ---
 
@@ -273,7 +274,9 @@ po Cost Elementach dla lat 2025–2026).
   Program nie zawiera reguł podstaw – dane startowe (migracja 034) odwzorowują formuły arkusza finansów, np. MFG labor:
   MFG OH = (Base + MFG Fringe) × wskaźnik MFG OH; Direct Materials: GS = Material Handling × wskaźnik GS,
   G&A = (Material Handling + GS) × wskaźnik G&A (suche koszty – bez kosztu bazowego).
-- **Okno „Formuły narzutów”** (ekran Słowniki, przycisk przy słownikach kategorii, grup i wskaźników): macierz – wiersze to
+- **Widok „Formuły narzutów CAS”** (ekran Słowniki, przycisk przy słownikach kategorii, grup i wskaźników; trasa
+  `/dictionaries/formulas`, mostek `CasFormulas.Get` / `Check` / `Save` – `MasterData/Services/CasFormulasApi`; reguły formuł
+  tylko w C#: `CasFormula`, `CasFormulaDraft`, `CasBurden`): macierz – wiersze to
   grupy, kolumny to kategorie; zaznaczone pole = kategoria naliczana w grupie, podpowiedź pokazuje formułę. Kliknięcie pola
   otwiera **edytor formuły z klocków**: paleta (operatory, koszt, narzuty kategorii, wskaźniki kategorii), formuła z klocków
   z kursorem wstawiania – klocek wstawia się kliknięciem albo przeciągnięciem, klocki formuły można przestawiać
@@ -281,7 +284,8 @@ po Cost Elementach dla lat 2025–2026).
   składnikami, nawiasy, klocek narzutu własnej kategorii niedozwolony). Pole puste (kategoria nienaliczana) otwiera
   edytor z pustą formułą – przycisk „Koszt × wskaźnik kategorii” wstawia formułę podstawową; „Kategoria nienaliczana
   w grupie” odznacza pole. Zmiany macierzy zapisuje „Zapisz” (historia
-  wersji; zapętlenie formuł w grupie – pole czerwone, zapis zablokowany).
+  wersji; zapętlenie formuł w grupie – pole czerwone, zapis zablokowany – sprawdzane ponownie przy zapisie); niezapisane
+  zmiany zostają przy przejściu do innego ekranu (kropka przy przycisku), „Odrzuć zmiany” wraca do wersji z bazy.
 - **Wskaźnik kolumny:** kolumna okresu (`Period MM/RRRR`) – wskaźnik obowiązujący w tym miesiącu; kolumna roku –
   w ostatnim miesiącu roku z danymi (bieżący rok – do ostatniego okresu danych). Projekt z kosztami z kilku lat ma
   blok na każdy rok, każdy z wskaźnikami swojego roku. Wskaźnik zmieniony w trakcie roku albo brak wskaźnika

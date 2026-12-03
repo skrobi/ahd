@@ -6,6 +6,9 @@ import { DictionaryEditor } from './DictionaryEditor';
 import { unsavedDictionaries } from './model';
 import './dictionaries.css';
 
+// Ostatnio wybrany słownik w zakresie (program / globalne) – powrót z formuł, P1S, innej zakładki.
+const lastSelected = new Map<string, string>();
+
 /** Słownik do otwarcia z filtrem („Popraw w aplikacji”); seq – kolejne żądanie (ten sam słownik otwierany ponownie). */
 export type OpenRequest = { dictionary: string; filter: string | null; seq: number };
 
@@ -25,7 +28,11 @@ type Props = {
 export function DictionaryWorkspace({ project, groups, open, footer }: Props) {
   const list = useBridgeQuery('Dictionaries.List', project ? { project } : {});
   const items = (list.data ?? []).filter((d) => groups.includes(d.group));
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedState] = useState<string | null>(() => lastSelected.get(project ?? '') ?? null);
+  const setSelected = (code: string) => {
+    lastSelected.set(project ?? '', code);
+    setSelectedState(code);
+  };
   const [unsaved, setUnsaved] = useState<string[]>(() => unsavedDictionaries(project));
   const current = items.find((d) => d.code === selected) ?? items[0];
 

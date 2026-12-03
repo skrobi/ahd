@@ -15,8 +15,8 @@ namespace PzlEv.Modules.MasterData;
 
 /// <summary>
 /// Słowniki globalne (F03, G3): edycja z historią i walidacją, wymiana przez Excel. Ekran webowy (React, trasa
-/// „dictionaries”: DictionaryApi z GlobalDictionaryScope, akcje szczególne – MasterDataApi; „Formuły narzutów” i „Struktura P1S”
-/// – okna WPF); pzl-ev.json WebUi.LegacyScreens = [ "master-data" ] – dotychczasowy ekran WPF.
+/// „dictionaries”: DictionaryApi z GlobalDictionaryScope, akcje szczególne – MasterDataApi, „Formuły narzutów” – CasFormulasApi,
+/// „Struktura P1S” – P1sApi); pzl-ev.json WebUi.LegacyScreens = [ "master-data" ] – dotychczasowy ekran WPF.
 /// </summary>
 public sealed class MasterDataModule : IModule
 {
@@ -57,13 +57,15 @@ public sealed class MasterDataModule : IModule
         var api = new DictionaryApi(new GlobalDictionaryScope(service), new DictionaryUi(
             (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
             title => dispatcher.Invoke(() => dialogs.OpenExcel(title))));
-        var extra = new MasterDataApi(service, api, hr, costElements,
-            () => dispatcher.Invoke(() => CasMatrixWindow.Edit(service)),
-            () => dispatcher.Invoke(() => P1sStructureWindow.Show(pzlProd)));
+        var extra = new MasterDataApi(service, api, hr, costElements);
+        var formulas = new CasFormulasApi(service);
+        var p1s = new P1sApi(pzlProd);
         var web = WebScreen.Create(context, Key, "dictionaries", router =>
         {
             api.Register(router);
             extra.Register(router);
+            formulas.Register(router);
+            p1s.Register(router);
         });
         // „Popraw w aplikacji” przy wyniku kontroli przebiegu (INavigator z parametrem DictionaryLink) – słownik z filtrem tabeli.
         web.DataContext = new WebNavigationTarget(parameter =>

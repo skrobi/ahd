@@ -12,19 +12,15 @@ namespace PzlEv.Modules.MasterData.Services;
 /// <item>Dictionaries.SearchPersons / AddPersons – „Dodaj z HR” (słownik Osoby): szukanie pracowników PZLHRPROD, wybrane osoby
 /// trafiają do podglądu jak przy wczytaniu z Excela (same nowe osoby, nic nie jest zmieniane ani usuwane);</item>
 /// <item>Dictionaries.FillFromActuals – „Uzupełnij z ACTUALS” (Cost Category): cost elementy ostatniego importu ACTUALS,
-/// których nie ma w słowniku – podgląd;</item>
-/// <item>Dictionaries.EditFormulas – „Formuły narzutów” (okno WPF macierzy grupy × kategorie, edytor formuły z klocków);</item>
-/// <item>Dictionaries.OpenP1s – „Struktura P1S (PZLPROD)” (okno WPF z drzewem LOG.WBS, tylko do odczytu).</item>
+/// których nie ma w słowniku – podgląd.</item>
 /// </list>
-/// Okna WPF otwiera moduł (wątek okna); ekran dostaje tylko wynik.
+/// „Formuły narzutów” – CasFormulasApi, „Struktura P1S (PZLPROD)” – P1sApi.
 /// </summary>
 public sealed class MasterDataApi(
     DictionaryService service,
     DictionaryApi dictionaries,
     IHrSource? hr,
-    ICostElementSource? costElements,
-    Func<bool>? editFormulas = null,
-    Action? openP1s = null)
+    ICostElementSource? costElements)
 {
     private readonly object _hrLock = new();
     private IReadOnlyList<HrPerson>? _persons;
@@ -73,20 +69,6 @@ public sealed class MasterDataApi(
                 ? $"Wszystkie cost elementy z ACTUALS ({elements.Count}) są już w słowniku."
                 : $"Nowe cost elementy z ACTUALS: {added} (z {elements.Count}) – zatwierdź wczytanie, potem uzupełnij Cost Category i „Rozliczeniowy”.";
             return Task.FromResult(dictionaries.Preview(spec.Code, null, preview, "ACTUALS", message));
-        });
-        router.Register("Dictionaries.EditFormulas", _ =>
-        {
-            if (editFormulas is null)
-                throw new BridgeException("Unavailable", "Okno formuł narzutów niedostępne na tym ekranie.");
-            var saved = editFormulas();
-            return Task.FromResult(new DictionaryActionResult(saved, saved ? "Formuły narzutów CAS zapisane." : "Formuły narzutów bez zmian."));
-        });
-        router.Register("Dictionaries.OpenP1s", _ =>
-        {
-            if (openP1s is null)
-                throw new BridgeException("Unavailable", "Podgląd struktury P1S niedostępny na tym ekranie.");
-            openP1s();
-            return Task.FromResult(new DictionaryActionResult(true, "Otwarto strukturę P1S (PZLPROD)."));
         });
     }
 

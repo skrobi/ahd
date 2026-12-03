@@ -1,6 +1,8 @@
 import { RouterProvider, Routes, type Route } from './router/router';
 import { DashboardScreen } from './screens/dashboard/DashboardScreen';
 import { DictionariesScreen } from './screens/dictionaries/DictionariesScreen';
+import { FormulasView } from './screens/dictionaries/formulas/FormulasView';
+import { P1sView } from './screens/dictionaries/p1s/P1sView';
 import { ImportScreen } from './screens/import/ImportScreen';
 import { ProjectScreen } from './screens/projects/ProjectScreen';
 import { ProjectsScreen } from './screens/projects/ProjectsScreen';
@@ -15,6 +17,8 @@ import { ErrorBoundary, NotificationProvider } from './ui/components';
 const routes: Route[] = [
   { pattern: '/dashboard', render: () => <DashboardScreen /> },
   { pattern: '/dictionaries', render: () => <DictionariesScreen /> },
+  { pattern: '/dictionaries/formulas', render: () => <FormulasView /> },
+  { pattern: '/dictionaries/p1s', render: () => <P1sView /> },
   { pattern: '/import', render: () => <ImportScreen view={{ kind: 'sources' }} /> },
   { pattern: '/import/history', render: () => <ImportScreen view={{ kind: 'history' }} /> },
   { pattern: '/import/history/:id', render: ({ id }) => <ImportScreen view={{ kind: 'batch', batchId: Number(id) }} /> },
