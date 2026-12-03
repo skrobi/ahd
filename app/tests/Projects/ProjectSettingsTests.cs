@@ -68,11 +68,12 @@ public sealed class ProjectSettingsTests : IDisposable
         tree.AddElement(null, "2DI473", "PAF2", null);
         Assert.True(store.Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var runs = new SqlRunStore(_database.Sql);
-        var run = new RunService(runs, app);
+        var run = new RunService(runs, app, () => new TestSourceImport(new ImportService(new SqlImportStore(_database.Sql), app)));
 
-        // Bez parametru – waluta obiektu (PLN).
+        // Bez parametru – waluta obiektu (PLN); przebieg wymaga ustawionego zestawu walutowego (etap Weryfikacja programu).
         Assert.Equal("ValueObjCrcy", service.ActualsAmount("PAF"));
         Assert.Equal(store.CostsByElement("PAF", "ValueObjCrcy"), service.CostsAndHoursByElement("PAF", service.ActualsAmount("PAF")).Amounts);
+        TestSourceImport.ProgramReady(_database.Sql, "PAF");
         run.Execute("PAF");
         var first = Assert.Single(runs.Pins("PAF", 10));
         Assert.Equal("ValueObjCrcy", first.AmountField);

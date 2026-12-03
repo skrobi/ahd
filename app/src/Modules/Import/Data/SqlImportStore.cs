@@ -197,6 +197,18 @@ public sealed class SqlImportStore(SqlDatabase db) : IImportStore
         return new StoredFile(fileId, count, stored);
     }
 
+    public int Withdraw(long batchId, string reason)
+    {
+        using var connection = db.Open();
+        var stored = connection.Query<long>($"SELECT FileId FROM {_files} WHERE BatchId = @batchId", new { batchId }).ToList();
+        foreach (var fileId in stored)
+            Discard(fileId);
+        connection.Execute(
+            $"UPDATE {_seen} SET Decision = @withdrawn, Description = LEFT(Description + @reason, 4000) WHERE BatchId = @batchId AND Decision = @imported",
+            new { batchId, withdrawn = FileDecisions.Withdrawn, imported = FileDecisions.Imported, reason = $" – {reason}" });
+        return stored.Count;
+    }
+
     public void RecordSeen(SourceFileSeenRow seen)
     {
         using var connection = db.Open();

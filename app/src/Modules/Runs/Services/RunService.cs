@@ -41,6 +41,9 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
     /// <summary>Kontrola wyników etapu Łączenie źródeł – przypisanie kosztu do WP (wiersz macierzy).</summary>
     public const string Coverage = "Łączenie źródeł";
 
+    /// <summary>Kontrola wyników etapu Weryfikacja programu (wiersz macierzy).</summary>
+    public const string Verified = "Weryfikacja programu";
+
     /// <summary>Kontrola wyników etapu Przypięcie stanu (wiersz macierzy).</summary>
     public const string Pinned = "Przypięcie stanu";
 
@@ -127,7 +130,9 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
         {
             var steps = store.Steps(pinId);
             if (!RunWorkflowEngine.CanConfirm(steps, stepNo))
-                return Outcome(pin, steps, $"Etap {stepNo} nie wymaga potwierdzenia.");
+                return Outcome(pin, steps, steps.FirstOrDefault(s => s.StepNo == stepNo) is { Status: RunStepStatuses.Failed } rejected && RunActions.Rejects(rejected.Action)
+                    ? $"Błędów etapu „{rejected.Name}” nie można zaakceptować – przebieg odrzucony; popraw i „Wykonaj ponownie”."
+                    : $"Etap {stepNo} nie wymaga potwierdzenia.");
             if (string.IsNullOrWhiteSpace(comment))
                 return Outcome(pin, steps, "Potwierdzenie wymaga komentarza.");
             var step = steps.Single(s => s.StepNo == stepNo);
@@ -292,6 +297,7 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
         RunDefinition definition) =>
         step.Action switch
         {
+            RunActions.Verify => VerifyStep(pin),
             RunActions.Import => ImportStep(pin, progress, cancellation),
             RunActions.Pin => PinStep(pin),
             RunActions.Checks => ChecksStep(pin, step, label, progress, cancellation),
@@ -378,20 +384,69 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
         return issues;
     }
 
-    // Import źródeł programu (słownik „Źródła danych”) – pliki zapisują się raz, wspólnie dla programów.
+    /// <summary>
+    /// Weryfikacja programu (etap stały 1): parametry wymagane do przebiegu – źródła danych programu (słownik „Źródła danych”: co najmniej
+    /// jedno, każde – aktywna definicja źródła z prefiksem plików), zestaw walutowy ACTUALS („Parametry programu” → „Pole kwoty ACTUALS”:
+    /// ustawiony i znany) – brak: ERROR (przebieg odrzucony, bez akceptacji; po poprawie „Wykonaj ponownie”); brak aktywnej lokalizacji RABIT
+    /// – WARNING (pliki tylko z folderu importu ręcznego).
+    /// </summary>
+    private List<RunIssue> VerifyStep(RunPinRow pin)
+    {
+        var issues = new List<RunIssue>();
+        var sources = store.ProjectSources(pin.Project);
+        var import = imports?.Invoke();
+        if (sources.Count == 0)
+            issues.Add(new RunIssue(Verified, CheckLevel.Error, "Źródła danych",
+                "Program nie ma źródeł danych – dodaj definicje źródeł (prefiksy plików ACTUALS) w słowniku programu „Źródła danych” (zakładka Konfiguracja)"));
+        else if (import is null)
+            issues.Add(new RunIssue(Verified, CheckLevel.Error, "Źródła danych", "Import źródeł niedostępny w tej aplikacji – nie można pobrać plików programu"));
+        else
+        {
+            var definitions = import.Definitions().Where(d => d.Active).ToDictionary(d => d.Code, StringComparer.OrdinalIgnoreCase);
+            foreach (var source in sources.Order(StringComparer.OrdinalIgnoreCase))
+                issues.Add(definitions.TryGetValue(source, out var definition) && definition.Prefix.Trim().Length > 0
+                    ? new RunIssue(Verified, CheckLevel.Pass, "Źródła danych", $"Źródło {source}: pliki {definition.Prefix.Trim()}…")
+                    : new RunIssue(Verified, CheckLevel.Error, "Źródła danych",
+                        $"Źródło {source} – definicja nie istnieje, jest nieaktywna albo bez prefiksu plików (Administracja → Definicje źródeł)"));
+            var locations = import.Locations();
+            issues.Add(locations.Count > 0
+                ? new RunIssue(Verified, CheckLevel.Pass, "Lokalizacje RABIT", $"Lokalizacje RABIT: {string.Join(", ", locations)}")
+                : new RunIssue(Verified, CheckLevel.Warning, "Lokalizacje RABIT",
+                    "Brak aktywnej lokalizacji RABIT – pliki tylko z folderu importu ręcznego (Administracja → Lokalizacje)"));
+        }
+        var amount = store.ActualsAmountSetting(pin.Project)?.Trim();
+        var set = ProjectSettings.ActualsSets.FirstOrDefault(a => string.Equals(a.Field, amount, StringComparison.OrdinalIgnoreCase));
+        issues.Add(set is not null
+            ? new RunIssue(Verified, CheckLevel.Pass, "Waluta ACTUALS", $"Zestaw walutowy ACTUALS: {set.Label}")
+            : new RunIssue(Verified, CheckLevel.Error, "Waluta ACTUALS", string.IsNullOrEmpty(amount)
+                ? $"Zestaw walutowy ACTUALS nieustawiony – ustaw „{ProjectSettings.ActualsAmount}” w „Parametry programu” (zakładka Konfiguracja)"
+                : $"Zestaw walutowy ACTUALS „{amount}” nieznany – dozwolone: {string.Join(", ", ProjectSettings.ActualsSets.Select(a => a.Field))}"));
+        var errors = issues.Count(i => i.Level == CheckLevel.Error);
+        issues.Insert(0, new RunIssue(Verified, errors > 0 ? CheckLevel.Error : CheckLevel.Pass, null, errors > 0
+            ? $"Przebieg odrzucony – program nie ma {errors} wymaganych parametrów; popraw i „Wykonaj ponownie”"
+            : "Parametry programu kompletne"));
+        return issues;
+    }
+
+    // Import źródeł programu (słownik „Źródła danych”) – pliki zapisują się raz, wspólnie dla programów; tylko kompletny zestaw: błąd
+    // któregokolwiek pliku (albo lokalizacji) wycofuje wszystkie pliki zapisane w tym imporcie i odrzuca przebieg (bez akceptacji błędów).
     private List<RunIssue> ImportStep(RunPinRow pin, IProgress<string>? progress, CancellationToken cancellation)
     {
         var sources = store.ProjectSources(pin.Project);
         if (sources.Count == 0)
-            return [new RunIssue("Import", CheckLevel.Warning, null, "Program nie ma źródeł danych (słownik „Źródła danych”) – przebieg na danych ostatniego importu")];
+            return [new RunIssue("Import", CheckLevel.Error, null, "Program nie ma źródeł danych (słownik „Źródła danych”) – przebieg odrzucony")];
         if (imports?.Invoke() is not { } import)
-            return [new RunIssue("Import", CheckLevel.Warning, null, "Import źródeł niedostępny w tej aplikacji – przebieg na danych ostatniego importu")];
+            return [new RunIssue("Import", CheckLevel.Error, null, "Import źródeł niedostępny w tej aplikacji – przebieg odrzucony")];
         progress?.Report($"Import źródeł programu ({string.Join(", ", sources.Order())})…");
-        var imported = import.Import(sources, progress, cancellation);
-        store.SetPinImport(pin.PinId, imported.BatchId == 0 ? null : imported.BatchId);
+        var imported = import.Import(sources, progress, cancellation, complete: true);
+        var errors = imported.Errors > 0 || imported.Issues.Any(i => i.Level == CheckLevel.Error);
+        store.SetPinImport(pin.PinId, imported.BatchId == 0 || imported.Withdrawn > 0 ? null : imported.BatchId);
         return
         [
-            new RunIssue("Import", imported.Errors > 0 ? CheckLevel.Error : CheckLevel.Pass, null, $"Import #{imported.BatchId}: {imported.Summary}"),
+            new RunIssue("Import", errors ? CheckLevel.Error : CheckLevel.Pass, null, errors
+                ? $"Przebieg odrzucony – import #{imported.BatchId} niekompletny: {imported.Summary}" +
+                  (imported.Withdrawn > 0 ? $"; wycofano wszystkie zapisane pliki ({imported.Withdrawn})" : "") + " – popraw pliki i „Wykonaj ponownie”"
+                : $"Import #{imported.BatchId}: {imported.Summary}"),
             .. imported.Issues.Where(i => i.Level == CheckLevel.Error).Take(Top).Select(i => new RunIssue("Import", CheckLevel.Error, i.Element, i.Message)),
         ];
     }

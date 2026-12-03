@@ -17,7 +17,8 @@ export type Brief = { tone: BriefTone; headline: string; details: string[]; next
 
 /** Co robi etap – prostymi słowami (akcja etapu z definicji przebiegu). */
 export const ACTION_TEXT: Record<string, string> = {
-  'Import źródeł': 'pobranie najnowszych plików (ACTUALS, P1S)',
+  'Weryfikacja programu': 'sprawdzenie, czy program ma wymagane parametry (źródła danych, waluta ACTUALS)',
+  'Import źródeł': 'pobranie najnowszych plików (ACTUALS, P1S) – tylko kompletny zestaw, błąd jednego pliku wycofuje wszystkie',
   'Przypięcie stanu': 'zapamiętanie stanu danych, na którym liczy się przebieg',
   Kontrole: 'sprawdzenie danych regułami walidacji',
   Zatwierdzenie: 'zatwierdzenie przez analityka',

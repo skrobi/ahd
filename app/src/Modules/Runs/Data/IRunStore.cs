@@ -167,6 +167,9 @@ public interface IRunStore
     /// <summary>Pole kwoty ACTUALS projektu – słownik „Parametry projektu” (brak – ValueObjCrcy).</summary>
     string ActualsAmount(string project);
 
+    /// <summary>Wartość parametru „Pole kwoty ACTUALS” w „Parametry projektu” bez domyślnej (null – brak wiersza) – weryfikacja programu.</summary>
+    string? ActualsAmountSetting(string project);
+
     /// <summary>Przebieg wybrany w programie (Parametry programu → „Przebieg”); null – szablon domyślny dla typu.</summary>
     string? AssignedDefinition(string project);
 

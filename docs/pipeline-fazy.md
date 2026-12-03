@@ -214,8 +214,18 @@ poprzedniego uruchomienia programu („bez zmian względem przebiegu … (te sam
 `#/runs` – `Modules/Runs/Services/RunTemplatesApi.cs`, metody `RunTemplates.*` i `RunRules.*`): zakładka Szablony – lista szablonów
 (startowe: „Wewnętrzny” – domyślny dla wszystkich typów, w tym SAC; „CAS” – domyślny dla CAS; „Utwórz szablony startowe”), edytor
 szablonu w oknie; zakładka Reguły walidacji (`#/runs/rules`) – lista reguł, edytor reguły w oknie. Etapy szablonu w kafelkach: klocki predefiniowane
-**Import źródeł** i **Przypięcie stanu** korzystają z konfiguracji programu (Źródła danych, Parametry programu) – zawsze etapy 1 i 2,
-bez zmian i przesuwania. Dalej etapy dokładane w edytorze: **etap walidacji** (tylko zaznaczanie reguł walidacji – lista z poziomem
+**Weryfikacja programu**, **Import źródeł** i **Przypięcie stanu** korzystają z konfiguracji programu (Źródła danych, Parametry programu) –
+zawsze etapy 1, 2 i 3, bez zmian i przesuwania (szablon zapisany przed etapem Weryfikacja programu dostaje go przy odczycie jako etap 1,
+dalsze etapy o jeden dalej – `RunDefinitions.WithFixed`; ponowny zapis szablonu zapisuje go w słownikach). **Weryfikacja programu**
+(`RunService.VerifyStep`) sprawdza parametry wymagane do przebiegu: program ma źródła danych (słownik „Źródła danych” – co najmniej jedno,
+każde to aktywna definicja źródła z prefiksem plików) i ustawiony zestaw walutowy ACTUALS („Parametry programu” → `Pole kwoty ACTUALS`,
+wartość znana – brak wiersza też jest błędem); każdy brak – ERROR; brak aktywnej lokalizacji RABIT – WARNING (pliki tylko z folderu
+importu ręcznego). **Import źródeł** importuje pliki źródeł programu **tylko kompletnym zestawem** (`ImportService.Run(…, complete: true)`):
+plik z błędem, niedostępna lokalizacja albo przerwanie – wszystkie pliki zapisane w tym imporcie są wycofywane (wersje plików i dane
+kanoniczne usunięte, decyzja „wycofany”, import „wycofany – zestaw niekompletny”, problem „zestaw niekompletny”; przy kolejnym imporcie
+pliki są pobierane ponownie), np. prefiks `ACTUALS_ZEUS` znajduje dwa pliki, pierwszy zapisany, w drugim błąd – pierwszy jest wycofany.
+Błędów obu etapów **nie można zaakceptować** (`RunActions.Rejects`) – przebieg odrzucony: po poprawie parametrów albo plików „Wykonaj
+ponownie” etap albo nowe uruchomienie. Dalej etapy dokładane w edytorze: **etap walidacji** (tylko zaznaczanie reguł walidacji – lista z poziomem
 i użytymi tabelami, szukaj po nazwie albo tabeli; treść i poziom reguły – edytor reguł; bramka WARNING: „Potwierdzenie” – wstrzymuje
 do potwierdzenia z komentarzem, „Informacja” – przebieg idzie dalej; opcjonalnie zatwierdzenie po etapie), **zatwierdzenie**
 (przebieg czeka na analityka) i klocek systemowy **Zatwierdzenie ACTUALS** (najwyżej jeden; „+ Zatwierdzenie ACTUALS”): przebieg czeka,
@@ -423,7 +433,8 @@ Szczegóły (`Runs/Services/RunDetailsApi.cs`, rejestrowane na ekranie programu 
 |---|---|
 | **Cel** | Założyć przebieg projektu za tydzień. |
 | **Działanie** | Wybór tygodnia (domyślnie bieżący; dziś zawsze tydzień bieżący z kalendarza okresów – wybór niewdrożony). Aplikacja pokazuje okres i to, czy przebieg zamyka okres (kalendarz okresów), oraz datę stanu (`docs/ev-obliczenia.md`, rozdz. 2). |
-| **Bramka wejścia** | tydzień jest w kalendarzu okresów (ERROR); przebieg projektu nie jest właśnie liczony (blokada `run-<Projekt>`, rozdz. 1.4) – kolejne uruchomienie w tym samym tygodniu to nowe przypięcie #N tego samego przebiegu (rozdz. 4.1); bez kontroli gotowości projektu – czego wymaga przebieg (słowniki, budżet, stawki), sprawdzają reguły etapów walidacji (rozdz. 4.1); zgodna wersja aplikacji – kontrola przy starcie aplikacji (`docs/architektura.md`, rozdz. 3); świeżość danych produkcyjnych – data odświeżenia `vAHDD` (WARNING – niewdrożone). |
+| **Bramka wejścia** | tydzień jest w kalendarzu okresów (ERROR); przebieg projektu nie jest właśnie liczony (blokada `run-<Projekt>`, rozdz. 1.4) – kolejne uruchomienie w tym samym tygodniu to nowe przypięcie #N tego samego przebiegu (rozdz. 4.1); parametry programu (źródła danych, zestaw walutowy ACTUALS) – etap stały Weryfikacja programu (ERROR odrzuca przebieg, rozdz. 4.1); czego
+przebieg wymaga dalej (słowniki, budżet, stawki), sprawdzają reguły etapów walidacji (rozdz. 4.1); zgodna wersja aplikacji – kontrola przy starcie aplikacji (`docs/architektura.md`, rozdz. 3); świeżość danych produkcyjnych – data odświeżenia `vAHDD` (WARNING – niewdrożone). |
 | **Efekt** | Przebieg `R-<Projekt>-<RRRR-MM>-T<NN>`, pierwsze zdarzenie w dzienniku. |
 | **Przekazanie** | P1. |
 

@@ -42,26 +42,40 @@ public sealed class RunServiceTests : IDisposable
         tree.AddElement(null, "2DI473", "PAF2", null);   // Project definition danych testowych
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var store = new SqlRunStore(_database.Sql);
-        var service = new RunService(store, app);
+        var service = new RunService(store, app, imports: () => new TestSourceImport(import));
+
+        // Weryfikacja programu: bez źródeł danych i zestawu walutowego – przebieg odrzucony (bez akceptacji błędów).
+        var rejected = service.Execute("PAF");
+        var refused = Assert.Single(store.Pins("PAF", 10));
+        Assert.Equal(RunStepStatuses.Failed, store.Steps(refused.PinId)[0].Status);
+        Assert.Contains(store.Issues(refused.PinId), i => i.CheckName == RunService.Verified && i.Level == CheckLevel.Error && i.Element == "Źródła danych");
+        Assert.Contains(store.Issues(refused.PinId), i => i.CheckName == RunService.Verified && i.Level == CheckLevel.Error && i.Element == "Waluta ACTUALS");
+        Assert.StartsWith("Błędów etapu „Weryfikacja programu” nie można zaakceptować", service.Confirm(refused.PinId, 1, "i tak dalej").Summary);
+        Assert.Equal(RunStatuses.Blocked, rejected.Status);
+        TestSourceImport.ProgramReady(_database.Sql, "PAF");
+        _services.Clock.Advance(TimeSpan.FromMinutes(1));
 
         var first = service.Execute("PAF");
 
         Assert.Equal("R-PAF-2026-10-T40", first.Code);   // 2026-10-02 – tydzień 40, okres 2026-10
-        var pin = Assert.Single(store.Pins("PAF", 10));
+        var pin = store.Pins("PAF", 10)[0];
+        Assert.Equal(2, pin.PinNo);
         Assert.Equal((4L, first.Status), (pin.Rows, pin.Status));   // 4 z 6 wierszy pliku – Project definition 2DI473
         Assert.Equal(4, store.Balance(pin.PinId).Sum(r => r.Rows));
-        // Definicja wbudowana: import, przypięcie – zakończone; walidacja ACTUALS – błąd netowania zatrzymuje przebieg, dalsze etapy czekają.
-        Assert.Equal([RunStepStatuses.Done, RunStepStatuses.Done, RunStepStatuses.Failed, RunStepStatuses.Waiting, RunStepStatuses.Waiting],
+        // Definicja wbudowana: weryfikacja, import, przypięcie – zakończone; walidacja ACTUALS – błąd netowania zatrzymuje przebieg, dalsze etapy czekają.
+        Assert.Equal([RunStepStatuses.Done, RunStepStatuses.Done, RunStepStatuses.Done, RunStepStatuses.Failed, RunStepStatuses.Waiting, RunStepStatuses.Waiting],
             store.Steps(pin.PinId).Select(s => s.Status));
         Assert.Equal(RunStatuses.Blocked, pin.Status);
-        Assert.Equal("Potwierdzenie wymaga komentarza.", service.Confirm(pin.PinId, 3, " ").Summary);
-        Assert.Equal(RunStepStatuses.Failed, store.Steps(pin.PinId)[2].Status);   // ponowne wykonanie bez poprawy danych – nadal błąd
-        Assert.Equal(RunStatuses.Blocked, service.Rerun(pin.PinId, 3).Status);
+        Assert.Equal("Potwierdzenie wymaga komentarza.", service.Confirm(pin.PinId, 4, " ").Summary);
+        Assert.Equal(RunStepStatuses.Failed, store.Steps(pin.PinId)[3].Status);   // ponowne wykonanie bez poprawy danych – nadal błąd
+        Assert.Equal(RunStatuses.Blocked, service.Rerun(pin.PinId, 4).Status);
         var issues = store.Issues(pin.PinId);
-        Assert.Contains(issues, i => i.CheckName == "Import" && i.Level == CheckLevel.Warning);              // projekt bez źródeł danych
+        Assert.Contains(issues, i => i.CheckName == RunService.Verified && i.Level == CheckLevel.Warning && i.Element == "Lokalizacje RABIT");   // pliki z folderu ręcznego
+        Assert.Contains(issues, i => i.CheckName == RunService.Verified && i.Level == CheckLevel.Pass && i.Message.StartsWith("Zestaw walutowy ACTUALS: Object Currency"));
+        Assert.Contains(issues, i => i.CheckName == "Import" && i.Level == CheckLevel.Pass);
         Assert.Contains(issues, i => i.CheckName == NetZero && i.Level == CheckLevel.Error && i.Element == "2DI473001001");   // dane bez rozliczenia
         Assert.Equal(CheckLevel.Pass, Assert.Single(issues, i => i.CheckName == "Cost element spoza słownika Cost Category").Level);   // cost elementy projektu są w słowniku
-        Assert.Equal(RunRules.ActualsStarters.Count, issues.Where(i => i.StepNo == 3).Select(i => i.CheckName).Distinct().Count());   // każda reguła etapu – wynik
+        Assert.Equal(RunRules.ActualsStarters.Count, issues.Where(i => i.StepNo == 4).Select(i => i.CheckName).Distinct().Count());   // każda reguła etapu – wynik
         Assert.True(store.HasEv(pin.PinId));
         Assert.Contains(issues, i => i.CheckName == RunService.Pinned && i.Message.StartsWith("Dane ACTUALS: 1 plik(ów)") && i.Message.EndsWith("pierwszy przebieg programu"));
         Assert.Contains(issues, i => i.CheckName == RunService.Pinned && i.Details is not null && i.Message.StartsWith("ACTUALS_PAF_01.csv"));   // plik – wiersz wyniku
@@ -81,7 +95,7 @@ public sealed class RunServiceTests : IDisposable
         var net = issues.First(i => i.CheckName == NetZero && i.Element == "2DI473001001");
         var (scope, description) = RunOverview.ActualsScope(net, _ => [])!.Value;
         Assert.Equal("ElementWBS = 2DI473001001", description);
-        var asOf = store.Steps(pin.PinId)[1].FinishedAt!.Value;
+        var asOf = store.Steps(pin.PinId)[2].FinishedAt!.Value;
         var lines = store.ActualsLines(scope, asOf, "ValueObjCrcy", 500);
         var balance = store.Balance(pin.PinId).Where(r => r.WbsElement == "2DI473001001").ToList();
         Assert.Equal((balance.Sum(r => r.Rows), balance.Sum(r => r.Amount)), (lines.Count, lines.Sum));
@@ -93,12 +107,12 @@ public sealed class RunServiceTests : IDisposable
         Assert.Contains(byElement.Rows, l => l.RowNumber == lines.Rows[0].RowNumber);
 
         // Akceptacja błędu przez analityka (komentarz): etap zakończony z błędami w wynikach, komentarz w etapie, dalsze etapy wykonane.
-        service.Confirm(pin.PinId, 3, "znany błąd netowania");
+        service.Confirm(pin.PinId, 4, "znany błąd netowania");
         var accepted = store.Steps(pin.PinId);
-        Assert.Equal(RunStepStatuses.Done, accepted[2].Status);
-        Assert.True(accepted[2].Errors > 0);
-        Assert.EndsWith("błędy zaakceptowane (" + accepted[2].Errors + "): znany błąd netowania", accepted[2].Comment);
-        Assert.NotEqual(RunStepStatuses.Waiting, accepted[3].Status);
+        Assert.Equal(RunStepStatuses.Done, accepted[3].Status);
+        Assert.True(accepted[3].Errors > 0);
+        Assert.EndsWith("błędy zaakceptowane (" + accepted[3].Errors + "): znany błąd netowania", accepted[3].Comment);
+        Assert.NotEqual(RunStepStatuses.Waiting, accepted[4].Status);
 
         // Tydzień później: nowa wersja pliku z dodatkowym wierszem – porównanie z przebiegiem tygodnia 40.
         _services.Clock.Advance(TimeSpan.FromDays(7));
@@ -130,17 +144,17 @@ public sealed class RunServiceTests : IDisposable
         var projects = new SqlProjectStore(_database.Sql, _services.Clock, _services.User);
         Assert.Equal((pin.Code, pin.PinNo), (projects.ApprovedActuals("PAF")!.RunCode, projects.ApprovedActuals("PAF")!.PinNo));
         // Szablon typu programu – domyślny przed „Wewnętrzny” (Wszystkie; jeden aktywny szablon domyślny na typ – słownik „Definicje przebiegów”).
-        var approval = new RunDefinition("A – zatwierdzenie ACTUALS", ProjectTypes.Internal, [.. RunDefinitions.StandardSteps.Take(3), RunDefinitions.ActualsApproval(4)]);
+        var approval = new RunDefinition("A – zatwierdzenie ACTUALS", ProjectTypes.Internal, [.. RunDefinitions.StandardSteps.Take(4), RunDefinitions.ActualsApproval(5)]);
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved, templates.Save(approval, isActive: true).Status);
         service.Execute("PAF");
         var approving = store.Pins("PAF", 1)[0];
         Assert.Contains(store.Issues(approving.PinId), i => i.Message.EndsWith("bez zmian względem przebiegu R-PAF-2026-10-T41 #1 (te same dane)"));
-        service.Confirm(approving.PinId, 3, "znany błąd netowania");
-        Assert.Equal(RunStepStatuses.NeedsAction, store.Steps(approving.PinId)[3].Status);   // czeka na zatwierdzenie danych
+        service.Confirm(approving.PinId, 4, "znany błąd netowania");
+        Assert.Equal(RunStepStatuses.NeedsAction, store.Steps(approving.PinId)[4].Status);   // czeka na zatwierdzenie danych
         Assert.Equal(pin.Code, projects.ApprovedActuals("PAF")!.RunCode);                     // z klockiem – liczy się tylko zatwierdzenie
-        Assert.Equal(RunStatuses.Errors, service.Confirm(approving.PinId, 4, "dane ACTUALS sprawdzone").Status);
+        Assert.Equal(RunStatuses.Errors, service.Confirm(approving.PinId, 5, "dane ACTUALS sprawdzone").Status);
         var approved = projects.ApprovedActuals("PAF")!;
-        Assert.Equal((approving.Code, approving.PinNo, store.Steps(approving.PinId)[1].FinishedAt), (approved.RunCode, approved.PinNo, (DateTimeOffset?)approved.AsOf));
+        Assert.Equal((approving.Code, approving.PinNo, store.Steps(approving.PinId)[2].FinishedAt), (approved.RunCode, approved.PinNo, (DateTimeOffset?)approved.AsOf));
         var atApproval = projects.CostsAndHoursByElement("PAF", "ValueObjCrcy", "TotalQuantity", approved.AsOf).Amounts;
 
         _services.Clock.Advance(TimeSpan.FromHours(1));
@@ -184,7 +198,7 @@ public sealed class RunServiceTests : IDisposable
         var project = new PzlEv.Modules.Projects.Services.ProjectService(projects, dictionaries, app.Journal,
             new PzlEv.Modules.Projects.Services.ProjectFolders(Path.Combine(_root, "Projekty")), null);
         var store = new SqlRunStore(_database.Sql);
-        var service = new RunService(store, app, processes: () => new PzlEv.Modules.Projects.Services.ProjectProcessSource(project));
+        var service = new RunService(store, app, ProgramReady(app), processes: () => new PzlEv.Modules.Projects.Services.ProjectProcessSource(project));
 
         var outcome = service.Execute("PAF");
 
@@ -200,6 +214,69 @@ public sealed class RunServiceTests : IDisposable
         var ev = store.RunRule("SELECT SUM(Kwota) AS Koszt FROM ev", new RunRuleContext(pin.PinId, null, "PAF", (2026, 9), (2026, 10), "PLN", "CAS"));
         Assert.Equal(Math.Round(acwp, 2), Math.Round((decimal)ev.Rows.Single()[0]!, 2));   // tabela ev – koszty po narzutach CAS
         Assert.NotEqual(RunStatuses.Failed, outcome.Status);
+    }
+
+    /// <summary>
+    /// Import w przebiegu – tylko kompletny zestaw plików: prefiks ACTUALS_PAF znajduje dwa pliki, pierwszy zapisany, w drugim błąd wartości –
+    /// pierwszy wycofany (decyzja „wycofany”, plik nie w bazie), etap Import źródeł – błąd bez akceptacji (przebieg odrzucony); po poprawie
+    /// drugiego pliku „Wykonaj ponownie” importuje oba pliki.
+    /// </summary>
+    [SqlFact]
+    public void Run_import_withdraws_all_files_when_any_file_of_the_set_fails()
+    {
+        _database = new TestDatabase(presets: true);
+        var app = _services.App(_root, _database.Sql);
+        var tree = new PoTree();
+        tree.AddElement(null, "2DI473", "PAF2", null);
+        Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
+        var imports = ProgramReady(app);
+        var good = Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_01.csv");
+        var bad = Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_02.csv");
+        File.Copy(TestServices.TestData("RABIT", "ACTUALS_PAF_01.csv"), good);
+        File.WriteAllText(bad, File.ReadAllText(good).Replace("1 254,51", "abc"));   // wartość niezgodna z typem – plik z błędem
+        var store = new SqlRunStore(_database.Sql);
+        var service = new RunService(store, app, imports);
+
+        service.Execute("PAF");
+
+        var pin = store.Pins("PAF", 1)[0];
+        var import = store.Steps(pin.PinId)[1];
+        Assert.Equal((RunActions.Import, RunStepStatuses.Failed), (import.Action, import.Status));
+        Assert.Equal(RunStepStatuses.Waiting, store.Steps(pin.PinId)[2].Status);                       // bez przypięcia stanu
+        Assert.Contains(store.Issues(pin.PinId), i => i.StepNo == 2 && i.Level == CheckLevel.Error && i.Message.StartsWith("Przebieg odrzucony – import")
+                                                      && i.Message.Contains("wycofano wszystkie zapisane pliki (1)"));
+        Assert.StartsWith("Błędów etapu „Import źródeł” nie można zaakceptować", service.Confirm(pin.PinId, 2, "tylko jeden plik").Summary);
+        var importStore = new SqlImportStore(_database.Sql);
+        var batch = importStore.Batches(1)[0];
+        Assert.Equal("wycofany – zestaw niekompletny", batch.Status);
+        var seen = importStore.Seen(batch.Id);
+        Assert.Equal([("ACTUALS_PAF_01.csv", FileDecisions.Withdrawn), ("ACTUALS_PAF_02.csv", FileDecisions.Error)],
+            seen.OrderBy(f => f.FileName).Select(f => (f.FileName, f.Decision)));
+        Assert.Null(importStore.FindByHash(seen.Single(f => f.FileName == "ACTUALS_PAF_01.csv").Sha256!));   // zapisany plik wycofany z bazy
+
+        // Poprawiony drugi plik – ponowne wykonanie importuje cały zestaw.
+        File.WriteAllText(bad, File.ReadAllText(good).Replace("2DI473001001", "2DI473001009"));
+        File.SetLastWriteTimeUtc(bad, DateTime.UtcNow.AddMinutes(1));
+        service.Rerun(pin.PinId, 2);
+        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[1].Status);
+        var again = importStore.Seen(importStore.Batches(1)[0].Id);
+        Assert.All(again, f => Assert.Equal(FileDecisions.Imported, f.Decision));
+        Assert.Equal(2, again.Count);
+    }
+
+    /// <summary>
+    /// Program gotowy do przebiegu (etap Weryfikacja programu): źródło ACTUALS_PAF, zestaw walutowy ACTUALS; import z folderu ręcznego
+    /// (lokalizacja RABIT testów – nieaktywna).
+    /// </summary>
+    private Func<ISourceImport?> ProgramReady(AppServices app, string project = "PAF")
+    {
+        var config = new SourceConfigService(new SqlSourceConfigStore(_database!.Sql, _services.Clock, _services.User), app.Journal);
+        foreach (var rabit in config.Locations().Where(l => l.Active))
+            Assert.True(config.SaveLocation(new LocationInput(rabit.LocationId, rabit.Version, rabit.Name, rabit.Path, Active: false)).Success);
+        Directory.CreateDirectory(app.Config.ImportFolder);
+        TestSourceImport.ProgramReady(_database.Sql, project);
+        var import = new ImportService(new SqlImportStore(_database.Sql), app);
+        return () => new TestSourceImport(import);
     }
 
     /// <summary>Atrapa ICamReview: estymacje programu w cyklu zmieniane przez test (decyzje finansisty między wykonaniem a akceptacją etapu).</summary>
@@ -256,32 +333,32 @@ public sealed class RunServiceTests : IDisposable
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
             _services.Clock, _services.User, PzlEv.Shared.Utils.Dictionaries.GlobalDictionaries.Tables), app.Journal), store);
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved,
-            templates.Save(new RunDefinition("E – estymacje CAM", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(3, RunConditions.Always, notify: false)]), isActive: true).Status);
+            templates.Save(new RunDefinition("E – estymacje CAM", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(4, RunConditions.Always, notify: false)]), isActive: true).Status);
         var cams = new FakeCamReview();
         cams.Items.AddRange([FakeCamReview.Item("WP-1", CamStatuses.Approved), FakeCamReview.Item("WP-2", CamStatuses.Sent), FakeCamReview.Item("WP-3", CamStatuses.ToDo),
             FakeCamReview.Item("WP-9", CamStatuses.Draft, required: false)]);
-        var service = new RunService(store, app, cams: () => cams);
+        var service = new RunService(store, app, ProgramReady(app), cams: () => cams);
 
         service.Execute("PAF");
 
         var pin = store.Pins("PAF", 1)[0];
         Assert.Equal("2026-T40", cams.AskedPeriod);                                                    // cykl tygodniowy (każdy przebieg) – tydzień przebiegu
         Assert.Empty(cams.Notified);                                                                    // bez powiadomienia CAM-ów
-        var step = store.Steps(pin.PinId)[2];
+        var step = store.Steps(pin.PinId)[3];
         Assert.Equal((RunActions.ApproveEtc, RunStepStatuses.NeedsAction, 3), (step.Action, step.Status, step.Warnings));   // podsumowanie + 2 WP
-        var issues = store.Issues(pin.PinId).Where(i => i.StepNo == 3).ToList();
+        var issues = store.Issues(pin.PinId).Where(i => i.StepNo == 4).ToList();
         Assert.Contains(issues, i => i.Level == CheckLevel.Warning && i.Element is null && i.Message.StartsWith("Estymacje CAM 2026-T40: zatwierdzone 1 z 3 wymaganych"));
         Assert.Equal(["WP-2", "WP-3"], issues.Where(i => i.Element is not null).Select(i => i.Element).Order());   // WP-9 niewymagany
-        Assert.Equal("Potwierdzenie wymaga komentarza.", service.Confirm(pin.PinId, 3, "").Summary);
+        Assert.Equal("Potwierdzenie wymaga komentarza.", service.Confirm(pin.PinId, 4, "").Summary);
 
         // Finansista zatwierdza WP-2 w panelu etapu; WP-3 bez estymacji – akceptacja z komentarzem mimo braku.
         cams.Items[1] = cams.Items[1] with { Status = CamStatuses.Approved };
-        service.Confirm(pin.PinId, 3, "WP-3 – CAM na urlopie, ETC z produkcji");
+        service.Confirm(pin.PinId, 4, "WP-3 – CAM na urlopie, ETC z produkcji");
 
-        step = store.Steps(pin.PinId)[2];
+        step = store.Steps(pin.PinId)[3];
         Assert.Equal((RunStepStatuses.Done, 2), (step.Status, step.Warnings));   // podsumowanie + WP-3
         Assert.Contains("estymacje CAM zaakceptowane – zatwierdzone 2 z 3 wymaganych, bez zatwierdzenia 1: WP-3 – CAM na urlopie", step.Comment);
-        Assert.Equal(["WP-3"], store.Issues(pin.PinId).Where(i => i.StepNo == 3 && i.Element is not null).Select(i => i.Element));
+        Assert.Equal(["WP-3"], store.Issues(pin.PinId).Where(i => i.StepNo == 4 && i.Element is not null).Select(i => i.Element));
         Assert.Contains(app.Journal.Recent(5), j => j.Message.Contains("estymacje CAM zaakceptowane"));
     }
 
@@ -302,24 +379,24 @@ public sealed class RunServiceTests : IDisposable
             _services.Clock, _services.User, PzlEv.Shared.Utils.Dictionaries.GlobalDictionaries.Tables), app.Journal), store);
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved,
             templates.Save(new RunDefinition("U – uruchomienie ETC", ProjectTypes.Internal,
-                [.. RunDefinitions.FixedSteps, RunDefinitions.EtcStart(3, RunConditions.Always), RunDefinitions.EtcApproval(4, RunConditions.Always, notify: false)]), isActive: true).Status);
+                [.. RunDefinitions.FixedSteps, RunDefinitions.EtcStart(4, RunConditions.Always), RunDefinitions.EtcApproval(5, RunConditions.Always, notify: false)]), isActive: true).Status);
         var cams = new FakeCamReview();
         cams.Items.AddRange([FakeCamReview.Item("WP-1", CamStatuses.Approved), FakeCamReview.Item("WP-2", CamStatuses.Sent), FakeCamReview.Item("WP-3", CamStatuses.ToDo)]);
-        var service = new RunService(store, app, cams: () => cams);
+        var service = new RunService(store, app, ProgramReady(app), cams: () => cams);
 
         service.Execute("PAF");
 
         var pin = store.Pins("PAF", 1)[0];
         var steps = store.Steps(pin.PinId);
-        Assert.Equal((RunActions.StartEtc, RunStepStatuses.NeedsAction), (steps[2].Action, steps[2].Status));
+        Assert.Equal((RunActions.StartEtc, RunStepStatuses.NeedsAction), (steps[3].Action, steps[3].Status));
         Assert.Single(cams.Notified);
-        Assert.Equal(["WP-3"], store.Issues(pin.PinId).Where(i => i.StepNo == 3 && i.CheckName == RunService.CamCheck && i.Element is not null).Select(i => i.Element));
+        Assert.Equal(["WP-3"], store.Issues(pin.PinId).Where(i => i.StepNo == 4 && i.CheckName == RunService.CamCheck && i.Element is not null).Select(i => i.Element));
 
         cams.Items[2] = cams.Items[2] with { Status = CamStatuses.Sent };
-        service.Rerun(pin.PinId, 3);
+        service.Rerun(pin.PinId, 4);
 
         steps = store.Steps(pin.PinId);
-        Assert.Equal((RunStepStatuses.Done, RunActions.ApproveEtc, RunStepStatuses.NeedsAction), (steps[2].Status, steps[3].Action, steps[3].Status));
+        Assert.Equal((RunStepStatuses.Done, RunActions.ApproveEtc, RunStepStatuses.NeedsAction), (steps[3].Status, steps[4].Action, steps[4].Status));
         Assert.All(cams.Notified, n => Assert.False(n.Resend));   // ponowne sprawdzenie – bez ponownej wysyłki do powiadomionych
     }
 
@@ -339,33 +416,33 @@ public sealed class RunServiceTests : IDisposable
         var store = new SqlRunStore(_database.Sql);
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
             _services.Clock, _services.User, PzlEv.Shared.Utils.Dictionaries.GlobalDictionaries.Tables), app.Journal), store);
-        var definition = new RunDefinition("T – tygodniowy CAM", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(3, RunConditions.Always)]);
+        var definition = new RunDefinition("T – tygodniowy CAM", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(4, RunConditions.Always)]);
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved, templates.Save(definition, isActive: true).Status);
         var cams = new FakeCamReview();
-        var service = new RunService(store, app, cams: () => cams);
+        var service = new RunService(store, app, ProgramReady(app), cams: () => cams);
 
         service.Execute("PAF");
 
         var pin = store.Pins("PAF", 1)[0];
         Assert.False(store.RunWeek(pin.RunId).IsClosing);                                         // 2026-10-02 – tydzień 40, nie zamyka okresu
         Assert.Equal([("2026-T40", (long?)pin.PinId, false)], cams.Notified);                     // cykl tygodniowy – z szablonu (warunek klocka)
-        Assert.Equal(("2026-T40", RunStepStatuses.NeedsAction), (cams.AskedPeriod, store.Steps(pin.PinId)[2].Status));   // stan estymacji – ten sam cykl; czeka na Finanse
-        var issues = store.Issues(pin.PinId).Where(i => i.StepNo == 3).ToList();
+        Assert.Equal(("2026-T40", RunStepStatuses.NeedsAction), (cams.AskedPeriod, store.Steps(pin.PinId)[3].Status));   // stan estymacji – ten sam cykl; czeka na Finanse
+        var issues = store.Issues(pin.PinId).Where(i => i.StepNo == 4).ToList();
         Assert.Contains(issues, i => i.CheckName == RunService.CamNotifyCheck && i.Element is null
                                      && i.Message == "Powiadomienia CAM – cykl 2026-T40: wysłane 1 · powiadomieni wcześniej w cyklu: 1");
         Assert.Contains(issues, i => i.CheckName == RunService.CamNotifyCheck && i.Element == "0577" && i.Level == CheckLevel.Warning && i.Message.StartsWith("Jan Lis: brak adresu"));
         Assert.Contains(issues, i => i.CheckName == RunService.CamCheck && i.Message.StartsWith("Estymacje CAM 2026-T40"));
-        service.Confirm(pin.PinId, 3, "ETC zatwierdzone przez Finanse");
-        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[2].Status);
-        Assert.Equal(3, store.Issues(pin.PinId).Count(i => i.StepNo == 3 && i.CheckName == RunService.CamNotifyCheck));   // powiadomienia zostają po akceptacji
+        service.Confirm(pin.PinId, 4, "ETC zatwierdzone przez Finanse");
+        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[3].Status);
+        Assert.Equal(3, store.Issues(pin.PinId).Count(i => i.StepNo == 4 && i.CheckName == RunService.CamNotifyCheck));   // powiadomienia zostają po akceptacji
 
         // Cykl miesięczny (przebieg zamykający) – w tygodniu bez zamknięcia etap pominięty, bez powiadomień.
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved,
-            templates.Save(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(3)] }, isActive: true).Status);
+            templates.Save(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(4)] }, isActive: true).Status);
         service.Execute("PAF");
         var monthly = store.Pins("PAF", 1)[0];
-        Assert.Equal(RunStepStatuses.Done, store.Steps(monthly.PinId)[2].Status);
-        Assert.StartsWith("Etap pominięty – przebieg w środku okresu", Assert.Single(store.Issues(monthly.PinId), i => i.StepNo == 3).Message);
+        Assert.Equal(RunStepStatuses.Done, store.Steps(monthly.PinId)[3].Status);
+        Assert.StartsWith("Etap pominięty – przebieg w środku okresu", Assert.Single(store.Issues(monthly.PinId), i => i.StepNo == 4).Message);
         Assert.Single(cams.Notified);
     }
 
@@ -386,35 +463,35 @@ public sealed class RunServiceTests : IDisposable
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
             _services.Clock, _services.User, PzlEv.Shared.Utils.Dictionaries.GlobalDictionaries.Tables), app.Journal), store);
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved,
-            templates.Save(new RunDefinition("Z – zamknięcie", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.PeriodClose(3)]), isActive: true).Status);
-        var service = new RunService(store, app);
+            templates.Save(new RunDefinition("Z – zamknięcie", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.PeriodClose(4)]), isActive: true).Status);
+        var service = new RunService(store, app, ProgramReady(app));
 
         service.Execute("PAF");                                                                     // tydzień 40 – w środku okresu
         var mid = store.Pins("PAF", 1)[0];
-        Assert.Equal(RunStepStatuses.Done, store.Steps(mid.PinId)[2].Status);
-        Assert.StartsWith("Etap pominięty – przebieg w środku okresu", Assert.Single(store.Issues(mid.PinId), i => i.StepNo == 3).Message);
+        Assert.Equal(RunStepStatuses.Done, store.Steps(mid.PinId)[3].Status);
+        Assert.StartsWith("Etap pominięty – przebieg w środku okresu", Assert.Single(store.Issues(mid.PinId), i => i.StepNo == 4).Message);
         Assert.False(store.Pin(mid.PinId)!.IsFrozen);
 
         while (!store.Week(_services.Clock.Now.Date)!.IsClosing)
             _services.Clock.Advance(TimeSpan.FromDays(7));
         service.Execute("PAF");
         var pin = store.Pins("PAF", 1)[0];
-        Assert.Equal((RunStepStatuses.NeedsAction, RunStatuses.NeedsAction), (store.Steps(pin.PinId)[2].Status, store.Pin(pin.PinId)!.Status));
+        Assert.Equal((RunStepStatuses.NeedsAction, RunStatuses.NeedsAction), (store.Steps(pin.PinId)[3].Status, store.Pin(pin.PinId)!.Status));
         Assert.Equal(@"PZL\analityk", pin.StartedBy);
 
         // Kontynuacja przez inną osobę: zatwierdzenie zamknięcia zamraża uruchomienie.
         _services.User.Account = @"PZL\kierownik";
-        Assert.Equal("Potwierdzenie wymaga komentarza.", service.Confirm(pin.PinId, 3, " ").Summary);
-        service.Confirm(pin.PinId, 3, "Okres zamknięty po przeglądzie");
+        Assert.Equal("Potwierdzenie wymaga komentarza.", service.Confirm(pin.PinId, 4, " ").Summary);
+        service.Confirm(pin.PinId, 4, "Okres zamknięty po przeglądzie");
 
         var frozen = store.Pin(pin.PinId)!;
-        var close = store.Steps(pin.PinId)[2];
+        var close = store.Steps(pin.PinId)[3];
         Assert.Equal((true, true, @"PZL\kierownik", true), (frozen.IsFrozenPin, frozen.IsPeriodClose, frozen.FrozenBy, frozen.FinishedAt is not null));   // zakończone
         Assert.Equal((RunStepStatuses.Done, @"PZL\kierownik"), (close.Status, close.ActedBy));
         Assert.Contains($"okres {frozen.Period} zamknięty – uruchomienie zamrożone: Okres zamknięty po przeglądzie", close.Comment);
         Assert.EndsWith(" · zamrożone", frozen.Label);
-        Assert.StartsWith("Nie wykonano – Okres", service.Rerun(pin.PinId, 2).Summary);
-        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[1].Status);
+        Assert.StartsWith("Nie wykonano – Okres", service.Rerun(pin.PinId, 3).Summary);
+        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[2].Status);
         var refused = service.Execute("PAF");
         Assert.True(refused.Failed);
         Assert.StartsWith($"Nowe uruchomienie odrzucone – Okres {frozen.Period} zamknięty", refused.Summary);
@@ -426,8 +503,8 @@ public sealed class RunServiceTests : IDisposable
         service.Reopen(pin.PinId, "Korekta kosztów po zamknięciu");
         var reopened = store.Pin(pin.PinId)!;
         Assert.Equal((false, RunStatuses.NeedsAction), (reopened.IsFrozen, reopened.Status));
-        Assert.Equal(RunStepStatuses.NeedsAction, store.Steps(pin.PinId)[2].Status);
-        Assert.EndsWith(@"PZL\kierownik – zamknięcie otwarte ponownie: Korekta kosztów po zamknięciu", store.Steps(pin.PinId)[2].Comment);
+        Assert.Equal(RunStepStatuses.NeedsAction, store.Steps(pin.PinId)[3].Status);
+        Assert.EndsWith(@"PZL\kierownik – zamknięcie otwarte ponownie: Korekta kosztów po zamknięciu", store.Steps(pin.PinId)[3].Comment);
         Assert.Equal("Uruchomienie nie jest zamrożone.", service.Reopen(pin.PinId, "ponownie").Summary);
         service.Execute("PAF");
         Assert.Equal(2, store.Pins("PAF", 1)[0].PinNo);
@@ -479,9 +556,10 @@ public sealed class RunServiceTests : IDisposable
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
             _services.Clock, _services.User, PzlEv.Shared.Utils.Dictionaries.GlobalDictionaries.Tables), app.Journal), store);
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved,
-            templates.Save(new RunDefinition("Ł – łączenie", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.Reconciliation(3)]), isActive: true).Status);
+            templates.Save(new RunDefinition("Ł – łączenie", ProjectTypes.Internal, [.. RunDefinitions.FixedSteps, RunDefinitions.Reconciliation(4)]), isActive: true).Status);
         var costs = new FakeCostAssignment();
-        var service = new RunService(store, app, costs: () => costs);
+        var imports = ProgramReady(app);
+        var service = new RunService(store, app, imports, costs: () => costs);
 
         service.Execute("PAF");                                                                     // tydzień 40 – w środku okresu
 
@@ -493,35 +571,35 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(asked.Keys.Order(StringComparer.OrdinalIgnoreCase), saved.Select(r => r.Target.WbsElement));
         Assert.Equal(asked.Values.Sum(), saved.Sum(r => r.Amount));
         Assert.Equal(("WP-1", "0577", "Production"), saved.Where(r => r.Target.WbsElement == "2DI473001001").Select(r => (r.Target.Wp, r.Target.Cam, r.Target.CostCategory)).Single());
-        Assert.Equal(RunStepStatuses.NeedsAction, store.Steps(pin.PinId)[2].Status);
-        var issues = store.Issues(pin.PinId).Where(i => i.StepNo == 3).ToList();
+        Assert.Equal(RunStepStatuses.NeedsAction, store.Steps(pin.PinId)[3].Status);
+        var issues = store.Issues(pin.PinId).Where(i => i.StepNo == 4).ToList();
         var unassigned = asked.Where(c => c.Key != "2DI473001001" && c.Value != 0).ToList();
         Assert.Equal(unassigned.Select(c => c.Key).Order(), issues.Where(i => i.Level == CheckLevel.Warning).Select(i => i.Element).Order());
         Assert.All(issues.Where(i => i.Level == CheckLevel.Warning), i => Assert.EndsWith($"bez przypisania do WP – {CostGaps.NoWp}", i.Message));
         Assert.Contains(issues, i => i.Level == CheckLevel.Pass && i.CheckName == RunService.Coverage && i.Message.Contains("przypisany do 1 WP")
                                      && i.Message.Contains($"({unassigned.Count} elementów – Kontynuuj bez tych elementów"));
         Assert.DoesNotContain(issues, i => i.Message.StartsWith("Suma kontrolna"));
-        service.Confirm(pin.PinId, 3, "Elementy do przypisania w przyszłym tygodniu");
-        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[2].Status);
+        service.Confirm(pin.PinId, 4, "Elementy do przypisania w przyszłym tygodniu");
+        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[3].Status);
 
         // Przebieg zamykający – koszt bez przypisania to ERROR.
         while (!store.Week(_services.Clock.Now.Date)!.IsClosing)
             _services.Clock.Advance(TimeSpan.FromDays(7));
         service.Execute("PAF");
         var closing = store.Pins("PAF", 1)[0];
-        Assert.Equal(RunStepStatuses.Failed, store.Steps(closing.PinId)[2].Status);
-        Assert.Equal(unassigned.Count, store.Issues(closing.PinId).Count(i => i.StepNo == 3 && i.Level == CheckLevel.Error));
+        Assert.Equal(RunStepStatuses.Failed, store.Steps(closing.PinId)[3].Status);
+        Assert.Equal(unassigned.Count, store.Issues(closing.PinId).Count(i => i.StepNo == 4 && i.Level == CheckLevel.Error));
 
         // Pełne przypisanie – etap zakończony bez akcji; ponowne wykonanie zastępuje zapisany wynik.
         costs.AssignAll = true;
-        service.Rerun(closing.PinId, 3);
-        Assert.Equal(RunStepStatuses.Done, store.Steps(closing.PinId)[2].Status);
+        service.Rerun(closing.PinId, 4);
+        Assert.Equal(RunStepStatuses.Done, store.Steps(closing.PinId)[3].Status);
         Assert.All(store.CostAssignment(closing.PinId), r => Assert.Equal("WP-1", r.Target.Wp));
 
         // Bez kontraktu (moduł Projekty niedostępny) – ERROR.
-        var without = new RunService(store, app);
-        without.Rerun(closing.PinId, 3);
-        Assert.StartsWith("Łączenie źródeł niedostępne", Assert.Single(store.Issues(closing.PinId), i => i.StepNo == 3).Message);
+        var without = new RunService(store, app, imports);
+        without.Rerun(closing.PinId, 4);
+        Assert.StartsWith("Łączenie źródeł niedostępne", Assert.Single(store.Issues(closing.PinId), i => i.StepNo == 4).Message);
     }
 
     [Fact]

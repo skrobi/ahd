@@ -26,20 +26,6 @@ public sealed class ProjectSourcesTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("pzl-ev-sources-").FullName;
     private TestDatabase? _database;
 
-    /// <summary>Kontrakt jak w module Import (SourceImport), bez okna logowania.</summary>
-    private sealed class TestImport(ImportService service) : ISourceImport
-    {
-        public IReadOnlyList<SourceDefinitionRow> Definitions() => service.Definitions();
-
-        public Task<bool> SignIn() => Task.FromResult(true);
-
-        public SourceImportResult Import(IReadOnlySet<string> sources, IProgress<string>? progress, CancellationToken cancellation)
-        {
-            var run = service.Run(null, cancellation, sources);
-            return new SourceImportResult(run.BatchId, run.Count(FileDecisions.Imported), run.Count(FileDecisions.Error), run.NotStarted ?? run.Summary, run.Issues);
-        }
-    }
-
     private static DictRow Source(string code) => new(null, null, new Dictionary<string, string?> { ["Definicja źródła"] = code, ["Opis"] = null });
 
     [Fact]
@@ -70,7 +56,7 @@ public sealed class ProjectSourcesTests : IDisposable
         var imports = new SqlImportStore(_database.Sql);
         var store = new SqlProjectStore(_database.Sql, _services.Clock, _services.User);
         var service = new ProjectService(store, new SqlDictionaryStore(_database.Sql, _services.Clock, _services.User, [.. GlobalDictionaries.Tables, .. ProjectDictionaries.Tables]),
-            app.Journal, new ProjectFolders(Path.Combine(_root, "Projekty")), null, () => new TestImport(new ImportService(imports, app)));
+            app.Journal, new ProjectFolders(Path.Combine(_root, "Projekty")), null, () => new TestSourceImport(new ImportService(imports, app)));
         var tree = PerformanceObjectivesReader.Read(TestServices.TestData("Projekty", "PO_M28.xlsx")).Tree;
         Assert.True(store.Create("M28", "M28", ProjectTypes.Internal, tree).Success);
 

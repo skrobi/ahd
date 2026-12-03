@@ -39,6 +39,12 @@ public interface IImportStore
 
     void RecordSeen(SourceFileSeenRow seen);
 
+    /// <summary>
+    /// Wycofanie importu (zestaw plików niekompletny – import przebiegu „wszystko albo nic”): wersje plików zapisane w tym imporcie
+    /// usuwane z danymi kanonicznymi, decyzje „zaimportowany” importu → „wycofany” (reason w opisie); liczba wycofanych plików.
+    /// </summary>
+    int Withdraw(long batchId, string reason);
+
     void FinishBatch(long batchId, DateTimeOffset at, int files, int imported, int skipped, int duplicates, int unrecognized, int errors, string status);
 
     IReadOnlyList<ImportBatchRow> Batches(int count);

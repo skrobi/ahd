@@ -28,10 +28,12 @@ public static class RunWorkflowEngine
 
     /// <summary>
     /// Potwierdzenie możliwe dla etapu, który wymaga akcji (WARNING przy bramce albo zatwierdzenie ręczne) albo zatrzymał się na błędzie
-    /// (akceptacja ERROR przez analityka, np. znany błąd albo błędna reguła).
+    /// (akceptacja ERROR przez analityka, np. znany błąd albo błędna reguła) – poza Weryfikacją programu i Importem źródeł: ich błąd odrzuca
+    /// przebieg (parametry programu, niekompletny zestaw plików) – po poprawie „Wykonaj ponownie”.
     /// </summary>
     public static bool CanConfirm(IReadOnlyList<RunStepRow> steps, int stepNo) =>
-        steps.FirstOrDefault(s => s.StepNo == stepNo)?.Status is RunStepStatuses.NeedsAction or RunStepStatuses.Failed;
+        steps.FirstOrDefault(s => s.StepNo == stepNo) is { } step
+        && (step.Status == RunStepStatuses.NeedsAction || step.Status == RunStepStatuses.Failed && !RunActions.Rejects(step.Action));
 
     /// <summary>Ponowne wykonanie etapu: wykonany albo zatrzymany (nie w toku), wszystkie wcześniejsze zakończone.</summary>
     public static bool CanRerun(IReadOnlyList<RunStepRow> steps, int stepNo) =>

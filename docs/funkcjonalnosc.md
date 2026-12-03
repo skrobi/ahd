@@ -138,10 +138,11 @@ rozdz. 4.1).
 
 ### F06. Przebieg
 
-- **Nowy przebieg** w zakładce **Przebieg** programu (jedyne miejsce uruchomienia; bez kontroli gotowości – wymagania sprawdzają
-  reguły etapów przebiegu) – przebieg liczy się w tle aplikacji
+- **Nowy przebieg** w zakładce **Przebieg** programu (jedyne miejsce uruchomienia; pierwszy etap – Weryfikacja programu: źródła danych
+  i zestaw walutowy ACTUALS, brak – przebieg odrzucony; dalsze wymagania sprawdzają reguły etapów przebiegu) – przebieg liczy się w tle aplikacji
   (analityk pracuje dalej; aplikacja musi być otwarta do końca przebiegu) według definicji przebiegu programu (workflow:
-  etapy import źródeł, przypięcie danych ACTUALS, etapy kontroli, zatwierdzenie – `docs/pipeline-fazy.md`, rozdz. 4.1);
+  etapy weryfikacja programu, import źródeł (tylko kompletny zestaw plików – błąd jednego pliku wycofuje
+  wszystkie pliki importu i odrzuca przebieg), przypięcie danych ACTUALS, etapy kontroli, zatwierdzenie – `docs/pipeline-fazy.md`, rozdz. 4.1);
   etapy wykonują się kolejno do najbliższej bramki. Przebieg = projekt + tydzień; kolejne uruchomienie w tym samym tygodniu to
   nowe przypięcie tego przebiegu. Jeden przebieg projektu naraz (blokada `run-<Projekt>`, także między komputerami). W trakcie –
   pasek postępu z etapem (np. „Etap 3/5: Walidacja ACTUALS”), regułą etapu kontroli („reguła 7/13: …”) i czasem od uruchomienia.

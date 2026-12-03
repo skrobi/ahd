@@ -9,8 +9,12 @@ const a: RunActionNames = {
 const step = (name: string, action: string, extra: Partial<RunStepView> = {}): RunStepView => ({
   name, action, warningGate: 'Potwierdzenie', approval: false, description: '', condition: 'Każdy przebieg', notify: false, rules: [], fixed: false, ...extra,
 });
+const VERIFY = 'Weryfikacja programu';
 const fixed = [
-  step('Import źródeł', a.import, { warningGate: 'Informacja', fixed: true, description: 'Import plików ze słownika programu „Źródła danych”.' }),
+  step(VERIFY, VERIFY, { warningGate: 'Informacja', fixed: true,
+    description: 'Czy program ma parametry wymagane do przebiegu: źródła danych (prefiksy plików), zestaw walutowy ACTUALS, lokalizacja RABIT; błąd – przebieg odrzucony.' }),
+  step('Import źródeł', a.import, { warningGate: 'Informacja', fixed: true,
+    description: 'Import plików ze słownika programu „Źródła danych” – tylko kompletny zestaw: błąd któregokolwiek pliku wycofuje wszystkie pliki importu i odrzuca przebieg.' }),
   step('Przypięcie stanu', a.pin, { warningGate: 'Informacja', fixed: true, description: 'Dane ACTUALS programu w chwili przebiegu; porównanie z poprzednim przebiegiem.' }),
 ];
 const approval = step('Zatwierdzenie analityka', a.approval, { approval: true, description: 'Analityk zatwierdza wynik przebiegu (komentarz w dzienniku).' });
@@ -103,7 +107,7 @@ export const runTemplatesMocks: Record<string, MockHandler> = {
     });
     if (issues.length) return fail('Szablon ma błędy – nie zapisano.', issues);
     const row: RunTemplateView = { id: old?.id ?? nextId++, code, projectType: t.projectType, isActive: t.isActive, description: t.description.trim(), programs: old?.programs ?? [],
-      steps: t.steps.map((s) => ({ ...s, fixed: s.action === a.import || s.action === a.pin, rules: s.action === a.checks ? s.rules : [] })) };
+      steps: t.steps.map((s) => ({ ...s, fixed: s.action === VERIFY || s.action === a.import || s.action === a.pin, rules: s.action === a.checks ? s.rules : [] })) };
     templates = old ? templates.map((x) => (x === old ? row : x)) : [...templates, row];
     const unknown = t.steps.flatMap((s) => s.rules).filter((r) => !rules.some((x) => same(x.name, r)));
     return ok(`Zapisano szablon „${code}”.`, unknown.map((r) => `Reguła „${r}” nie istnieje – zostanie pominięta w przebiegu`));

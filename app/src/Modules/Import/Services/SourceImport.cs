@@ -10,10 +10,13 @@ public sealed class SourceImport(ImportService service, ISharePointLoginDialog d
 
     public Task<bool> SignIn() => SharePointSignIn.Run(service, dialog, _ => { });
 
-    public SourceImportResult Import(IReadOnlySet<string> sources, IProgress<string>? progress, CancellationToken cancellation)
+    public IReadOnlyList<string> Locations() => service.Locations().Where(l => !l.IsManualFolder).Select(l => l.Name).ToList();
+
+    public SourceImportResult Import(IReadOnlySet<string> sources, IProgress<string>? progress, CancellationToken cancellation, bool complete = false)
     {
-        var run = service.Run(progress is null ? null : new Progress(progress), cancellation, sources);
-        return new SourceImportResult(run.BatchId, run.Count(FileDecisions.Imported), run.Count(FileDecisions.Error), run.NotStarted ?? run.Summary, run.Issues);
+        var run = service.Run(progress is null ? null : new Progress(progress), cancellation, sources, complete);
+        return new SourceImportResult(run.BatchId, run.Count(FileDecisions.Imported), run.Count(FileDecisions.Error), run.NotStarted ?? run.Summary, run.Issues,
+            run.Count(FileDecisions.Withdrawn));
     }
 
     private sealed class Progress(IProgress<string> target) : IProgress<Models.ImportProgress>

@@ -189,7 +189,13 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     }
 
     /// <param name="sources">Kody definicji źródeł do importu (import źródeł projektu); null – pełny import wszystkich źródeł.</param>
-    public ImportRunResult Run(IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default, IReadOnlySet<string>? sources = null)
+    public ImportRunResult Run(IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default, IReadOnlySet<string>? sources = null) =>
+        Run(progress, cancellation, sources, complete: false);
+
+    /// <summary>Import źródeł; complete – „wszystko albo nic”.</summary>
+    /// <param name="complete">Import „wszystko albo nic” (przebieg): plik z błędem, lokalizacja niedostępna albo przerwanie – wszystkie pliki
+    /// zapisane w tym imporcie są wycofywane (Withdraw; decyzja „wycofany”) – tylko kompletny zestaw plików daje poprawną kalkulację.</param>
+    public ImportRunResult Run(IProgress<ImportProgress>? progress, CancellationToken cancellation, IReadOnlySet<string>? sources, bool complete)
     {
         IDisposable? lease = null;
         if (sources is null)
@@ -302,7 +308,21 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
         }
 
         int Count(string decision) => results.Count(r => r.Decision == decision);
-        var status = cancelled ? "przerwany" : Count(FileDecisions.Error) > 0 || issues.Any(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error) ? "zakończony z błędami" : "zakończony";
+        var failed = Count(FileDecisions.Error) > 0 || issues.Any(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error);
+        var status = cancelled ? "przerwany" : failed ? "zakończony z błędami" : "zakończony";
+        if (complete && (failed || cancelled) && Count(FileDecisions.Imported) > 0)
+        {
+            // Zestaw plików niekompletny – zapisane pliki tego importu wycofane: przebieg nie może liczyć na części plików.
+            var reason = cancelled ? "import przerwany" : $"błędy w zestawie plików ({Count(FileDecisions.Error)} plików z błędem)";
+            var withdrawn = store.Withdraw(batchId, $"wycofany: {reason} – zapisywany jest tylko kompletny zestaw");
+            results = results.Select(r => r.Decision == FileDecisions.Imported
+                ? r with { Decision = FileDecisions.Withdrawn, Description = $"{r.Description} – wycofany ({reason})" } : r).ToList();
+            Problem("zestaw niekompletny", Issue.Error(
+                $"Wycofano {withdrawn} zapisanych plików importu #{batchId} – {reason}; tylko kompletny zestaw plików daje poprawną kalkulację. Popraw pliki i uruchom ponownie.",
+                "import"));
+            status = "wycofany – zestaw niekompletny";
+            Logger.Warning("Import #{Batch}: zestaw niekompletny – wycofano {Withdrawn} plików ({Reason})", batchId, withdrawn, reason);
+        }
         store.FinishBatch(batchId, services.Clock.Now, results.Count, Count(FileDecisions.Imported), Count(FileDecisions.Skipped),
             Count(FileDecisions.Duplicate), Count(FileDecisions.Unrecognized), Count(FileDecisions.Error), status);
 

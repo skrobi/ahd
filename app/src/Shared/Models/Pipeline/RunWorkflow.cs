@@ -4,6 +4,13 @@ namespace PzlEv.Shared.Models.Pipeline;
 /// <summary>Akcja etapu przebiegu (słownik „Etapy przebiegów”, kolumna Akcja).</summary>
 public static class RunActions
 {
+    /// <summary>
+    /// Etap stały (pierwszy): weryfikacja programu przed startem – źródła danych programu (prefiksy plików – definicje aktywne), zestaw
+    /// walutowy ACTUALS („Pole kwoty ACTUALS” w Parametrach programu); ERROR – przebieg odrzucony (bez akceptacji błędów; po poprawie
+    /// „Wykonaj ponownie”); brak aktywnej lokalizacji RABIT – WARNING.
+    /// </summary>
+    public const string Verify = "Weryfikacja programu";
+
     public const string Import = "Import źródeł";
     public const string Pin = "Przypięcie stanu";
     public const string Checks = "Kontrole";
@@ -45,7 +52,10 @@ public static class RunActions
     /// </summary>
     public const string ClosePeriod = "Zamknięcie okresu";
 
-    public static IReadOnlyList<string> All { get; } = [Import, Pin, Checks, Approval, ApproveActuals, StartEtc, ApproveEtc, Reconcile, ClosePeriod];
+    public static IReadOnlyList<string> All { get; } = [Verify, Import, Pin, Checks, Approval, ApproveActuals, StartEtc, ApproveEtc, Reconcile, ClosePeriod];
+
+    /// <summary>Etap, którego błędów nie można zaakceptować – przebieg odrzucony do poprawy (parametry programu, niekompletny zestaw plików).</summary>
+    public static bool Rejects(string action) => action is Verify or Import;
 
     /// <summary>Klocek systemowy – najwyżej jeden w szablonie.</summary>
     public static bool IsSystem(string action) => action is ApproveActuals or StartEtc or ApproveEtc or Reconcile or ClosePeriod;
@@ -136,8 +146,8 @@ public sealed record RunStepElementRow(string Definition, string Step, string El
 
 /// <summary>
 /// Definicje przebiegów (docs/pipeline-fazy.md, rozdz. 4.1): przebieg programu – szablon wybrany w programie (Parametry programu →
-/// „Przebieg”), bez wyboru – szablon domyślny dla typu programu; bez szablonów – definicja wbudowana. Etapy Import źródeł i Przypięcie
-/// stanu są stałe (konfiguracja programu) – zawsze pierwsze.
+/// „Przebieg”), bez wyboru – szablon domyślny dla typu programu; bez szablonów – definicja wbudowana. Etapy Weryfikacja programu, Import
+/// źródeł i Przypięcie stanu są stałe (konfiguracja programu) – zawsze pierwsze.
 /// </summary>
 public static class RunDefinitions
 {
@@ -147,15 +157,29 @@ public static class RunDefinitions
     public const string InternalCode = "Wewnętrzny";
     public const string CasCode = "CAS";
 
-    /// <summary>Etap stały (klocek predefiniowany): import źródeł i przypięcie stanu – korzystają z konfiguracji programu, zawsze na początku.</summary>
-    public static bool IsFixed(string action) => action is RunActions.Import or RunActions.Pin;
+    /// <summary>
+    /// Etap stały (klocek predefiniowany): weryfikacja programu, import źródeł i przypięcie stanu – korzystają z konfiguracji programu,
+    /// zawsze na początku.
+    /// </summary>
+    public static bool IsFixed(string action) => action is RunActions.Verify or RunActions.Import or RunActions.Pin;
 
     /// <summary>Etapy stałe na początku każdej definicji.</summary>
     public static IReadOnlyList<RunStepDefinition> FixedSteps { get; } =
     [
-        new(1, "Import źródeł", RunActions.Import, RunGates.Info, false, [], "Import plików ze słownika programu „Źródła danych”."),
-        new(2, "Przypięcie stanu", RunActions.Pin, RunGates.Info, false, [], "Dane ACTUALS programu w chwili przebiegu; porównanie z poprzednim przebiegiem."),
+        new(1, "Weryfikacja programu", RunActions.Verify, RunGates.Info, false, [],
+            "Czy program ma parametry wymagane do przebiegu: źródła danych (prefiksy plików), zestaw walutowy ACTUALS, lokalizacja RABIT; błąd – przebieg odrzucony."),
+        new(2, "Import źródeł", RunActions.Import, RunGates.Info, false, [],
+            "Import plików ze słownika programu „Źródła danych” – tylko kompletny zestaw: błąd któregokolwiek pliku wycofuje wszystkie pliki importu i odrzuca przebieg."),
+        new(3, "Przypięcie stanu", RunActions.Pin, RunGates.Info, false, [], "Dane ACTUALS programu w chwili przebiegu; porównanie z poprzednim przebiegiem."),
     ];
+
+    /// <summary>
+    /// Etapy stałe na początku: szablon zapisany przed etapem Weryfikacja programu dostaje go jako etap 1 (dalsze etapy o jeden dalej);
+    /// ponowny zapis szablonu zapisuje go w słownikach.
+    /// </summary>
+    public static IReadOnlyList<RunStepDefinition> WithFixed(IReadOnlyList<RunStepDefinition> steps) =>
+        steps.Count == 0 || steps.Any(s => s.Action == RunActions.Verify) ? steps
+            : [FixedSteps[0], .. steps.OrderBy(s => s.No).Select(s => s with { No = s.No + 1 })];
 
     /// <summary>Klocek systemowy „Zatwierdzenie ACTUALS” (edytor szablonów) – najwyżej jeden w szablonie, po przypięciu stanu.</summary>
     public static RunStepDefinition ActualsApproval(int no) =>
@@ -207,13 +231,13 @@ public static class RunDefinitions
     public static IReadOnlyList<RunStepDefinition> StandardSteps { get; } =
     [
         .. FixedSteps,
-        new(3, RunRules.ActualsArea, RunActions.Checks, RunGates.Confirm, false,
+        new(4, RunRules.ActualsArea, RunActions.Checks, RunGates.Confirm, false,
             [.. RunRules.ActualsStarters.Select(r => new RunElementSetting(r.Name))],
             "Spójność danych ACTUALS na całej puli (przed narzutami, bez Wykluczeń) – reguły walidacji w SQL (ekran Przebiegi)."),
-        new(4, RunRules.EvArea, RunActions.Checks, RunGates.Confirm, false,
+        new(5, RunRules.EvArea, RunActions.Checks, RunGates.Confirm, false,
             [.. RunRules.EvStarters.Select(r => new RunElementSetting(r.Name))],
             "Dane jak w strukturze (bez rozliczeniowych, po Wykluczeniach, CAS po narzutach) i słowniki programu – reguły walidacji w SQL."),
-        new(5, "Zatwierdzenie analityka", RunActions.Approval, RunGates.Confirm, true, [], "Analityk potwierdza wynik przebiegu (komentarz w dzienniku)."),
+        new(6, "Zatwierdzenie analityka", RunActions.Approval, RunGates.Confirm, true, [], "Analityk potwierdza wynik przebiegu (komentarz w dzienniku)."),
     ];
 
     /// <summary>Definicja wbudowana – obowiązuje, dopóki nie ma aktywnego szablonu (ekran Przebiegi).</summary>
@@ -271,15 +295,15 @@ public static class RunDefinitions
     /// <summary>Definicja ze słowników: etapy w kolejności, elementy etapu (po nazwie etapu).</summary>
     public static RunDefinition Build(RunDefinitionHeaderRow header, IReadOnlyList<RunStepRowData> steps, IReadOnlyList<RunStepElementRow> elements) =>
         new(header.Code, header.ProjectType,
-            steps.Where(s => Is(s.Definition, header.Code)).OrderBy(s => s.No)
+            WithFixed(steps.Where(s => Is(s.Definition, header.Code)).OrderBy(s => s.No)
                 .Select(s => new RunStepDefinition(s.No, s.Name, s.Action, s.WarningGate, s.Approval,
                     elements.Where(e => Is(e.Definition, header.Code) && Is(e.Step, s.Name))
                         .Select(e => new RunElementSetting(e.Element.Trim(), e.IsActive)).ToList(), s.Description,
                     s.Condition == RunConditions.Closing || s.Action == RunActions.ClosePeriod ? RunConditions.Closing : RunConditions.Always, s.Notify == true))
-                .ToList(), header.Description, Id: header.Id);
+                .ToList()), header.Description, Id: header.Id);
 
     /// <summary>
-    /// Kontrola szablonu przed zapisem: nazwa; etapy stałe (Import źródeł, Przypięcie stanu) – po jednym, na początku; klocki systemowe
+    /// Kontrola szablonu przed zapisem: nazwa; etapy stałe (Weryfikacja programu, Import źródeł, Przypięcie stanu) – po jednym, na początku; klocki systemowe
     /// (Zatwierdzenie ACTUALS, Zatwierdzenie ETC, Zamknięcie okresu) – najwyżej po jednym, Zamknięcie okresu – ostatni; nazwy etapów
     /// niepuste i bez powtórzeń; etap kontroli bez aktywnego elementu – ERROR; elementy tylko w etapach kontroli; element – reguła
     /// walidacji (rules – nazwy reguł; null – reguły startowe).
@@ -291,7 +315,7 @@ public static class RunDefinitions
         if (string.IsNullOrWhiteSpace(definition.Code))
             issues.Add(Issue.Error("Szablon bez nazwy"));
         var steps = definition.Steps.OrderBy(s => s.No).ToList();
-        foreach (var (action, index) in new[] { (RunActions.Import, 0), (RunActions.Pin, 1) })
+        foreach (var (action, index) in new[] { (RunActions.Verify, 0), (RunActions.Import, 1), (RunActions.Pin, 2) })
         {
             var count = steps.Count(s => s.Action == action);
             if (count != 1 || steps.Count <= index || steps[index].Action != action)

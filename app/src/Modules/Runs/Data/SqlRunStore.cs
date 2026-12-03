@@ -621,11 +621,13 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
             new { project, name = ProjectSettings.RunDefinition })?.Trim() is { Length: > 0 } code ? code : null;
     }
 
-    public string ActualsAmount(string project)
+    public string ActualsAmount(string project) => ProjectSettings.ActualsAmountOf(ActualsAmountSetting(project));
+
+    public string? ActualsAmountSetting(string project)
     {
         using var connection = db.Open();
-        return ProjectSettings.ActualsAmountOf(connection.QueryFirstOrDefault<string?>(
+        return connection.QueryFirstOrDefault<string?>(
             $"SELECT Value FROM {db.Table("dict.ProjectSetting")} WHERE Project = @project AND Name = @name AND SupersededAt IS NULL",
-            new { project, name = ProjectSettings.ActualsAmount }));
+            new { project, name = ProjectSettings.ActualsAmount });
     }
 }

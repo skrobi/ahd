@@ -72,6 +72,7 @@ public class ImportApiTests
         public SourceFileRow? FindByHash(string sha256) => throw new NotSupportedException();
         public StoredFile? StoreFile(SourceFileRow file, CanonicalData? canonical, Action<string>? stage = null) => throw new NotSupportedException();
         public void RecordSeen(SourceFileSeenRow seen) => throw new NotSupportedException();
+        public int Withdraw(long batchId, string reason) => throw new NotSupportedException();
         public void FinishBatch(long batchId, DateTimeOffset at, int files, int imported, int skipped, int duplicates, int unrecognized, int errors, string status) => throw new NotSupportedException();
         public SourceFileRow? File(long fileId) => throw new NotSupportedException();
         public IReadOnlyList<IReadOnlyDictionary<string, object?>> CanonicalRows(ParserRow parser, long fileId) => throw new NotSupportedException();

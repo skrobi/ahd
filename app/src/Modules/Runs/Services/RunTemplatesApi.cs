@@ -46,9 +46,9 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
             [.. RunRules.Tables, .. RunRules.Parameters, RunRules.ResultColumns],
             Palette,
             [.. RunDefinitions.FixedSteps.Select(View),
-             View(new RunStepDefinition(3, RunRules.ActualsArea, RunActions.Checks, RunGates.Confirm, false, [])),
-             View(RunDefinitions.ActualsApproval(4)),
-             View(new RunStepDefinition(5, "Zatwierdzenie analityka", RunActions.Approval, RunGates.Confirm, true, [], ApprovalDescription))],
+             View(new RunStepDefinition(4, RunRules.ActualsArea, RunActions.Checks, RunGates.Confirm, false, [])),
+             View(RunDefinitions.ActualsApproval(5)),
+             View(new RunStepDefinition(6, "Zatwierdzenie analityka", RunActions.Approval, RunGates.Confirm, true, [], ApprovalDescription))],
             NewRuleSql,
             new RunActionNames(RunActions.Import, RunActions.Pin, RunActions.Checks, RunActions.Approval, RunActions.ApproveActuals, RunActions.ApproveEtc,
                 RunActions.Reconcile, RunActions.ClosePeriod, RunActions.StartEtc));
