@@ -271,6 +271,11 @@ kilkadziesiąt minut (każdy test zakłada swoje tabele migracjami), dlatego `bu
 a testy logiki działają zawsze. `dotnet test` uruchomione ręcznie wykonuje testy SQL. Konto musi mieć prawo zakładania i usuwania
 tabel i procedur w schemacie `FINOP` bazy testowej (jak przy migracji); schematów testy nie zakładają. Każdy test zakłada w schemacie `FINOP` tabele z losową sygnaturą (`T…_`)
 i usuwa je po sobie – nie dotyka tabel aplikacji (`PZLEV_*`).
+Test spójności całej aplikacji (`EndToEnd/ProgramLifecycleTests`, `[SqlFact]`): moduły złożone jak w `ModuleCatalog`, cykl
+programu od słowników globalnych przez program z WBS na 6 poziomach, WP na losowych elementach (tabela struktury przez mostek),
+baseline, ACTUALS z rozliczeniami, operacje AHD (tabele vAHDD / vAPD testowego PZLPROD), przebieg z ETC kilku CAM-ów, kontrolę
+wartości i wskaźników EVM struktury, po zamknięcie okresu i kolejny okres z rewizją ACTUALS (porównanie z poprzednim przebiegiem).
+Ziarno losowania WP – stałe; inne układy – zmienna `E2E_SEED`.
 Test wydajności importu (`ImportPerformanceTests`, plik ACTUALS z powtórzonych wierszy wzorcowych) działa tylko ze
 zmienną `PZLEV_PERF_ROWS` (liczba wierszy, np. `1000000`; `PZLEV_PERF_FORMAT=xlsx` – plik Excel, domyślnie CSV):
 `dotnet test tests\PzlEv.Tests.csproj --filter ImportPerformanceTests --logger "console;verbosity=detailed"` – wypisuje
