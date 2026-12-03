@@ -95,9 +95,26 @@ public sealed class ProjectDictionaryScope(ProjectService service, Action<string
     }
 
     /// <summary>Konfiguracja programu: definicje źródeł programu (Projects.GetSourceDefinitions).</summary>
-    public void Register(BridgeRouter router) =>
+    public void Register(BridgeRouter router)
+    {
         router.Register<ProjectCodeRequest, IReadOnlyList<SourceDefinitionView>>("Projects.GetSourceDefinitions", (request, _) =>
             Task.FromResult(SourceDefinitions(request.Code)));
+        router.Register<FixTargetRequest, FixTargetView>("Projects.FixTarget", (request, _) => Task.FromResult(FixTarget(request.Dictionary)));
+    }
+
+    /// <summary>
+    /// „Popraw w aplikacji” (kolumna Slownik wyniku reguły – nazwa, kod albo arkusz): słownik programu (zakładka Słowniki programu albo
+    /// Konfiguracja) albo globalny (ekran Słowniki) – jak ProjectDetailViewModel.OnFixRequested; nieznany – NotFound z podpowiedzią.
+    /// </summary>
+    public static FixTargetView FixTarget(string? dictionary)
+    {
+        var name = dictionary?.Trim() ?? "";
+        if (name.Length > 0 && ProjectDictionaries.Find(name) is { Stored: true } item)
+            return new FixTargetView("program", item.Code, ProjectDictionaries.Configuration.Contains(item.Code) ? "configuration" : "dictionaries");
+        if (name.Length > 0 && GlobalDictionaries.Find(name) is { } spec)
+            return new FixTargetView("global", spec.Code, null);
+        throw new BridgeException("NotFound", $"Nie ma słownika „{name}” (kolumna Slownik reguły) – popraw nazwę w regule albo otwórz słownik ręcznie.");
+    }
 
     /// <summary>Kontekst reguł programu jak ekran WPF: nakładka i „WP i CAM” z bazy, struktura P1S z pamięci sesji.</summary>
     private ProjectDictionaryContext Context(string code) =>

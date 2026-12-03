@@ -10,10 +10,11 @@ import type { ObjectivesMethods } from './contracts/objectives';
 import type { StructureMethods } from './contracts/structure';
 import type { ProjectsEvents, ProjectsMethods } from './contracts/projects';
 import type { RunsEvents, RunsMethods } from './contracts/runs';
+import type { RunDetailsMethods } from './contracts/runDetails';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 import type { WizardMethods } from './contracts/wizard';
 
-export type ApiMethods = AcwpMethods & AppMethods & DashboardMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & PreviewMethods & WizardMethods;
+export type ApiMethods = AcwpMethods & AppMethods & DashboardMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & RunDetailsMethods & PreviewMethods & WizardMethods;
 export type ApiEvents = AppEvents & DictionariesEvents & ImportEvents & ProjectsEvents & RunsEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;

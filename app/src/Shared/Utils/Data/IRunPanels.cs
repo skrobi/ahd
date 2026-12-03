@@ -18,4 +18,11 @@ public interface IRunPanel : IDisposable
 public interface IRunPanels
 {
     IRunPanel Create(string project);
+
+    /// <summary>
+    /// Szczegóły przebiegu na ekranie webowym programu (metody Runs.* – macierz kontroli, wyniki reguł, linie ACTUALS, dziennik, estymacje
+    /// CAM); saveExcel – okno zapisu pliku (tytuł, nazwa; null – anulowano); onUi – start przebiegu w tle na wątku UI (jak RunApi:
+    /// logowanie SharePoint).
+    /// </summary>
+    void Register(PzlEv.Shared.Utils.Web.BridgeRouter router, Func<string, string, string?> saveExcel, Func<Func<Task<string?>>, Task<string?>> onUi);
 }

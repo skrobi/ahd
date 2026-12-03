@@ -9,6 +9,8 @@ import { plural } from '../../dashboard/dashboard';
 import { navigate } from '../../../router/router';
 import { setAcwpEntry } from '../acwp/acwp';
 import { ACTION_TEXT, brief, compareLine, confirmLabel, groupProblems, stepState, type Brief } from './runBrief';
+import { CamReview } from './CamReview';
+import { RunDetails } from './RunDetails';
 import './run.css';
 
 const POLL_MS = 4000;
@@ -16,10 +18,10 @@ const POLL_MS = 4000;
 /**
  * Zakładka Przebieg ekranu programu (docs/pipeline-fazy.md, rozdz. 4.2): asystent mówi prostymi słowami, jak idzie przebieg, co znalazł
  * i czego potrzebuje; decyzja (sprawdź ponownie / akceptuj z komentarzem) w jednym miejscu; etapy na osi; problemy pogrupowane.
- * Porównanie z wcześniejszym uruchomieniem (także zamknięciem okresu) – na zakładce; macierz kontroli, wyniki reguł z kolumnami SQL,
- * dziennik, panel estymacji CAM – klasyczny ekran.
+ * Porównanie z wcześniejszym uruchomieniem (także zamknięciem okresu); szczegóły (wyniki reguł wiersz po wierszu, linie ACTUALS, macierz
+ * kontroli, dziennik, opis, „Otwórz zamknięcie”) – sekcja RunDetails; estymacje CAM – w decyzji etapu „Zatwierdzenie ETC”.
  */
-export function RunTab({ code, onClassic }: { code: string; onClassic: () => void }) {
+export function RunTab({ code }: { code: string }) {
   const [pinId, setPinIdState] = useState<number | null>(null);
   // null – poprzednie zakończone uruchomienie, 0 – bez porównania.
   const [comparePinId, setComparePinId] = useState<number | null>(null);
@@ -63,7 +65,7 @@ export function RunTab({ code, onClassic }: { code: string; onClassic: () => voi
   return (
     <div className="run ui-stack">
       <Assistant view={view} brief={b} onPin={setPinId} onReload={query.reload} />
-      {b.next.kind === 'decide' && view.pin && <Decision code={code} pinId={view.pin.pinId} step={b.next.step} onClassic={onClassic} onDone={query.reload} />}
+      {b.next.kind === 'decide' && view.pin && <Decision code={code} pinId={view.pin.pinId} step={b.next.step} onDone={query.reload} />}
       {view.pin && (
         <div className="run-grid">
           <Steps steps={view.steps} />
@@ -71,12 +73,7 @@ export function RunTab({ code, onClassic }: { code: string; onClassic: () => voi
         </div>
       )}
       {view.pin && (view.compareOptions?.length ?? 0) > 0 && <Comparison view={view} value={comparePinId} onChange={setComparePinId} />}
-      <p className="run-more muted">
-        Szczegóły dla zaawansowanych – macierz kontroli (reguła × wiele uruchomień), wiersz po wierszu wyniki reguł z kolumnami SQL, linie ACTUALS, dziennik, panel estymacji CAM:{' '}
-        <button type="button" className="run-link" onClick={onClassic}>
-          klasyczny ekran przebiegu <Icon name="external" />
-        </button>
-      </p>
+      <RunDetails view={view} onReload={query.reload} />
     </div>
   );
 }
@@ -189,7 +186,7 @@ function Ring({ done, total, tone }: { done: number; total: number; tone: string
 }
 
 /** Decyzja na etapie: sprawdź ponownie (po poprawie danych) albo akceptacja z komentarzem. */
-function Decision({ code, pinId, step, onClassic, onDone }: { code: string; pinId: number; step: RunStep; onClassic: () => void; onDone: () => void }) {
+function Decision({ code, pinId, step, onDone }: { code: string; pinId: number; step: RunStep; onDone: () => void }) {
   const { notify, notifyError } = useNotify();
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState<'confirm' | 'rerun' | null>(null);
@@ -215,6 +212,7 @@ function Decision({ code, pinId, step, onClassic, onDone }: { code: string; pinI
         <h2>Twoja decyzja – etap {step.no} „{step.name}”</h2>
         <p className="muted">{failed ? 'Przebieg stoi, dopóki nie wybierzesz jednej z dróg.' : 'Przebieg czeka na Twoje potwierdzenie.'}</p>
       </header>
+      {step.action === 'Zatwierdzenie ETC' && <CamReview code={code} pinId={pinId} stepNo={step.no} />}
       <div className="run-decision__options">
         {step.canRerun && failed && (
           <div className="run-option">
@@ -238,13 +236,7 @@ function Decision({ code, pinId, step, onClassic, onDone }: { code: string; pinI
                 : step.warnings > 0
                   ? `Przejrzyj ostrzeżenia (${step.warnings}) niżej. Twój komentarz zostanie zapisany przy etapie.`
                   : 'Twój komentarz zostanie zapisany przy etapie (kto, kiedy, dlaczego).'}
-              {step.action === 'Zatwierdzenie ETC' && (
-                <>
-                  {' '}
-                  Estymacje poszczególnych WP (zatwierdź / zwróć CAM-owi) przeglądasz w{' '}
-                  <button type="button" className="run-link" onClick={onClassic}>klasycznym ekranie</button>.
-                </>
-              )}
+              {step.action === 'Zatwierdzenie ETC' && ' Estymacje poszczególnych WP (zatwierdź / zwróć CAM-owi) – powyżej.'}
             </p>
             <label className="run-comment">
               <span>Komentarz (wymagany) – dlaczego akceptujesz?</span>
@@ -313,7 +305,7 @@ function Findings({ view }: { view: RunScreen }) {
       ) : (
         <p className="muted">
           {[errors > 0 && plural(errors, 'błąd', 'błędy', 'błędów'), warnings > 0 && plural(warnings, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')].filter(Boolean).join(' i ')}
-          {view.problemTotal > view.problems.length && ` (pokazane ${view.problems.length} – do 100 na kontrolę; wszystkie w klasycznym ekranie)`}. Błąd blokuje przebieg (chyba że go zaakceptowano), ostrzeżenie – tylko informuje.
+          {view.problemTotal > view.problems.length && ` (pokazane ${view.problems.length} – do 100 na kontrolę; wszystkie – „Szczegóły przebiegu” niżej)`}. Błąd blokuje przebieg (chyba że go zaakceptowano), ostrzeżenie – tylko informuje.
         </p>
       )}
       {groups.map((g) => {

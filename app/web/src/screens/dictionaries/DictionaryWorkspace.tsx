@@ -12,6 +12,17 @@ const lastSelected = new Map<string, string>();
 /** Słownik do otwarcia z filtrem („Popraw w aplikacji”); seq – kolejne żądanie (ten sam słownik otwierany ponownie). */
 export type OpenRequest = { dictionary: string; filter: string | null; seq: number };
 
+// „Popraw w aplikacji” z zakładki Przebieg: słownik z filtrem czeka na wejście na zakładkę / ekran (klucz – kod programu, '' – globalne).
+const pending = new Map<string, OpenRequest>();
+let pendingSeq = 0;
+export const requestDictionaryOpen = (project: string | null, dictionary: string, filter: string | null) =>
+  void pending.set(project ?? '', { dictionary, filter, seq: --pendingSeq });
+const takePending = (project: string | null) => {
+  const request = pending.get(project ?? '') ?? null;
+  pending.delete(project ?? '');
+  return request;
+};
+
 type Props = {
   /** Kod programu; null – słowniki globalne. */
   project: string | null;
@@ -25,7 +36,9 @@ type Props = {
  * Lista słowników (liczba wierszy, ostatnia zmiana, kropka – niezapisane zmiany) i edytor wybranego – jak lewa lista i tabela
  * dotychczasowych ekranów WPF (Słowniki, zakładki „Słowniki programu” i „Konfiguracja”).
  */
-export function DictionaryWorkspace({ project, groups, open, footer }: Props) {
+export function DictionaryWorkspace({ project, groups, open: requested, footer }: Props) {
+  const [queued] = useState(() => takePending(project));
+  const open = requested ?? queued;
   const list = useBridgeQuery('Dictionaries.List', project ? { project } : {});
   const items = (list.data ?? []).filter((d) => groups.includes(d.group));
   const [selected, setSelectedState] = useState<string | null>(() => lastSelected.get(project ?? '') ?? null);

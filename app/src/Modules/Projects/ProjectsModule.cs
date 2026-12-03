@@ -116,6 +116,8 @@ public sealed class ProjectsModule : IModule
             dictionaryScope.Register(router);
             // „Zmiany ACWP” (/projects/<kod>/acwp) – mostek modułu Przebiegi.
             service.AcwpChanges?.Register(router, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)));
+            // Szczegóły przebiegu zakładki Przebieg (Runs.*) – mostek modułu Przebiegi.
+            service.RunPanels?.Register(router, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)), start => dispatcher.InvokeAsync(start).Task.Unwrap());
         });
         var host = new Grid { Children = { web, wpf } };
 

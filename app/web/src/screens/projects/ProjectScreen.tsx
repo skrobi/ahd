@@ -74,7 +74,7 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
         {data && tab === 'reports' && <ReportsTab data={data} />}
         {data && tab === 'dictionaries' && <DictionaryWorkspace project={code} groups={['dictionaries']} />}
         {data && tab === 'configuration' && <DictionaryWorkspace project={code} groups={['configuration']} footer={<SourceDefinitions code={code} />} />}
-        {data && tab === 'run' && <RunTab code={code} onClassic={() => classicGuarded('run')} />}
+        {data && tab === 'run' && <RunTab code={code} />}
         {data && tab === 'folders' && <FoldersTab data={data} onChanged={overview.reload} />}
       </div>
       <Modal

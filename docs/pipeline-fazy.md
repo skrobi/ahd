@@ -358,9 +358,8 @@ Kontrole wymagające innych danych spoza zrzutu (odbiorca rozliczenia, suma kont
 ### 4.2 Zakładka Przebieg ekranu webowego programu – asystent przebiegu
 
 Zakładka Przebieg ekranu webowego programu (`app/web/src/screens/projects/run/`) mówi prostymi słowami, jak idzie przebieg,
-co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuje; funkcje zaawansowane (macierz kontroli reguła × wiele
-uruchomień, wyniki reguł z kolumnami SQL i porównanie wiersz po wierszu, linie ACTUALS, dziennik, panel estymacji CAM etapu
-Zatwierdzenie ETC) – klasyczny ekran przebiegu (WPF, link na dole zakładki).
+co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuje; niżej – od ogółu do szczegółu – „Szczegóły przebiegu”
+(dawny panel przebiegu WPF): wyniki reguł wiersz po wierszu, linie ACTUALS, macierz kontroli, estymacje CAM, dziennik, opis przebiegu.
 
 - **Panel asystenta** – pierścień „zrobione n z m etapów”, jedno zdanie stanu („Pracuję nad…”, „Zatrzymałem się na etapie N – k błędów
   blokuje dalszą pracę”, „Czekam na Twoją decyzję…”, „Zakończony – wszystko w porządku”), wyjaśnienie i główna akcja: Uruchom przebieg,
@@ -377,11 +376,32 @@ Zatwierdzenie ETC) – klasyczny ekran przebiegu (WPF, link na dole zakładki).
   wcześniejszych okresów (`IsPeriodClose`, z ostatnich 60 uruchomień) albo „bez porównania”. Problemy dopasowane po kontroli, poziomie
   i elemencie (bez elementu – opisie): liczniki nowe / nadal (ze zmienioną kwotą) / rozwiązane, tabela kontroli było → jest (liczba,
   zmiana, nowe, rozwiązane, suma kwot było / jest), lista rozwiązanych (do 200); jedno zdanie porównania w panelu asystenta.
+- **Estymacje CAM** (w „Twojej decyzji” etapu „Zatwierdzenie ETC”; po etapie – zakładka „Estymacje CAM” szczegółów): cykl przebiegu
+  (okres albo tydzień – `RunDefinitions.CamWeekly`), liczniki wymaganych WP (zatwierdzone, czeka na decyzję, u CAM-a, brak), „tylko
+  wymagane”, WP z ETC godzin, materiałem, końcem, kto wysłał i ocenił, uzasadnienie / uwaga; decyzje – Zatwierdź, Zwróć (uwaga min.
+  10 znaków), Otwórz ponownie zatwierdzoną (komentarz min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka
+  i przebieg nie trwa; estymacja zmieniona od wczytania – odmowa (`Stale`, lista odświeżona); termin cyklu minął – komunikat. Etap
+  z powiadomieniem CAM-ów – lista powiadomień cyklu i „Wyślij ponownie”.
+- **Szczegóły przebiegu** – zakładki:
+  - *Wyniki reguł* – etap (domyślnie pierwszy z błędami) i reguły od najgorszej z liczbą wierszy; reguła otwiera okno wyniku: co
+    sprawdza i na jakich danych (biblioteka reguł), zakres uruchomienia, tabela wiersz po wierszu (poziom, problem, kolumny zapytania;
+    liczbowe do prawej). Zaznaczony wiersz: wskazówka, „Pokaż zmiany” (ekran „Zmiany ACWP” w zakresie wiersza), „Popraw w aplikacji”
+    (słownik z kolumny `Slownik` z filtrem z `Filtr` – zakładka Słowniki programu / Konfiguracja albo ekran Słowniki;
+    `Projects.FixTarget`), „Linie ACTUALS” (zakres z kolumn wiersza, stan plików z chwili przypięcia, do 500 największych, liczba
+    i suma wszystkich); „Do Excela” – wynik reguły i linie zaznaczonego wiersza (do 100 000) z arkuszem opisu.
+  - *Macierz kontroli* – kontrola × 8 ostatnich zakończonych uruchomień (od najstarszego); komórka otwiera wyniki z akcjami
+    „Pokaż zmiany” i „Popraw w aplikacji”.
+  - *Dziennik* – zdarzenia przebiegu; *Opis przebiegu* – przebieg programu (szablon i skąd), definicja i stan uruchomienia, zakres
+    (okresy, uruchomienie porównywane), zmiany po przypięciu stanu (nowe pliki ACTUALS, zmienione słowniki), bramki i opisy etapów.
+  - **Otwórz zamknięcie** – przy uruchomieniu, które zamroziło okres: z wymaganym komentarzem, gdy przebieg nie trwa (`IRunLauncher.Reopen`).
 
 Mostek (`Projects/Services/RunApi.cs`): `Projects.GetRun` (z `comparePinId`), `Projects.StartRun`, `Projects.ContinueRun`, `Projects.ConfirmStep`,
 `Projects.RerunStep`; przez kontrakt `IRunLauncher` (bramki etapów – `RunWorkflowEngine` modułu Przebiegi). Akcje tylko na najnowszym,
 niezamrożonym uruchomieniu programu, gdy nic nie trwa; uruchomienie spoza programu – NotFound; komentarz potwierdzenia wymagany
 także po stronie C# (`RunService.Confirm`).
+Szczegóły (`Runs/Services/RunDetailsApi.cs`, rejestrowane na ekranie programu przez kontrakt `IRunPanels.Register`): `Runs.Details`,
+`Runs.Cell`, `Runs.StepResults`, `Runs.Rule`, `Runs.Lines`, `Runs.Export`, `Runs.Reopen`, `Runs.Cam`, `Runs.CamDecision`,
+`Runs.CamResend`; uruchomienie spoza programu – NotFound.
 
 ### P0. Uruchomienie
 
