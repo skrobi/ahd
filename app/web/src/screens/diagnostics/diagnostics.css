@@ -1,0 +1,11 @@
+.diag { display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; }
+.diag .ui-card { padding: 14px 16px; }
+.diag-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.diag-head h2 { margin: 0; }
+.diag-info { display: grid; grid-template-columns: 160px 1fr; gap: 4px 12px; margin: 0 0 12px; }
+.diag-info > div { display: contents; }
+.diag-info dt { color: var(--muted); }
+.diag-info dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+.diag-table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+.diag-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.diag-status { font-weight: 600; margin: 8px 0 0; white-space: pre-wrap; }

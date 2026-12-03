@@ -122,8 +122,8 @@ Każdy moduł jest folderem `Modules/<Folder>/` i właścicielem swoich ekranów
 | CAM / Progress | `Progress` | zaawansowanie: produkcja, uzupełnienia, pliki CAM | P5, P6, P7 | `docs/pipeline-fazy.md` |
 | EVM Engine | `Evm` | obliczenia EV | P8 | `docs/ev-obliczenia.md` |
 | Export | `Export` | pliki wynikowe, plik dla Cobra | P9 | `docs/funkcjonalnosc.md`, rozdz. 4 |
-| Administration | `Administration` | definicje źródeł, lokalizacje RABIT, role (F08) | – | `docs/zrodla-danych.md`, `docs/uprawnienia.md` |
-| Diagnostyka | `Diagnostics` | test stosu (runtime, pakiety, ścieżka, konto), połączenie z `PZLPROD`, migracje bazy | – | rozdz. 8, `app/README.md` |
+| Administration | `Administration` | definicje źródeł, parsery, lokalizacje RABIT, role (F08) – ekran webowy (`Services/AdministrationApi`, metody `Admin.*`; „Kolumny z pliku…” – okno pliku otwiera C#, porównanie z nagłówkiem – `SourceConfigService.ColumnsFromFile`, wspólne z ekranem WPF), ekran WPF przez `WebUi.LegacyScreens` | – | `docs/zrodla-danych.md`, `docs/uprawnienia.md` |
+| Diagnostyka | `Diagnostics` | test stosu (runtime, pakiety, ścieżka, konto), połączenie z `PZLPROD`, migracje bazy – ekran webowy (`Services/DiagnosticsApi`, metody `Diagnostics.*`; logika wspólna z ekranem WPF – `Services/EnvironmentDiagnostics`), ekran WPF przez `WebUi.LegacyScreens` | – | rozdz. 8, `app/README.md` |
 | Nowy interfejs | `WebPreview` | ekran demonstracyjny ekranów webowych: mostek, zdarzenia, błędy, przejścia do ekranów WPF, katalog komponentów (bez danych biznesowych) | – | rozdz. 5.4 |
 
 Kontrola jakości (`META_Problem`; kontrole przebiegu – `RUN_Issue`) i dziennik zdarzeń nie są modułami – to mechanizmy wspólne (`Shared`),

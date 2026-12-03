@@ -13,8 +13,8 @@ const modules: Module[] = [
   { key: ModuleKeys.cam, label: 'CAM', icon: 'history', doc: 'estymacje WP, zatwierdzanie, wyniki EV' },
   { key: ModuleKeys.runs, label: 'Przebiegi', icon: 'pulse', doc: 'szablony przebiegów i reguły walidacji' },
   { key: ModuleKeys.masterData, label: 'Słowniki', icon: 'book', route: '/dictionaries', doc: 'słowniki globalne, struktura P1S' },
-  { key: ModuleKeys.administration, label: 'Administracja', icon: 'settings', doc: 'definicje źródeł, parsery, lokalizacje RABIT' },
-  { key: ModuleKeys.diagnostics, label: 'Diagnostyka', icon: 'activity', doc: 'test stosu, migracje bazy' },
+  { key: ModuleKeys.administration, label: 'Administracja', icon: 'settings', route: '/administration', doc: '' },
+  { key: ModuleKeys.diagnostics, label: 'Diagnostyka', icon: 'activity', route: '/diagnostics', doc: '' },
   { key: ModuleKeys.webPreview, label: 'Nowy interfejs', icon: 'sparkle', route: '/preview', doc: '' },
 ];
 

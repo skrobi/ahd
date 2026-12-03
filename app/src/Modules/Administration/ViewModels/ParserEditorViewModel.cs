@@ -6,7 +6,6 @@ using PzlEv.Modules.Administration.Services;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Models.Db;
 using PzlEv.Shared.Models.Sources;
-using PzlEv.Shared.Utils.Files;
 using PzlEv.Shared.Utils.Ui.Dialogs;
 using PzlEv.Shared.Utils.Ui.Mvvm;
 using Serilog;
@@ -189,26 +188,15 @@ public sealed class ParserEditorViewModel : ObservableObject
             return;
         try
         {
-            // Odczyt strumieniowy z dysku w tle – tylko nagłówek i początek pliku (duże pliki ACTUALS nie trafiają w całości do pamięci).
-            var data = await Busy.Run($"Odczyt kolumn pliku {Path.GetFileName(path)}…", () =>
-            {
-                var source = TabularFileReader.OpenFile(path);
-                return new TabularData(source.Headers, source.Rows().Take(200).ToList(), source.FileType, source.Sheet, source.Encoding, source.Delimiter);   // przykłady z początku pliku
-            });
-            var (added, missing) = SourceConfigService.CompareWithFile(Fields.Select(f => f.ToField()).ToList(), data.Headers);
-            foreach (var field in added)
+            // Odczyt strumieniowy z dysku w tle – tylko nagłówek i początek pliku; porównanie z polami – SourceConfigService (jak ekran webowy).
+            var current = Fields.Select(f => f.ToField()).ToList();
+            var columns = await Busy.Run($"Odczyt kolumn pliku {Path.GetFileName(path)}…", () =>
+                SourceConfigService.ColumnsFromFile(current, SourceConfigService.ReadSample(path), Path.GetFileName(path)));
+            foreach (var field in columns.Fields.Skip(Fields.Count))
                 Fields.Add(ParserFieldRowViewModel.From(field));
-            foreach (var row in Fields)
-            {
-                var index = data.Headers.ToList().FindIndex(h => string.Equals(h.Trim(), row.Column.Trim(), StringComparison.OrdinalIgnoreCase));
-                row.Sample = row.Column.Trim().Length == 0 ? ""
-                    : index < 0 ? "— brak kolumny w pliku —"
-                    : data.Rows.Select(r => index < r.Length ? r[index] : null).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "";
-            }
-            Message = $"Plik {Path.GetFileName(path)}{(data.Sheet is null ? "" : $" (arkusz {data.Sheet})")}: {data.Headers.Count} kolumn. " +
-                      (added.Count == 0 ? "Nowych kolumn brak. " : $"Nowe pola ({added.Count}): {string.Join(", ", added.Select(f => f.Column))} – sprawdź typy. ") +
-                      (missing.Count == 0 ? "" : $"Kolumn parsera nie ma w pliku: {string.Join(", ", missing.Select(f => f.Column))} – wyczyść „Kolumna w pliku” albo usuń pole. ") +
-                      "Zapisz parser.";
+            for (var i = 0; i < Fields.Count; i++)
+                Fields[i].Sample = columns.Samples[i];
+            Message = columns.Message;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

@@ -1,5 +1,7 @@
 import { RouterProvider, Routes, type Route } from './router/router';
+import { AdministrationScreen } from './screens/administration/AdministrationScreen';
 import { DashboardScreen } from './screens/dashboard/DashboardScreen';
+import { DiagnosticsScreen } from './screens/diagnostics/DiagnosticsScreen';
 import { DictionariesScreen } from './screens/dictionaries/DictionariesScreen';
 import { FormulasView } from './screens/dictionaries/formulas/FormulasView';
 import { P1sView } from './screens/dictionaries/p1s/P1sView';
@@ -17,7 +19,11 @@ import { ErrorBoundary, NotificationProvider } from './ui/components';
  * widoki ekranu to podtrasy. Nowy ekran: folder src/screens/<ekran>/ i wpis tutaj.
  */
 const routes: Route[] = [
+  { pattern: '/administration', render: () => <AdministrationScreen tab="definitions" /> },
+  { pattern: '/administration/parsers', render: () => <AdministrationScreen tab="parsers" /> },
+  { pattern: '/administration/locations', render: () => <AdministrationScreen tab="locations" /> },
   { pattern: '/dashboard', render: () => <DashboardScreen /> },
+  { pattern: '/diagnostics', render: () => <DiagnosticsScreen /> },
   { pattern: '/dictionaries', render: () => <DictionariesScreen /> },
   { pattern: '/dictionaries/formulas', render: () => <FormulasView /> },
   { pattern: '/dictionaries/p1s', render: () => <P1sView /> },

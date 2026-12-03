@@ -2,8 +2,10 @@
 // (JSON camelCase, wyliczenia jako tekst camelCase, daty ISO 8601). Nowy moduł dopisuje swoje typy w
 // osobnym pliku src/bridge/contracts/<moduł>.ts i dołącza je tutaj.
 import type { AcwpMethods } from './contracts/acwp';
+import type { AdministrationMethods } from './contracts/administration';
 import type { AppMethods, AppEvents } from './contracts/app';
 import type { DashboardMethods } from './contracts/dashboard';
+import type { DiagnosticsMethods } from './contracts/diagnostics';
 import type { DictionariesEvents, DictionariesMethods } from './contracts/dictionaries';
 import type { ImportEvents, ImportMethods } from './contracts/import';
 import type { ObjectivesMethods } from './contracts/objectives';
@@ -14,7 +16,7 @@ import type { RunDetailsMethods } from './contracts/runDetails';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 import type { WizardMethods } from './contracts/wizard';
 
-export type ApiMethods = AcwpMethods & AppMethods & DashboardMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & RunDetailsMethods & PreviewMethods & WizardMethods;
+export type ApiMethods = AcwpMethods & AdministrationMethods & AppMethods & DashboardMethods & DiagnosticsMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & RunDetailsMethods & PreviewMethods & WizardMethods;
 export type ApiEvents = AppEvents & DictionariesEvents & ImportEvents & ProjectsEvents & RunsEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;

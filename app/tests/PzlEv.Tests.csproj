@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <Compile Include="..\src\**\*.cs"
-             Exclude="..\src\obj\**;..\src\bin\**;..\src\**\Views\**;..\src\**\ViewModels\**;..\src\Shell\**;..\src\Shared\Utils\Ui\**;..\src\App.xaml.cs;..\src\Modules\*\*Module.cs;..\src\Modules\Diagnostics\**"
+             Exclude="..\src\obj\**;..\src\bin\**;..\src\**\Views\**;..\src\**\ViewModels\**;..\src\Shell\**;..\src\Shared\Utils\Ui\**;..\src\App.xaml.cs;..\src\Modules\*\*Module.cs"
              LinkBase="App" />
   </ItemGroup>
 

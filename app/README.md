@@ -383,9 +383,9 @@ app/
     ├── Modules/
     │   ├── MasterData/          Słowniki globalne (F1), podgląd struktury P1S (PZLPROD); ekran webowy – GlobalDictionaryScope, MasterDataApi, CasFormulasApi, P1sApi
     │   ├── Import/              Import RABIT (F2)
-    │   ├── Administration/      definicje źródeł, parsery, lokalizacje RABIT (F2)
+    │   ├── Administration/      definicje źródeł, parsery, lokalizacje RABIT (F2); ekran webowy – AdministrationApi (mostek Admin.*)
     │   ├── Dashboard/           Pulpit: import, źródła, słowniki, otwarte problemy, dziennik (z bazy)
-    │   ├── Diagnostics/         test stosu, konfiguracja środowiska, migracje, sprawdzenie PZLPROD
+    │   ├── Diagnostics/         test stosu, konfiguracja środowiska, migracje, sprawdzenie PZLPROD (EnvironmentDiagnostics); ekran webowy – DiagnosticsApi (mostek Diagnostics.*)
     │   ├── Projects/            Projekty (F4): kreator (ekran webowy – WizardApi, mostek Wizard.*), Performance Objectives, słowniki projektu, struktura, przebiegi projektu
     │   ├── Cam/                 moduł CAM (F11): estymacje WP dla Finansów (CamEstimates – propozycje w latach, wyliczenia, walidacja), zatwierdzanie (CamService), wyniki EV (CamResults); WP z modułu Projekty – kontrakt ICamWorkPackages (CamWorkPackagesSource)
     │   ├── Runs/                przebieg programu etapami wg szablonu (RunService, RunWorkflowEngine – bramki; reguły walidacji w SQL – Shared/Models/Pipeline/RunRules*, wykonanie SqlRunStore.RunRule); ekran Przebiegi – szablony i edytor reguł; panel przebiegu programu – etapy, macierz reguł, porównanie uruchomień (RunPanel, kontrakt IRunPanels, RunOverview); szczegóły przebiegu na zakładce Przebieg ekranu webowego (RunDetailsApi, mostek Runs.*); ekran „Przebiegi” – szablony w kafelkach, okno Kontrole (RunTemplateService, RunStepTile, RunChecks*); „Zmiany ACWP” – ekran webowy programu (AcwpChangesApi, mostek Acwp.*; obliczenia AcwpChanges) i okno WPF ekranu programu WPF (`WebUi.LegacyScreens`; AcwpChangesWindow, AcwpChartWindow)

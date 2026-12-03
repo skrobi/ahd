@@ -60,6 +60,35 @@ public sealed partial class SourceConfigService(ISourceConfigStore store, IJourn
         return (newFields, missing);
     }
 
+    /// <summary>
+    /// „Kolumny z pliku…”: wiersz nagłówków przykładowego pliku (ten sam odczyt co import) a pola parsera – kolumny bez pola dochodzą
+    /// jako nowe pola (tekst – sprawdź typ), przy każdym polu przykład wartości z pliku albo informacja o braku kolumny; Message – podsumowanie.
+    /// </summary>
+    public static ParserColumns ColumnsFromFile(IReadOnlyList<ParserField> fields, TabularData data, string fileName)
+    {
+        var (added, missing) = CompareWithFile(fields, data.Headers);
+        var all = fields.Concat(added).ToList();
+        var samples = all.Select(field =>
+        {
+            var index = data.Headers.ToList().FindIndex(h => string.Equals(h.Trim(), field.Column.Trim(), StringComparison.OrdinalIgnoreCase));
+            return field.Column.Trim().Length == 0 ? ""
+                : index < 0 ? "— brak kolumny w pliku —"
+                : data.Rows.Select(r => index < r.Length ? r[index] : null).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "";
+        }).ToList();
+        var message = $"Plik {fileName}{(data.Sheet is null ? "" : $" (arkusz {data.Sheet})")}: {data.Headers.Count} kolumn. " +
+                      (added.Count == 0 ? "Nowych kolumn brak. " : $"Nowe pola ({added.Count}): {string.Join(", ", added.Select(f => f.Column))} – sprawdź typy. ") +
+                      (missing.Count == 0 ? "" : $"Kolumn parsera nie ma w pliku: {string.Join(", ", missing.Select(f => f.Column))} – wyczyść „Kolumna w pliku” albo usuń pole. ") +
+                      "Zapisz parser.";
+        return new ParserColumns(all, samples, added.Count, message);
+    }
+
+    /// <summary>Przykładowy plik źródła – nagłówek i początek (200 wierszy; duże pliki ACTUALS nie trafiają w całości do pamięci).</summary>
+    public static TabularData ReadSample(string path)
+    {
+        var source = TabularFileReader.OpenFile(path);
+        return new TabularData(source.Headers, source.Rows().Take(200).ToList(), source.FileType, source.Sheet, source.Encoding, source.Delimiter);
+    }
+
     public IReadOnlyList<ParserRow> Parsers() => store.Parsers();
 
     public IReadOnlyList<ParserRow> ParserHistory(long parserId) => store.ParserHistory(parserId);
