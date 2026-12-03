@@ -39,7 +39,9 @@ export type RunTemplatesView = {
   actions: RunActionNames;
 };
 
-export type RunTemplateInput = { code: string; projectType: string; isActive: boolean; description: string; steps: RunStepView[] };
+/** Etap do zapisu (C# RunStepInput – bez Fixed: klocek predefiniowany rozpoznaje serwer; nieznane pole – błąd parametrów). */
+export type RunStepInput = Omit<RunStepView, 'fixed'>;
+export type RunTemplateInput = { code: string; projectType: string; isActive: boolean; description: string; steps: RunStepInput[] };
 export type RunRuleInput = { name: string; level: string; isActive: boolean; sql: string; resultTemplate: string; description: string };
 export type RunRuleTestView = { columns: string[]; rows: string[][]; descriptions: string[]; note: string; error: string | null };
 

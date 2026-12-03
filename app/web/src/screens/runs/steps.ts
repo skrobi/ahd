@@ -1,4 +1,4 @@
-import type { RunActionNames, RunStepView } from '../../bridge/contracts/runTemplates';
+import type { RunActionNames, RunStepInput, RunStepView } from '../../bridge/contracts/runTemplates';
 
 // Kafelek etapu szablonu (dotąd RunStepTileViewModel WPF): rodzaj etapu, bramka i zawartość kafelka. Zapis normalizuje C#
 // (RunTemplatesApi.Step).
@@ -76,4 +76,9 @@ export function move<T>(list: T[], index: number, delta: number): T[] {
   const [item] = next.splice(index, 1);
   next.splice(index + delta, 0, item!);
   return next;
+}
+
+/** Etap do RunTemplates.Save – tylko pola RunStepInput (C# odrzuca nieznane pola, np. „fixed”). */
+export function stepInput({ name, action, warningGate, approval, description, condition, notify, rules }: RunStepView): RunStepInput {
+  return { name, action, warningGate, approval, description, condition, notify, rules };
 }

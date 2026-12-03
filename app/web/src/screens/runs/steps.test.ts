@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunActionNames, RunStepView } from '../../bridge/contracts/runTemplates';
-import { canMove, gateText, insertStep, nextName, rulesWord, summary } from './steps';
+import { canMove, gateText, insertStep, nextName, rulesWord, stepInput, summary } from './steps';
 
 const a: RunActionNames = {
   import: 'Import źródeł', pin: 'Przypięcie stanu', checks: 'Kontrole', approval: 'Zatwierdzenie', approveActuals: 'Zatwierdzenie ACTUALS',
@@ -30,5 +30,13 @@ describe('kafelki szablonu przebiegu', () => {
     expect(canMove(steps, 1, -1)).toBe(false);
     expect(canMove(steps, 1, 1)).toBe(true);
     expect(nextName('Walidacja', ['walidacja', 'Walidacja 2'])).toBe('Walidacja 3');
+  });
+});
+
+describe('zapis etapu', () => {
+  it('bez pola „fixed” – C# RunStepInput odrzuca nieznane pola', () => {
+    const input = stepInput(step('Import źródeł', { fixed: true, rules: ['R1'] }));
+    expect(Object.keys(input).sort()).toEqual(['action', 'approval', 'condition', 'description', 'name', 'notify', 'rules', 'warningGate']);
+    expect(input.rules).toEqual(['R1']);
   });
 });

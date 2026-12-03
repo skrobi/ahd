@@ -3,7 +3,7 @@ import { bridge } from '../../bridge/bridge';
 import type { RunSaveResult, RunStepView, RunTemplatesView } from '../../bridge/contracts/runTemplates';
 import { Button, Modal } from '../../ui/components';
 import { SaveMessage, useConfigAction } from '../administration/SaveMessage';
-import { canMove, gateText, insertStep, kind, move, nextName, summary } from './steps';
+import { canMove, gateText, insertStep, kind, move, nextName, stepInput, summary } from './steps';
 
 export type TemplateDraft = {
   isNew: boolean;
@@ -58,7 +58,7 @@ export function TemplateEditor({ draft, data, onClose, onDone }: {
   const close = () => (dirty ? setConfirmClose(true) : onClose());
   const save = () =>
     void action.run(() => bridge().call('RunTemplates.Save', {
-      template: { code: t.code, projectType: t.projectType, isActive: t.isActive, description: t.description, steps: t.steps },
+      template: { code: t.code, projectType: t.projectType, isActive: t.isActive, description: t.description, steps: t.steps.map(stepInput) },
       isNew: t.isNew,
     }));
   const step = t.steps[selected];
