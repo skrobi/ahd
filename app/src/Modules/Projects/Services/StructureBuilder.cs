@@ -219,7 +219,25 @@ public static class StructureBuilder
         if (outside is not null)
             roots.Add(outside);
 
-        DictRow? AssignmentOf(Item item) => item.WpKey is null ? null : assignments.GetValueOrDefault(MappingKeys.Key(item.WpKey));
+        // Kod P1S = jeden WP: węzeł z tym samym kodem co przodek (np. wiersz grupy i jego pierwsze dziecko z tym samym Legacy WBS
+        // w Excelu PO) nie ma własnego przypisania – WP jest w najwyższym wierszu z tym kodem, niżej – WP nadrzędny (↑).
+        var sameCodeAs = new Dictionary<Item, string>();
+        void MarkSameCode(Item item, Dictionary<string, string> above)
+        {
+            var key = item.WpKey is null ? null : MappingKeys.Key(item.WpKey);
+            var added = key is not null && !above.ContainsKey(key);
+            if (key is not null && above.TryGetValue(key, out var name))
+                sameCodeAs[item] = name;
+            else if (added)
+                above[key!] = item.Name;
+            foreach (var child in item.Children)
+                MarkSameCode(child, above);
+            if (added)
+                above.Remove(key!);
+        }
+        foreach (var root in roots)
+            MarkSameCode(root, []);
+        DictRow? AssignmentOf(Item item) => item.WpKey is null || sameCodeAs.ContainsKey(item) ? null : assignments.GetValueOrDefault(MappingKeys.Key(item.WpKey));
 
         // Sumy poddrzewa (WP liczony raz), potem wiersze w kolejności drzewa.
         void Collect(Item item)
@@ -401,7 +419,8 @@ public static class StructureBuilder
                 Parts: ops.Parts, PartsDelivered: ops.PartsDelivered, NextDeliveryYear: ops.NextYear,
                 AcwpLabor: Actual(LaborMeasure), AcwpMaterial: Actual(MaterialMeasure), EtcCost: Sum(shown, EtcCost),
                 ProductionEtcHours: ops.Etc, UndeliveredByYear: ops.Undelivered, ProductionEtcByYear: ops.EtcByYear,
-                PlanStart: Date(ops.PlanStart), PlanFinish: Date(ops.PlanFinish), WpKey: item.WpKey, InheritedWp: inherited));
+                PlanStart: Date(ops.PlanStart), PlanFinish: Date(ops.PlanFinish), WpKey: item.WpKey, InheritedWp: inherited,
+                SameCodeAs: sameCodeAs.GetValueOrDefault(item)));
             foreach (var child in item.Children)
                 Emit(child, item.Id, depth + 1, ownWp ?? inherited);
         }

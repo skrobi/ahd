@@ -28,7 +28,7 @@ function pendingRow(node: PoNode): StructureRow {
   return {
     id: objectiveId(node.key), parentId: null, depth: 0, kind: 'objective', nodeKey: node.key, isVirtual: node.isVirtual, name: node.name, wbsElement: node.wbsElement,
     p1s: node.legacyWbs, note: null, isGreyed: false, wp: null, cam: null, costCategory: null, wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null,
-    wpKey: null, inheritedWp: null,
+    wpKey: null, inheritedWp: null, sameCodeAs: null,
   };
 }
 
@@ -203,6 +203,7 @@ export function wpBlocked(row: StructureRow): string | undefined {
   if (row.wp) return undefined;
   if (!row.wpKey) return 'Nowy węzeł – zapisz strukturę, potem zaznacz WP.';
   if (row.inheritedWp) return `Węzeł jest pod WP ${row.inheritedWp} – WP nadrzędny obejmuje poddrzewo.`;
+  if (row.sameCodeAs) return `Ten sam kod P1S (${row.wpKey}) co węzeł nadrzędny „${row.sameCodeAs}” – WP zaznacz w nim (kod P1S to jeden WP).`;
   if (row.wps.length > 0) return `W poddrzewie jest WP (${row.wps.slice(0, 3).join(', ')}${row.wps.length > 3 ? '…' : ''}) – jeden WP na ścieżce drzewa.`;
   return undefined;
 }

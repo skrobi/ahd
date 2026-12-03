@@ -77,7 +77,7 @@ function p1sValues(id: string, index: number, inherited: boolean): Record<string
 function base(id: string, parentId: string | null, depth: number, kind: 'objective' | 'p1s', name: string, extra: Partial<StructureRow> = {}): StructureRow {
   return {
     id, parentId, depth, kind, nodeKey: null, isVirtual: false, name, wbsElement: null, p1s: null, note: null, isGreyed: false, wp: null, cam: null, costCategory: null,
-    wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null, wpKey: null, inheritedWp: null, ...extra,
+    wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null, wpKey: null, inheritedWp: null, sameCodeAs: null, ...extra,
   };
 }
 

@@ -90,7 +90,10 @@ Powiązane: `docs/funkcjonalnosc.md` (F01 – kreator projektu), `docs/zrodla-da
   koszty i godziny węzła i dzieci sumują się do tego WP), więc pod nim nie zaznacza się WP, a nad WP – też nie (WP
   w poddrzewie). Kluczem WP w słowniku „WP i CAM” (kolumna „Element P1S”) jest kod P1S węzła, a węzeł bez kodu P1S (węzeł
   wirtualny, element CES bez `Legacy WBS`) ma **numer wirtualny `V-{NodeId}`** (`ObjectivesMapping.WpKeyOf`; NodeId
-  z globalnej sekwencji – unikalny, bez zmiany schematu). Węzeł jeszcze niezapisany nie ma numeru – WP po „Zapisz
+  z globalnej sekwencji – unikalny, bez zmiany schematu). **Kod P1S to jeden WP:** węzeł z tym samym kodem P1S co przodek
+  (np. wiersz grupy i jego pierwsze dziecko z tym samym `Legacy WBS` w Excelu PO) nie ma własnego WP – WP z tym kodem
+  pokazuje się tylko w najwyższym wierszu z kodem, niżej – jako WP nadrzędny (↑); zaznaczenie WP w takim wierszu jest
+  zablokowane z podpowiedzią „Ten sam kod P1S … co węzeł nadrzędny …” (`StructureRow.SameCodeAs`). Węzeł jeszcze niezapisany nie ma numeru – WP po „Zapisz
   strukturę”. Numer wirtualny należy do zakresu projektu (`P1sScope`). Zagnieżdżone WP sprzed tej reguły – brak „WP pod
   WP … – usuń jeden z nich”.
 - Element nakładki, pod którym i nad którym nie ma żadnego WP, jest brakiem w bazie analitycznej (kreator, krok 5).
@@ -162,7 +165,8 @@ i budżetem (`StructureBuilder`).
 - **WP** to znacznik wiersza (element P1S, węzeł nakładki, węzeł wirtualny), który wskażą finansiści: zaznaczony wiersz
   jest pakietem pracy i ma mieć koszty i budżet – z całym poddrzewem (rozdz. 4.1). Kodem nowego WP jest kod P1S wiersza,
   a bez kodu – numer wirtualny `V-{NodeId}` (WP zapisany już w słowniku zachowuje swój kod). WP nie jest osobnym poziomem
-  drzewa. Pod WP i nad WP znacznika nie można zaznaczyć – podpowiedź komórki podaje powód (`StructureEdits.WpBlocked`).
+  drzewa. Pod WP i nad WP znacznika nie można zaznaczyć, w wierszu z kodem P1S przodka – też nie (zaznacza się go w
+  najwyższym wierszu z tym kodem); podpowiedź komórki podaje powód (`StructureEdits.WpBlocked`).
 - **CAM** wybiera się z listy osób z wyszukiwaniem po fragmencie USRID albo imienia i nazwiska (słownik Osoby wczytywany
   z HR – `docs/slowniki.md`, rozdz. 2; ta sama lista co w tabeli słownika): zapisywany jest USRID, wyświetlane imię
   i nazwisko. CAM zapisany spoza słownika jest na liście pod swoją wartością.

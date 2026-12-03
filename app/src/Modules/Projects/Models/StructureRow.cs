@@ -18,7 +18,8 @@ namespace PzlEv.Modules.Projects.Models;
 /// niedostarczone vAPD według roku dostawy w walucie projektu, ProductionEtcByYear – ETC z produkcji według planowanego roku
 /// poniesienia (vAHDD R; 0 – bez roku), PlanStart / PlanFinish – MIN / MAX DATA_PLAN operacji (propozycja estymacji CAM).
 /// WpKey – klucz WP wiersza w „WP i CAM” (kod P1S, a węzeł bez kodu – numer wirtualny V-NodeId); InheritedWp – WP
-/// najbliższego przodka (WP nadrzędny obejmuje poddrzewo – w poddrzewie nie ustawia się kolejnego WP).
+/// najbliższego przodka (WP nadrzędny obejmuje poddrzewo – w poddrzewie nie ustawia się kolejnego WP); SameCodeAs – nazwa
+/// przodka z tym samym kodem P1S (kod = jeden WP – WP tylko w najwyższym wierszu z kodem, ten wiersz go nie ma).
 /// CamEstimate / CamTone – estymacja CAM WP w bieżącym cyklu (ProjectService.WithCamEstimates): opis statusu i kolor wiersza.
 /// </summary>
 public sealed record StructureRow(
@@ -82,7 +83,8 @@ public sealed record StructureRow(
     string? CamEstimate = null,
     string? CamTone = null,
     string? WpKey = null,
-    string? InheritedWp = null)
+    string? InheritedWp = null,
+    string? SameCodeAs = null)
 {
     // Wskaźniki EVM (docs/performance-objectives.md, rozdz. 4.2) – z wartości wiersza; brak danych albo dzielenie przez 0 – null.
 

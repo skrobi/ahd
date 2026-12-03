@@ -6,7 +6,7 @@ import { composeRows, wpBlocked, display, parseCheck, parseDate, parseNumber, pa
 const row = (id: string, parentId: string | null, kind: 'objective' | 'p1s', name: string, extra: Partial<StructureRow> = {}): StructureGridRow => ({
   row: {
     id, parentId, depth: 0, kind, nodeKey: kind === 'objective' ? Number(id.slice(3)) : null, isVirtual: false, name, wbsElement: null, p1s: null, note: null, isGreyed: false,
-    wp: null, cam: null, costCategory: null, wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null, wpKey: null, inheritedWp: null, ...extra,
+    wp: null, cam: null, costCategory: null, wps: [], gap: null, hasChildren: false, status: null, camEstimate: null, camTone: null, wpKey: null, inheritedWp: null, sameCodeAs: null, ...extra,
   },
   editable: ['Name'],
 });
@@ -59,13 +59,14 @@ describe('tabela struktury – tryb edycji i nowe elementy z ACTUALS', () => {
     expect(find(composeRows(rows, null, tree, true), 'po:1')!.editable).not.toContain('WbsElement');
   });
 
-  it('WP: blokada pod WP przodka, przy WP w poddrzewie i w niezapisanym węźle', () => {
+  it('WP: blokada pod WP przodka, przy WP w poddrzewie, przy kodzie przodka i w niezapisanym węźle', () => {
     const r = (extra: Partial<StructureRow>) => row('po:9', null, 'objective', 'X', extra).row;
     expect(wpBlocked(r({ wpKey: 'V-9' }))).toBeUndefined();
     expect(wpBlocked(r({ wpKey: 'V-9', wp: 'V-9', wps: ['V-9'] }))).toBeUndefined();
     expect(wpBlocked(r({ wpKey: null }))).toMatch(/zapisz strukturę/);
     expect(wpBlocked(r({ wpKey: 'A.1', inheritedWp: 'V-2' }))).toMatch(/pod WP V-2/);
     expect(wpBlocked(r({ wpKey: 'V-9', wps: ['A.1', 'A.2'] }))).toMatch(/W poddrzewie jest WP \(A.1, A.2\)/);
+    expect(wpBlocked(r({ wpKey: 'AC.6', sameCodeAs: 'Kabina' }))).toMatch(/Ten sam kod P1S \(AC.6\) co węzeł nadrzędny „Kabina”/);
   });
 });
 

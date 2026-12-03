@@ -75,16 +75,18 @@ public static class StructureEdits
     /// <summary>
     /// WP na każdym poziomie (docs/performance-objectives.md, rozdz. 4.1): wiersz z kluczem WP (kod P1S albo numer
     /// wirtualny węzła) może mieć WP, gdy na jego ścieżce nie ma innego WP – ani u przodka (WP nadrzędny obejmuje
-    /// poddrzewo), ani w poddrzewie. Wiersz z własnym WP – zawsze (zmiana CAM, odznaczenie).
+    /// poddrzewo), ani w poddrzewie. Wiersz z własnym WP – zawsze (zmiana CAM, odznaczenie). Wiersz z tym samym kodem P1S co
+    /// przodek (SameCodeAs) – nie: kod to jeden WP, zaznacza się go w najwyższym wierszu z tym kodem.
     /// </summary>
     public static bool CanHaveWp(StructureRow row) =>
-        row.WpKey is not null && (row.Wp is not null || (row.InheritedWp is null && row.Wps.Count == 0));
+        row.WpKey is not null && (row.Wp is not null || (row.InheritedWp is null && row.Wps.Count == 0 && row.SameCodeAs is null));
 
     /// <summary>Powód, dla którego wiersz nie może mieć WP (podpowiedź / komunikat); null – może.</summary>
     public static string? WpBlocked(StructureRow row) =>
         CanHaveWp(row) ? null
         : row.WpKey is null ? "Nowy węzeł – zapisz strukturę, potem zaznacz WP."
         : row.InheritedWp is not null ? $"Węzeł jest pod WP {row.InheritedWp} – WP nadrzędny obejmuje poddrzewo."
+        : row.SameCodeAs is not null ? $"Ten sam kod P1S ({row.WpKey}) co węzeł nadrzędny „{row.SameCodeAs}” – WP zaznacz w nim (kod P1S to jeden WP)."
         : $"W poddrzewie jest WP ({string.Join(", ", row.Wps.Take(3))}{(row.Wps.Count > 3 ? "…" : "")}) – jeden WP na ścieżce drzewa.";
 
     /// <summary>Nazwa kolumny słownika dla kolumny tabeli.</summary>

@@ -28,6 +28,8 @@ export type StructureRow = {
   wpKey: string | null;
   /** WP przodka (jeden WP na ścieżce drzewa) – pod nim nie zaznacza się WP. */
   inheritedWp: string | null;
+  /** Nazwa przodka z tym samym kodem P1S – kod to jeden WP, zaznaczany w najwyższym wierszu z kodem; ten wiersz go nie ma. */
+  sameCodeAs: string | null;
   [column: string]: unknown;
 };
 

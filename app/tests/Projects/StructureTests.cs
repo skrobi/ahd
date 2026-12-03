@@ -809,4 +809,24 @@ public sealed class StructureTests
         Assert.Equal(current.Nodes.Count + 3, tree.Nodes.Count);
         Assert.Equal(0, ProjectService.AddNew(tree, imported).Added);
     }
+
+    [Fact]
+    public void Same_p1s_code_as_ancestor_is_one_wp_marked_only_in_the_topmost_row()
+    {
+        // 4D06WP.RA i jego pierwsze dziecko 4D06WP.01 mają ten sam Legacy WBS AC-CAB.6.38 (jak w Excelu PO).
+        var structure = ProjectService.Structure(Objectives(), Inputs(), [Wp("AC-CAB.6.38", "AC-CAB.6.38")], []);
+        var parent = Of(structure, "4D06WP.RA");
+        var child = Of(structure, "4D06WP.01");
+        Assert.Equal(("AC-CAB.6.38", (string?)null), (parent.Wp, parent.SameCodeAs));
+        Assert.Equal(((string?)null, "AC-CAB.6.38", parent.Name), (child.Wp, child.InheritedWp, child.SameCodeAs));
+        Assert.Empty(child.Wps);
+        Assert.DoesNotContain("WP pod WP", child.Gap ?? "");
+        Assert.Equal(["AC-CAB.6.38"], structure.Rows.Where(r => r.Wp is not null).Select(r => r.Wp));
+        Assert.False(StructureEdits.CanHaveWp(child));
+
+        // Bez WP w węźle nadrzędnym – dziecko z jego kodem też nie dostaje własnego WP (podpowiedź: zaznacz w nadrzędnym).
+        var empty = ProjectService.Structure(Objectives(), Inputs(), [], []);
+        Assert.True(StructureEdits.CanHaveWp(Of(empty, "4D06WP.RA")));
+        Assert.StartsWith("Ten sam kod P1S (AC-CAB.6.38) co węzeł nadrzędny", StructureEdits.WpBlocked(Of(empty, "4D06WP.01")));
+    }
 }
