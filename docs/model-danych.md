@@ -533,6 +533,10 @@ przebiegu). Wymaga aplikacji 0.64.0.
 koszt elementu WBS z danych uruchomienia (tabela „ev”) przypisany do WP, CAM i Cost Category jak w strukturze programu; `Wp` NULL –
 koszt bez przypisania, `Gap` – powód. Usunięcie programu usuwa jego wiersze. Wymaga aplikacji 0.65.0.
 
+**Migracja `sql/mssql/060_naprawa_057.sql`:** naprawa bazy, w której migrację 057 wykonano w pierwszej wersji (bez
+`DICT_RunStep.Notify` i `CAM_Estimate.ActualStart` / `ActualFinish` – błąd „Invalid column name 'Notify'” przy szablonach
+przebiegów i estymacjach CAM): brakujące kolumny są dodawane; w bazie z pełną 057 – bez zmian. Wymaga aplikacji 0.65.0.
+
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód
 braku danych (źródło bez parsera).
