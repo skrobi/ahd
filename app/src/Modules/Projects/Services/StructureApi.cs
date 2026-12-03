@@ -167,11 +167,12 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
             var errors = result.Issues.Where(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error).Select(i => i.Message).Take(3).ToList();
             return new ProjectActionResult(result.Errors == 0, $"Import źródeł programu #{result.BatchId}: {result.Summary}" + (errors.Count > 0 ? $" – {string.Join("; ", errors)}" : ""));
         });
-        router.Register<AcwpChangesWebRequest, ProjectActionResult>("Projects.ShowAcwpChanges", (request, _) =>
+        // Zakres ekranu „Zmiany ACWP” (Acwp.* – moduł Przebiegi) z komórki ACWP wiersza struktury.
+        router.Register<AcwpChangesWebRequest, AcwpScopeView>("Projects.AcwpScope", (request, _) =>
         {
             var session = Loaded(request.Code);
-            if (service.AcwpChanges is not { } window)
-                return Task.FromResult(new ProjectActionResult(false, "Okno „Zmiany ACWP” niedostępne – moduł Przebiegi nie jest uruchomiony."));
+            if (service.AcwpChanges is null)
+                throw new BridgeException("Unavailable", "„Zmiany ACWP” niedostępne – moduł Przebiegi nie jest uruchomiony.");
             var rows = session.Structure!.Rows;
             var row = rows.FirstOrDefault(r => r.Id == request.RowId) ?? throw new BridgeException("Stale", "Wiersza nie ma już w strukturze – odśwież tabelę.");
             var kind = request.Column switch
@@ -183,8 +184,7 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
                 _ => throw new BridgeException(BridgeErrorCodes.InvalidParams, "Kolumna ACWP: Acwp, AcwpLabor, AcwpMaterial, AcwpOther"),
             };
             var elements = WbsElementsOf(rows, row);
-            Ui.ShowAcwp(window, new Shared.Utils.Data.AcwpChangesRequest(Code(request.Code), kind, elements.Count == 0 ? null : elements, Scope: row.Name));
-            return Task.FromResult(new ProjectActionResult(true, $"Otwarto „Zmiany ACWP” – {row.Name}."));
+            return Task.FromResult(new AcwpScopeView(kind, elements.Count == 0 ? null : elements.ToList(), row.Name));
         });
     }
 

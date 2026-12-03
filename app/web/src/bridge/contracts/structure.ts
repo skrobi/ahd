@@ -91,6 +91,6 @@ export type StructureMethods = {
   'Projects.ReadObjectivesFile': { params: { code: string; mode: 'add' | 'replace'; nodes: PoNode[] }; result: ObjectivesFileResult };
   /** Import źródeł (logowanie i pobranie ACTUALS / P1S) – okno logowania otwiera C#. */
   'Projects.ImportSources': { params: { code: string }; result: ProjectActionResult };
-  /** Okno „Zmiany ACWP” dla wiersza (kolumny Acwp, AcwpLabor, AcwpMaterial, AcwpOther). */
-  'Projects.ShowAcwpChanges': { params: { code: string; rowId: string; column: string }; result: ProjectActionResult };
+  /** Zakres ekranu „Zmiany ACWP” z komórki wiersza (kolumny Acwp, AcwpLabor, AcwpMaterial, AcwpOther): rodzaj, elementy WBS z poddrzewem. */
+  'Projects.AcwpScope': { params: { code: string; rowId: string; column: string }; result: { kind: string | null; wbsElements: string[] | null; scope: string } };
 };

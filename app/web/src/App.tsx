@@ -4,6 +4,7 @@ import { DictionariesScreen } from './screens/dictionaries/DictionariesScreen';
 import { FormulasView } from './screens/dictionaries/formulas/FormulasView';
 import { P1sView } from './screens/dictionaries/p1s/P1sView';
 import { ImportScreen } from './screens/import/ImportScreen';
+import { AcwpScreen } from './screens/projects/acwp/AcwpScreen';
 import { ProjectScreen } from './screens/projects/ProjectScreen';
 import { ProjectsScreen } from './screens/projects/ProjectsScreen';
 import { PreviewScreen } from './screens/preview/PreviewScreen';
@@ -29,6 +30,7 @@ const routes: Route[] = [
   { pattern: '/projects/:code/dictionaries', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="dictionaries" /> },
   { pattern: '/projects/:code/configuration', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="configuration" /> },
   { pattern: '/projects/:code/run', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="run" /> },
+  { pattern: '/projects/:code/acwp', render: ({ code }) => <AcwpScreen code={code ?? ''} /> },
   { pattern: '/projects/:code/folders', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="folders" /> },
   { pattern: '/preview', render: () => <PreviewScreen view="overview" /> },
   { pattern: '/preview/:view', render: ({ view }) => <PreviewScreen view={view ?? 'overview'} /> },

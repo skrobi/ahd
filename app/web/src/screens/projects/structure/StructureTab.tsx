@@ -5,7 +5,9 @@ import type { ObjectivesIssue } from '../../../bridge/contracts/objectives';
 import type { NewElementCandidate, StructureColumn, StructureFileSummary, StructureView } from '../../../bridge/contracts/structure';
 import { useUserSetting } from '../../../settings/userSettings';
 import { Alert, Button, LoadingIndicator, Menu, MenuButton, Modal, SearchInput, StatusBadge, useNotify, type MenuItem } from '../../../ui/components';
+import { navigate } from '../../../router/router';
 import { plural } from '../../dashboard/dashboard';
+import { setAcwpEntry } from '../acwp/acwp';
 import { addNode, canMove, children, dropTarget, group, localIssues, moveNodes, newKey, outdent, removeNodes, shift, updateNode, virtualNode } from '../objectives/tree';
 import { useObjectivesDraft } from '../objectives/useObjectivesDraft';
 import type { Tree } from '../objectives/tree';
@@ -307,11 +309,12 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
       notify({ tone: r.done ? 'ok' : 'warning', title: 'Import źródeł', message: r.message });
       if (r.done) await load();
     });
+  // „Zmiany ACWP” – ekran /projects/<kod>/acwp z zakresem komórki (rodzaj kolumny, elementy WBS wiersza z poddrzewem).
   const showAcwp = (row: GridRow, column: string) =>
     runFile('Zmiany ACWP', async () => {
-      const r = await bridge().call('Projects.ShowAcwpChanges', { code, rowId: row.id, column });
-      if (!r.done) notify({ tone: 'info', title: 'Zmiany ACWP', message: r.message });
-      else setNotice(r.message);
+      const scope = await bridge().call('Projects.AcwpScope', { code, rowId: row.id, column });
+      setAcwpEntry(code, { ...scope, from: 'structure' });
+      navigate(`/projects/${encodeURIComponent(code)}/acwp`);
     });
 
   const saveStructure = async () => {

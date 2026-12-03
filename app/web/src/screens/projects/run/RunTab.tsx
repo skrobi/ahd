@@ -6,6 +6,8 @@ import { Alert, Button, LoadingIndicator, useNotify } from '../../../ui/componen
 import { formatDateTime, formatNumber } from '../../../ui/format';
 import { Icon } from '../../../ui/icons';
 import { plural } from '../../dashboard/dashboard';
+import { navigate } from '../../../router/router';
+import { setAcwpEntry } from '../acwp/acwp';
 import { ACTION_TEXT, brief, compareLine, confirmLabel, groupProblems, stepState, type Brief } from './runBrief';
 import './run.css';
 
@@ -136,6 +138,15 @@ function Assistant({ view, brief: b, onPin, onReload }: { view: RunScreen; brief
             <Button variant="ghost" icon="play" busy={busy} onClick={() => void act(() => bridge().call('Projects.StartRun', { code: view.code }))}
               title="Nowe uruchomienie: od początku, na najnowszych danych">
               Nowe uruchomienie
+            </Button>
+          )}
+          {pin && (
+            <Button variant="ghost" icon="history" title="Co zmieniło się w ACWP względem poprzedniego okresu – od ogółu do linii ACTUALS"
+              onClick={() => {
+                setAcwpEntry(view.code, { pinId: pin.isLatest ? null : pin.pinId, from: 'run' });
+                navigate(`/projects/${encodeURIComponent(view.code)}/acwp`);
+              }}>
+              Zmiany ACWP
             </Button>
           )}
           <span className="ui-grow" />

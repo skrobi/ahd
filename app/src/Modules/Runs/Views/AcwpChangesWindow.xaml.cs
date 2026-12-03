@@ -60,8 +60,11 @@ public sealed class AcwpTreeLabelWidth : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>Kontrakt IAcwpChanges – okno „Zmiany ACWP” dla ekranu programu (struktura).</summary>
+/// <summary>Kontrakt IAcwpChanges – okno „Zmiany ACWP” (ekran WPF) i mostek ekranu webowego (AcwpChangesApi).</summary>
 public sealed class AcwpChangesLauncher(IRunStore store, Func<IProjectProcessSource?> processes) : IAcwpChanges
 {
     public void Show(AcwpChangesRequest request) => AcwpChangesWindow.Open(store, processes, request);
+
+    public void Register(PzlEv.Shared.Utils.Web.BridgeRouter router, Func<string, string, string?> saveExcel) =>
+        new AcwpChangesApi(AcwpData.From(store, processes), saveExcel).Register(router);
 }

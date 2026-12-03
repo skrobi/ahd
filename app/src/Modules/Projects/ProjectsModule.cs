@@ -88,8 +88,7 @@ public sealed class ProjectsModule : IModule
         var structure = new StructureApi(service, new StructureUi(
             (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
             title => dispatcher.Invoke(() => dialogs.OpenExcel(title)),
-            import => dispatcher.InvokeAsync(import.SignIn).Task.Unwrap(),
-            (window, request) => dispatcher.Invoke(() => window.Show(request))));
+            import => dispatcher.InvokeAsync(import.SignIn).Task.Unwrap()));
         var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe, service.ValidateObjectives, (code, tree) =>
         {
             var saved = service.SaveObjectives(code, tree);
@@ -112,6 +111,8 @@ public sealed class ProjectsModule : IModule
             objectives.Register(router);
             dictionaries.Register(router);
             dictionaryScope.Register(router);
+            // „Zmiany ACWP” (/projects/<kod>/acwp) – mostek modułu Przebiegi.
+            service.AcwpChanges?.Register(router, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)));
         });
         var host = new Grid { Children = { web, wpf } };
 

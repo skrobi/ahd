@@ -1,6 +1,7 @@
 // Typowane kontrakty mostka: metoda → parametry i wynik, zdarzenie → treść. Odpowiadają rekordom C#
 // (JSON camelCase, wyliczenia jako tekst camelCase, daty ISO 8601). Nowy moduł dopisuje swoje typy w
 // osobnym pliku src/bridge/contracts/<moduł>.ts i dołącza je tutaj.
+import type { AcwpMethods } from './contracts/acwp';
 import type { AppMethods, AppEvents } from './contracts/app';
 import type { DashboardMethods } from './contracts/dashboard';
 import type { DictionariesEvents, DictionariesMethods } from './contracts/dictionaries';
@@ -11,7 +12,7 @@ import type { ProjectsEvents, ProjectsMethods } from './contracts/projects';
 import type { RunsEvents, RunsMethods } from './contracts/runs';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 
-export type ApiMethods = AppMethods & DashboardMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & PreviewMethods;
+export type ApiMethods = AcwpMethods & AppMethods & DashboardMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & PreviewMethods;
 export type ApiEvents = AppEvents & DictionariesEvents & ImportEvents & ProjectsEvents & RunsEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;

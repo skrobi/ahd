@@ -177,7 +177,11 @@ export const structureMocks: Record<string, MockHandler> = {
     return { done: true, message: 'Dołożono 1 elementów – zapisz strukturę.', nodes: [...nodes, added], added: 1 };
   },
   'Projects.ImportSources': () => ({ done: true, message: 'Import źródeł programu #412: ACTUALS 2 pliki, P1S 1 plik – bez błędów.', path: null }),
-  'Projects.ShowAcwpChanges': (params) => ({ done: true, message: `Otwarto „Zmiany ACWP” – ${(params as { rowId: string }).rowId} (w aplikacji osobne okno).`, path: null }),
+  'Projects.AcwpScope': (params) => {
+    const { column, rowId } = params as { rowId: string; column: string };
+    const kind = ({ AcwpLabor: 'Hours', AcwpMaterial: 'Materials', AcwpOther: 'Other' } as Record<string, string>)[column] ?? null;
+    return { kind, wbsElements: ['AC-I39.1.01.01', 'AC-I39.1.01.02'], scope: `wiersz ${rowId}` };
+  },
 };
 
 function wpKeyOf(code: string, rowId: string): string | null {
