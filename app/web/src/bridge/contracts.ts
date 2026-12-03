@@ -4,6 +4,7 @@
 import type { AcwpMethods } from './contracts/acwp';
 import type { AdministrationMethods } from './contracts/administration';
 import type { AppMethods, AppEvents } from './contracts/app';
+import type { CamMethods } from './contracts/cam';
 import type { DashboardMethods } from './contracts/dashboard';
 import type { DiagnosticsMethods } from './contracts/diagnostics';
 import type { DictionariesEvents, DictionariesMethods } from './contracts/dictionaries';
@@ -17,7 +18,7 @@ import type { RunTemplatesMethods } from './contracts/runTemplates';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 import type { WizardMethods } from './contracts/wizard';
 
-export type ApiMethods = AcwpMethods & AdministrationMethods & AppMethods & DashboardMethods & DiagnosticsMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & RunDetailsMethods & RunTemplatesMethods & PreviewMethods & WizardMethods;
+export type ApiMethods = AcwpMethods & AdministrationMethods & AppMethods & CamMethods & DashboardMethods & DiagnosticsMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & RunDetailsMethods & RunTemplatesMethods & PreviewMethods & WizardMethods;
 export type ApiEvents = AppEvents & DictionariesEvents & ImportEvents & ProjectsEvents & RunsEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;

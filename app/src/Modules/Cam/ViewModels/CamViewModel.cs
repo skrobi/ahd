@@ -1,21 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-using PzlEv.Modules.Cam.Models;
 using PzlEv.Modules.Cam.Services;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Utils.Data;
-using PzlEv.Shared.Utils.Files;
 using PzlEv.Shared.Utils.Ui.Mvvm;
 using Serilog;
 
 namespace PzlEv.Modules.Cam.ViewModels;
-
-/// <summary>Wiersz listy zadań cyklu: status (Tone – kolor pigułki), WP, czego brakuje, stan, ETC, akcja.</summary>
-public sealed record CamWorkRow(CamWorkItem Item, string Status, string Tone, string Name, string Code, string Missing, string State, string EtcHours,
-    string EtcMaterial, string Action, bool ToDo);
-
-/// <summary>Wiersz postępu estymacji (program albo CAM): wymagane WP, zatwierdzone, wysłane, u CAM-a, brak, % zatwierdzonych; Tone – kolor %.</summary>
-public sealed record CamProgressRow(string Name, int Required, int Approved, int Sent, int AtCam, int Missing, string Percent, string Tone);
 
 /// <summary>
 /// Ekran modułu CAM (docs/funkcjonalnosc.md; tasks/F11.3–F11.5): Estymacje – lista zadań cyklu i formularz WP (wprowadzanie dla
@@ -84,9 +75,7 @@ public sealed class CamViewModel : ObservableObject
         }
     }
 
-    public string CycleText => _cycle is null ? ""
-        : $"Cykl: zamknięcie okresu {_cycle.Period}" + (_cycle.Deadline is { } d ? $" · termin {d:yyyy-MM-dd}" : " · termin – brak tygodnia zamykającego w kalendarzu")
-          + (_weekly is { } w ? $" · programy tygodniowe: tydzień {w.Period}" + (w.Deadline is { } wd ? $", termin {wd:yyyy-MM-dd}" : "") : "");
+    public string CycleText => CamScreen.CycleText(_cycle, _weekly);
 
     public string ProgressText { get; private set; } = "";
 
@@ -166,10 +155,8 @@ public sealed class CamViewModel : ObservableObject
 
     private void ShowWorklist(IReadOnlyList<CamWorkItem> items)
     {
-        _allRows = items.Select(ToRow).ToList();
-        var ready = items.Count(i => i.Estimate.Status is CamStatuses.Sent or CamStatuses.Approved);
-        ProgressText = $"{ready} z {items.Count} WP gotowe (wysłane albo zatwierdzone) · " +
-                       string.Join(" · ", items.GroupBy(i => i.Estimate.Status).OrderBy(g => CamStatuses.Order(g.Key)).Select(g => $"{g.Key.ToLowerInvariant()}: {g.Count()}"));
+        _allRows = items.Select(CamScreen.Row).ToList();
+        ProgressText = CamScreen.ProgressText(items);
         OnPropertyChanged(nameof(ProgressText));
         ShowRows();
     }
@@ -197,12 +184,7 @@ public sealed class CamViewModel : ObservableObject
                 return;
             ShowWorklist(items);
             Results.Load(wps);
-            if (wps.Count == 0)
-                Status = $"{cam.Label} nie ma WP w programach.";
-            else if (wps.Select(w => w.DataNote).OfType<string>().FirstOrDefault() is { } note)
-                Status = $"Dane niepełne: {note}";
-            else
-                Status = "";
+            Status = CamScreen.LoadStatus(cam, wps);
         });
     }
 
@@ -211,35 +193,6 @@ public sealed class CamViewModel : ObservableObject
         Rows.Clear();
         foreach (var row in _allRows.Where(r => !_onlyToDo || r.ToDo))
             Rows.Add(row);
-    }
-
-    private static CamWorkRow ToRow(CamWorkItem item)
-    {
-        var e = item.Estimate;
-        var tone = e.Status switch
-        {
-            CamStatuses.Returned => "crit",
-            CamStatuses.ToDo => "warn",
-            CamStatuses.Draft => "stale",
-            CamStatuses.Sent => "info",
-            _ => "ok",
-        };
-        var state = e.Status switch
-        {
-            CamStatuses.Returned => $"Zwrócona {e.ReviewedAt?.LocalDateTime:yyyy-MM-dd} ({e.ReviewedBy}): {e.ReviewNote}",
-            CamStatuses.ToDo => "Brak estymacji w tym cyklu – propozycja systemu do potwierdzenia albo zmiany.",
-            CamStatuses.Draft => $"Szkic zapisany {e.UpdatedAt?.LocalDateTime:yyyy-MM-dd HH:mm} – niewysłany.",
-            CamStatuses.Sent => $"Wysłana {e.SubmittedAt?.LocalDateTime:yyyy-MM-dd} – czeka na analityka.",
-            _ => $"Zatwierdzona {e.ReviewedAt?.LocalDateTime:yyyy-MM-dd} ({e.ReviewedBy}) – w EV.",
-        };
-        var missing = string.Join(" · ", item.Checklist.Select(c => c.Done ? $"{c.Item} ✓" : c.Item));
-        var hasMaterial = item.Checklist.Any(c => c.Item == "Materiały");
-        return new CamWorkRow(item, e.Status, tone, item.Wp.Name, $"{item.Wp.Wp} · {item.Wp.Project} · {(item.Wp.Production ? "produkcyjny (AHD)" : "bez harmonogramu")}",
-            hasMaterial ? missing : missing + " · materiały – brak w WP", state,
-            PolishNumber.ToDisplay(Math.Round(e.Total(CamLineKinds.Hours), 0), 0) + " h",
-            hasMaterial ? $"{PolishNumber.ToDisplay(Math.Round(e.Total(CamLineKinds.Material), 0), 0)} {item.Wp.Currency}" : "—",
-            e.Status switch { CamStatuses.Returned => "Popraw", CamStatuses.ToDo => "Uzupełnij", CamStatuses.Draft => "Kontynuuj", _ => "Podgląd" },
-            CamStatuses.Editable(e.Status));
     }
 
     private async Task OpenRow(CamWorkRow? row)
@@ -272,22 +225,8 @@ public sealed class CamViewModel : ObservableObject
             var cycle = _cycle ?? await Busy.Run("Cykl…", () => _service.Cycle());
             var review = await Busy.Run("Postęp estymacji – struktury programów…", () => _service.Progress(cycle));
             _progressCycle = cycle.Period;
-            static CamProgressRow Row(string name, IReadOnlyList<CamReviewItem> items)
-            {
-                var review = new CamReview(new CamCycle("", null), items);
-                var share = review.Required == 0 ? (decimal?)null : review.Approved * 100m / review.Required;
-                return new CamProgressRow(name, review.Required, review.Approved, review.Sent, review.AtCam, review.Missing,
-                    share is { } p ? $"{Math.Round(p, 0)}%" : "—", share is null ? "" : share == 100 ? "ok" : share >= 50 ? "warn" : "crit");
-            }
-            var required = review.Items.Where(i => i.Required).ToList();
-            ProgressByProgram = [.. required.GroupBy(i => i.Project, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key).Select(g => Row(g.Key, g.ToList())),
-                Row("Razem", required)];
-            ProgressByCam = [.. required.GroupBy(i => i.Cam, StringComparer.OrdinalIgnoreCase)
-                .Select(g => Row(_cams.FirstOrDefault(c => string.Equals(c.Code, g.Key, StringComparison.OrdinalIgnoreCase))?.Label ?? g.Key, g.ToList()))
-                .OrderBy(r => r.Name, StringComparer.CurrentCulture)];
-            ProgressSummary = review.Summary.Replace($"Estymacje CAM {cycle.Period}", $"Wszystkie programy, cykl {cycle.Period}") +
-                              (review.Overdue(DateOnly.FromDateTime(DateTime.Today)) ? " · termin minął" : "") +
-                              ". Decyzje (zatwierdź, zwróć, otwórz ponownie) – etap „Estymacje CAM” w przebiegu programu.";
+            var progress = CamScreen.Progress(review, cycle, _cams, DateOnly.FromDateTime(DateTime.Today));
+            (ProgressByProgram, ProgressByCam, ProgressSummary) = (progress.ByProgram, progress.ByCam, progress.Summary);
             OnPropertyChanged(nameof(ProgressByProgram));
             OnPropertyChanged(nameof(ProgressByCam));
             OnPropertyChanged(nameof(ProgressSummary));

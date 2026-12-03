@@ -68,9 +68,6 @@ public sealed class YearRowViewModel(EstimateEditorViewModel owner, char kind, i
     }
 }
 
-/// <summary>Kafelek „Co trafi do Finansów” albo pozycja punktu odniesienia (Tone: "", "ok", "warn", "crit").</summary>
-public sealed record SummaryTile(string Label, string Value, string Tone = "");
-
 /// <summary>
 /// Formularz estymacji WP (docs/funkcjonalnosc.md, moduł CAM): 1 daty prognozy, 2 godziny w latach, 3 materiały w latach,
 /// 4 uzasadnienie i wysyłka z podsumowaniem dla Finansów; punkt odniesienia i historia. Zapis – rodzic (CamViewModel).
@@ -100,18 +97,8 @@ public sealed class EstimateEditorViewModel : ObservableObject
             Hours.Add(new YearRowViewModel(this, CamLineKinds.Hours, line.Year, line.Proposal, line.Value));
         foreach (var line in estimate.Of(CamLineKinds.Material))
             Materials.Add(new YearRowViewModel(this, CamLineKinds.Material, line.Year, line.Proposal, line.Value));
-        History = history.Select(h => $"{h.At.LocalDateTime:yyyy-MM-dd HH:mm} · {h.By} · {h.Status}: {h.Summary}" + (h.Comment is null ? "" : $" – {h.Comment}")).ToList();
-        Context =
-        [
-            new SummaryTile("BAC godziny", Number(wp.BacHours, 0) + " h"),
-            new SummaryTile("Poniesione godziny", wp.ActualHours is { } h ? $"{Number(h, 0)} h" + (wp.BacHours != 0 ? $" ({Number(h / wp.BacHours * 100, 0)}%)" : "") : "—"),
-            new SummaryTile("BAC materiały", $"{Number(wp.BacMaterial, 0)} {wp.Currency}"),
-            new SummaryTile("Poniesione materiały", $"{Number(wp.AcwpMaterial, 0)} {wp.Currency}"),
-            new SummaryTile("Stawka MPK " + (wp.Mpk ?? "—"), wp.HourRates.Count == 0 ? "brak w „Stawki wydziałów”" : string.Join(" · ", wp.HourRates.OrderBy(r => r.Key).Select(r => $"{r.Key}: {Number(r.Value, 2)}"))),
-            new SummaryTile("Baseline", $"{wp.BaselineStart ?? "—"} → {wp.BaselineFinish ?? "—"}"),
-            new SummaryTile("Plan zleceń AHD (DATA_PLAN)", $"{wp.PlanStart ?? "—"} → {wp.PlanFinish ?? "—"}"),
-            new SummaryTile("Poprzednia zatwierdzona", lastApproved is null ? "—" : $"{Number(lastApproved.Total(CamLineKinds.Hours), 0)} h · {Number(lastApproved.Total(CamLineKinds.Material), 0)} {lastApproved.Currency} · cykl {lastApproved.Cycle}"),
-        ];
+        History = CamScreen.History(history);
+        Context = CamScreen.Context(wp, lastApproved);
         // Wartość, której nie da się odczytać, zostawia w wierszu poprzednią liczbę – zapis odmówiony, żeby nie wysłać innej wartości niż widoczna.
         Task Save(bool submit)
         {
@@ -133,7 +120,7 @@ public sealed class EstimateEditorViewModel : ObservableObject
 
     public string Title => Wp.Name;
 
-    public string Subtitle => $"{Wp.Project} · {Wp.Wp} · {(Wp.Production ? "produkcyjny (AHD)" : "bez harmonogramu")} · MPK {Wp.Mpk ?? "—"} · waluta {Wp.Currency ?? "—"}";
+    public string Subtitle => CamScreen.Subtitle(Wp);
 
     public string Status => Estimate.Status;
 
@@ -141,13 +128,9 @@ public sealed class EstimateEditorViewModel : ObservableObject
 
     public bool HasReviewNote => ReviewNote is not null;
 
-    public string HoursSource => Wp.Production
-        ? "Propozycja: ETC z AHD (TECH_DO_PON ÷ produktywność IPT + DJK) według planowanego roku poniesienia (R); rok miniony – rok bieżący, operacje bez roku – rozłożone na dni robocze do prognozowanego końca."
-        : "Propozycja: BAC godzin − poniesione, rozłożone na dni robocze do prognozowanego końca.";
+    public string HoursSource => CamScreen.HoursSource(Wp);
 
-    public string MaterialSource => Wp.UndeliveredByYear.Count > 0
-        ? "Propozycja: części niedostarczone vAPD według roku planowanej dostawy (USD po kursie bieżącym). Materiały spoza vAPD wpisz ręcznie."
-        : "Propozycja: BAC materiałów − poniesione, rozłożone do prognozowanego końca.";
+    public string MaterialSource => CamScreen.MaterialSource(Wp);
 
     public ObservableCollection<YearRowViewModel> Hours { get; } = [];
 
@@ -174,9 +157,7 @@ public sealed class EstimateEditorViewModel : ObservableObject
     }
 
     /// <summary>Daty rzeczywiste w strukturze programu (podpowiedź przy pustych polach).</summary>
-    public string ActualNote =>
-        $"W strukturze: start {Wp.ActualStart ?? "—"}, koniec {Wp.ActualFinish ?? "—"} (wpisane w „Harmonogram i budżet” albo z produkcji). "
-        + "Puste pola – bez zmiany; podana data po zatwierdzeniu ETC przez Finanse trafia do struktury (Actual Start / Actual Koniec).";
+    public string ActualNote => CamScreen.ActualNote(Wp);
 
     public DateTime? ForecastStart
     {
@@ -259,34 +240,17 @@ public sealed class EstimateEditorViewModel : ObservableObject
     {
         if (Summary is null)
             return;   // wywołanie z konstruktora wierszy
-        var current = Current();
+        var calc = CamScreen.Calculate(Wp, Current(), HasInvalidValues);
         foreach (var row in Hours)
-        {
-            var rate = CamEstimates.Rate(Wp, row.Year);
-            row.Refresh(rate is null ? "brak" : Number(rate.Value, 2) + (rate.FromYear is { } y ? $" (z {y})" : ""), rate?.FromYear is not null || rate is null,
-                rate is null ? "—" : Number(row.Value * rate.Value, 0));
-        }
-        var summary = CamEstimates.Summary(Wp, current);
+            if (calc.HourCosts.FirstOrDefault(c => c.Year == row.Year) is { } cost)
+                row.Refresh(cost.Rate, cost.Fallback, cost.Cost);
         Summary.Clear();
-        Summary.Add(new SummaryTile("ETC godziny", Number(summary.EtcHours, 0) + " h"));
-        Summary.Add(new SummaryTile("ETC robocizna", summary.LaborCost is { } labor ? $"{Number(labor, 0)} {Wp.Currency}" : $"brak stawki: {string.Join(", ", summary.MissingRates)}",
-            summary.LaborCost is null ? "warn" : ""));
-        Summary.Add(new SummaryTile("ETC materiały", $"{Number(summary.Material, 0)} {Wp.Currency}"));
-        Summary.Add(new SummaryTile("EAC WP (poniesione + ETC)", summary.Eac is { } eac ? $"{Number(eac, 0)} {Wp.Currency}" : "—"));
-        Summary.Add(new SummaryTile($"Wobec BAC {Number(Wp.Bac, 0)}", summary.Vac is { } vac ? $"{(vac > 0 ? "+" : "")}{Number(vac, 0)} {Wp.Currency}" : "—",
-            summary.Vac is < 0 ? "crit" : "ok"));
-        FinishShifted = CamEstimates.ShiftedFinish(Wp, current);
-        FinishNote = FinishShifted ? $"Koniec po baseline ({Wp.BaselineFinish}) – podaj przyczynę w uzasadnieniu." : "Prognoza zgodna z baseline albo wcześniejsza.";
-        var changed = CamEstimates.Changed(Wp, current);
-        JustificationLabel = changed ? "Uzasadnienie (opcjonalne; są zmiany względem propozycji – opis pomoże Finansom)" : "Uzasadnienie (opcjonalne)";
-        var errors = CamEstimates.Validate(Wp, current).ToList();
-        if (HasInvalidValues)
-            errors.Insert(0, "popraw wartości oznaczone w tabeli");
-        Errors = errors.Count == 0 ? "" : "Do wysłania brakuje: " + string.Join("; ", errors) + ".";
+        foreach (var tile in calc.Summary)
+            Summary.Add(tile);
+        (FinishShifted, FinishNote, JustificationLabel, Errors) = (calc.FinishShifted, calc.FinishNote, calc.JustificationLabel, calc.Errors);
         OnPropertyChanged(nameof(FinishNote));
         OnPropertyChanged(nameof(FinishShifted));
         OnPropertyChanged(nameof(JustificationLabel));
     }
 
-    private static string Number(decimal value, int decimals) => PolishNumber.ToDisplay(Math.Round(value, decimals), decimals);
 }

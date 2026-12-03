@@ -1,5 +1,6 @@
 import { RouterProvider, Routes, type Route } from './router/router';
 import { AdministrationScreen } from './screens/administration/AdministrationScreen';
+import { CamScreen } from './screens/cam/CamScreen';
 import { DashboardScreen } from './screens/dashboard/DashboardScreen';
 import { DiagnosticsScreen } from './screens/diagnostics/DiagnosticsScreen';
 import { DictionariesScreen } from './screens/dictionaries/DictionariesScreen';
@@ -23,6 +24,9 @@ const routes: Route[] = [
   { pattern: '/administration', render: () => <AdministrationScreen tab="definitions" /> },
   { pattern: '/administration/parsers', render: () => <AdministrationScreen tab="parsers" /> },
   { pattern: '/administration/locations', render: () => <AdministrationScreen tab="locations" /> },
+  { pattern: '/cam', render: () => <CamScreen tab="estimates" /> },
+  { pattern: '/cam/progress', render: () => <CamScreen tab="progress" /> },
+  { pattern: '/cam/results', render: () => <CamScreen tab="results" /> },
   { pattern: '/dashboard', render: () => <DashboardScreen /> },
   { pattern: '/diagnostics', render: () => <DiagnosticsScreen /> },
   { pattern: '/dictionaries', render: () => <DictionariesScreen /> },

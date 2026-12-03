@@ -1,6 +1,7 @@
 import { acwpMocks } from './acwpMocks';
 import { administrationMocks } from './administrationMocks';
 import { appMocks } from './appMocks';
+import { camMocks } from './camMocks';
 import { dashboardMocks } from './dashboardMocks';
 import { diagnosticsMocks } from './diagnosticsMocks';
 import { dictionariesMocks } from './dictionariesMocks';
@@ -16,4 +17,4 @@ import { previewMocks } from './previewMocks';
 import { wizardMocks } from './wizardMocks';
 
 /** Atrapa wszystkich metod – nowy moduł dopisuje swoje atrapy tutaj; overrides – np. Shell.Navigate w podglądzie powłoki. */
-export const createMockTransport = (overrides: Record<string, MockHandler> = {}) => mockTransport({ ...acwpMocks, ...administrationMocks, ...appMocks, ...dashboardMocks, ...diagnosticsMocks, ...dictionariesMocks, ...importMocks, ...projectsMocks, ...objectivesMocks, ...structureMocks, ...runsMocks, ...runDetailsMocks, ...runTemplatesMocks, ...previewMocks, ...wizardMocks, ...overrides });
+export const createMockTransport = (overrides: Record<string, MockHandler> = {}) => mockTransport({ ...acwpMocks, ...administrationMocks, ...appMocks, ...camMocks, ...dashboardMocks, ...diagnosticsMocks, ...dictionariesMocks, ...importMocks, ...projectsMocks, ...objectivesMocks, ...structureMocks, ...runsMocks, ...runDetailsMocks, ...runTemplatesMocks, ...previewMocks, ...wizardMocks, ...overrides });

@@ -7,10 +7,15 @@ using PzlEv.Shared.Models;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Mail;
 using PzlEv.Shared.Utils.Ui.Modularity;
+using PzlEv.Shared.Utils.Ui.Web;
 
 namespace PzlEv.Modules.Cam;
 
-/// <summary>CAM (F11): estymacje WP dla Finansów, postęp estymacji, wyniki EV WP CAM-a; decyzje finansisty – etap przebiegu „Estymacje CAM” (ICamReview). Test – bez uprawnień (wybór CAM-a z listy).</summary>
+/// <summary>
+/// CAM (F11): estymacje WP dla Finansów, postęp estymacji, wyniki EV WP CAM-a – ekran webowy (trasa „cam”, CamApi); pzl-ev.json
+/// WebUi.LegacyScreens = [ "cam" ] – dotychczasowy ekran WPF (CamView). Decyzje finansisty – etap przebiegu „Estymacje CAM” (ICamReview).
+/// Test – bez uprawnień (wybór CAM-a z listy).
+/// </summary>
 public sealed class CamModule : IModule
 {
     private CamService? _service;
@@ -29,5 +34,8 @@ public sealed class CamModule : IModule
         services.Contracts.Register<ICamReview>(new CamReviewSource(_service));
     }
 
-    public FrameworkElement CreateView(ModuleContext context) => new CamView { DataContext = new CamViewModel(_service!) };
+    public FrameworkElement CreateView(ModuleContext context) =>
+        context.Services.Config.Web.UsesLegacy(Key)
+            ? new CamView { DataContext = new CamViewModel(_service!) }
+            : WebScreen.Create(context, Key, "cam", new CamApi(_service!).Register);
 }

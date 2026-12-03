@@ -10,7 +10,7 @@ const modules: Module[] = [
   { key: ModuleKeys.dashboard, label: 'Pulpit', icon: 'grid', route: '/dashboard', doc: '' },
   { key: ModuleKeys.import, label: 'Import RABIT', icon: 'download', route: '/import', doc: '' },
   { key: ModuleKeys.projects, label: 'Programy', icon: 'folder', route: '/projects', doc: '' },
-  { key: ModuleKeys.cam, label: 'CAM', icon: 'history', doc: 'estymacje WP, zatwierdzanie, wyniki EV' },
+  { key: ModuleKeys.cam, label: 'CAM', icon: 'history', route: '/cam', doc: '' },
   { key: ModuleKeys.runs, label: 'Przebiegi', icon: 'pulse', route: '/runs', doc: '' },
   { key: ModuleKeys.masterData, label: 'Słowniki', icon: 'book', route: '/dictionaries', doc: 'słowniki globalne, struktura P1S' },
   { key: ModuleKeys.administration, label: 'Administracja', icon: 'settings', route: '/administration', doc: '' },
