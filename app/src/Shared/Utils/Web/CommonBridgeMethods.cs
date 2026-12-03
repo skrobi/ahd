@@ -19,7 +19,8 @@ public static partial class CommonBridgeMethods
     /// <summary>Największa wartość ustawienia (JSON) i liczba ustawień ekranu – ustawienia widoku, nie dane.</summary>
     public const int MaxSettingLength = 4000;
 
-    public const int MaxSettings = 50;
+    // 200 – także układ struktury per program (structure.layout.<program>, jedno ustawienie na program).
+    public const int MaxSettings = 200;
 
     public static void Register(BridgeRouter router, AppServices services, string webViewVersion, IUserSettings? settings = null)
     {

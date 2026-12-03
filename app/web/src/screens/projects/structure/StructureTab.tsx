@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactK
 import { bridge } from '../../../bridge/bridge';
 import type { ObjectivesIssue } from '../../../bridge/contracts/objectives';
 import type { NewElementCandidate, StructureColumn, StructureFileSummary, StructureView } from '../../../bridge/contracts/structure';
-import { useUserSetting } from '../../../settings/userSettings';
+import { projectSettingKey, setUserSetting, userSetting, useUserSetting } from '../../../settings/userSettings';
 import { Alert, Button, LoadingIndicator, Menu, MenuButton, Modal, SearchInput, StatusBadge, useNotify, type MenuItem } from '../../../ui/components';
 import { navigate } from '../../../router/router';
 import { plural } from '../../dashboard/dashboard';
@@ -17,6 +17,8 @@ import { cellKey, StructureGrid, type CellChange, type CellState, type GridMenu 
 import './structure.css';
 
 /** Wpis historii cofania: zmiana drzewa (cofa wersja robocza) albo zmiana komórek (cofnięcie przywraca poprzednie wartości w zmianach niezapisanych). */
+/** Układ kolumn struktury programu (ustawienie użytkownika structure.layout.<program>); brak pola – ostatnio wybrany w innym programie. */
+type StructureLayout = { hidden?: string[]; collapsedGroups?: string[]; widths?: Record<string, number> };
 type Action = { kind: 'tree' } | { kind: 'cells'; changes: CellChange[] };
 
 const expandedByCode = new Map<string, ExpandedState>();
@@ -60,12 +62,27 @@ export function StructureTab({ code }: { code: string }) {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [fileSummary, setFileSummary] = useState<StructureFileSummary | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [hidden, setHidden] = useUserSetting<string[]>('structure.hiddenColumns', ['PerformanceObligation']);
   const [history, setHistory] = useState<Action[]>([]);
   const [future, setFuture] = useState<Action[]>([]);
   const [expanded, setExpandedState] = useState<ExpandedState>(() => expandedByCode.get(code) ?? {});
-  const [collapsedGroups, setCollapsedGroups] = useUserSetting<string[]>('structure.collapsedGroups', ['Schedule', 'Operational EV', 'Materials', 'Financial EV']);
-  const [widths, setWidths] = useUserSetting<Record<string, number>>('structure.widths', {});
+  // Układ kolumn (ukryte, zwinięte grupy, szerokości) – dla użytkownika i programu (structure.layout.<program>); program bez własnego
+  // układu – ostatnio wybrany w dowolnym programie (structure.hiddenColumns / collapsedGroups / widths), potem domyślny.
+  const layoutKey = projectSettingKey('structure.layout', code);
+  const [layout] = useUserSetting<StructureLayout>(layoutKey, {});
+  const [lastHidden] = useUserSetting<string[]>('structure.hiddenColumns', ['PerformanceObligation']);
+  const [lastCollapsed] = useUserSetting<string[]>('structure.collapsedGroups', ['Schedule', 'Operational EV', 'Materials', 'Financial EV']);
+  const [lastWidths] = useUserSetting<Record<string, number>>('structure.widths', {});
+  const hidden = layout.hidden ?? lastHidden;
+  const collapsedGroups = layout.collapsedGroups ?? lastCollapsed;
+  const widths = layout.widths ?? lastWidths;
+  const setLayout = <K extends keyof StructureLayout>(part: K, value: NonNullable<StructureLayout[K]>, last: string) => {
+    const current = userSetting(layoutKey);
+    setUserSetting(layoutKey, { ...(current && typeof current === 'object' ? current : {}), [part]: value });
+    setUserSetting(last, value);
+  };
+  const setHidden = (value: string[]) => setLayout('hidden', value, 'structure.hiddenColumns');
+  const setCollapsedGroups = (value: string[]) => setLayout('collapsedGroups', value, 'structure.collapsedGroups');
+  const setWidths = (value: Record<string, number>) => setLayout('widths', value, 'structure.widths');
 
   const setEditing = (on: boolean) => {
     editingByCode.set(code, on);

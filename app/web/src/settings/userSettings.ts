@@ -49,3 +49,17 @@ export function useUserSetting<T>(key: string, fallback: T): [T, (value: T) => v
   const set = useCallback((next: T) => setUserSetting(key, next), [key]);
   return [value, set];
 }
+
+/** Bieżąca wartość ustawienia modułu aktywnego ekranu (undefined – brak) – do zmiany kilku pól jednej wartości bez nieaktualnego stanu renderu. */
+export function userSetting(key: string): unknown {
+  return values.get(activeScreen())?.[key];
+}
+
+/**
+ * Klucz ustawienia jednego programu: prefiks + kod programu (znaki spoza [A-Za-z0-9._-] → „_”; klucz najwyżej 64 znaki –
+ * C#: CommonBridgeMethods.SettingKey).
+ */
+export function projectSettingKey(prefix: string, project: string): string {
+  return `${prefix}.${project.replace(/[^A-Za-z0-9._-]/g, '_')}`.slice(0, 64);
+}
+

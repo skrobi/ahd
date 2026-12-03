@@ -318,8 +318,11 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   `Projects.ReadObjectivesFile` (`add` – „Dołóż elementy z Excela”, `replace` – „Wczytaj Excel – podmiana” z potwierdzeniem:
   zwraca drzewo do wersji roboczej, zapis – „Zapisz strukturę”), „Wyczyść nakładkę” (wersja robocza, potwierdzenie),
   `Projects.ImportSources`, `Projects.AcwpScope` (dwuklik w ACWP / ACWP Hours / Materials / Other – ekran „Zmiany ACWP”, `/projects/<kod>/acwp`).
-- **Ustawienia użytkownika:** zwinięte grupy kolumn, szerokości i ukryte kolumny (`structure.collapsedGroups`,
-  `structure.widths`, `structure.hiddenColumns` – domyślnie Performance Obligation).
+- **Ustawienia użytkownika – per program:** zwinięte grupy kolumn, szerokości i ukryte kolumny zapamiętywane dla użytkownika
+  i programu (`structure.layout.<program>` – `{ hidden, collapsedGroups, widths }`; plik ustawień w profilu Windows), wczytywane
+  przy każdym otwarciu struktury programu. Program bez własnego układu – ostatnio wybrany w dowolnym programie
+  (`structure.hiddenColumns`, `structure.collapsedGroups`, `structure.widths`), potem domyślny (ukryta Performance Obligation).
+  Limit ustawień ekranu – 200 (`CommonBridgeMethods.MaxSettings`).
 
 ## 5. Układ Excela
 
