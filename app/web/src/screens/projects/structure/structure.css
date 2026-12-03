@@ -531,3 +531,4 @@
 .st-problems { margin: 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }
 .st-toolbar__mode { font-weight: 600; color: var(--accent); font-size: var(--fs-sm); padding: 0 4px; }
 .st.is-editing .st-toolbar { box-shadow: inset 0 -2px 0 var(--accent); }
+.st-help__notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }

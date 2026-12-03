@@ -108,6 +108,13 @@ export function HelpDialog({ open, columns, groups, onClose }: { open: boolean; 
           komórki (WP, CAM, budżet, daty…) zapisują się od razu, zmiany drzewa – „Zapisz strukturę”. WP można zaznaczyć na każdym poziomie (także w węźle wirtualnym –
           numer wirtualny V-…); WP nadrzędny obejmuje poddrzewo, więc pod nim WP się nie zaznacza.
         </p>
+        <ul className="st-help__notes">
+          <li>Wklejanie: jedna skopiowana komórka wypełnia całe zaznaczenie; komórki tylko do odczytu są pomijane (komunikat podaje ich liczbę).</li>
+          <li>CAM i Cost Category – wpisz fragment, lista podpowiedzi się zawęża; wartość spoza listy nie zostanie przyjęta.</li>
+          <li>Podświetlenie komórki: czerwone – błąd zapisu (powód w podpowiedzi), żółte – zapis w toku; wiersz w paski – nowy element PSP z ACTUALS spoza nakładki (tryb edycji).</li>
+          <li>Grupy kolumn: kliknij nazwę grupy nad kolumnami, aby ją zwinąć do pierwszej kolumny albo rozwinąć.</li>
+          <li>Kolumny bez znaku ✎ – z danych (tylko do odczytu).</li>
+        </ul>
         <table className="st-help__table">
           <tbody>
             {SHORTCUTS.map(([keys, text, edit]) => (
@@ -120,7 +127,7 @@ export function HelpDialog({ open, columns, groups, onClose }: { open: boolean; 
         </table>
         {groups.map((g) => (
           <section key={g.name}>
-            <h3 className="st-help__group">{g.name}</h3>
+            <h3 className="st-help__group">{g.name}{g.collapsed && <span className="muted"> (domyślnie zwinięta)</span>}</h3>
             <p className="muted" style={{ margin: '0 0 4px' }}>{g.description}</p>
             <dl className="st-help__cols">
               {columns.filter((c) => c.group === g.name).map((c) => (
