@@ -4,7 +4,7 @@ import { type MockHandler } from './mockTransport';
 // Atrapa ekranu Przebiegi – szablony i reguły walidacji (walidacja jak RunTemplateService / RunTemplatesApi, w skrócie).
 const a: RunActionNames = {
   import: 'Import źródeł', pin: 'Przypięcie stanu', checks: 'Kontrole', approval: 'Zatwierdzenie', approveActuals: 'Zatwierdzenie ACTUALS',
-  approveEtc: 'Zatwierdzenie ETC', reconcile: 'Łączenie źródeł', closePeriod: 'Zamknięcie okresu',
+  approveEtc: 'Zatwierdzenie ETC', reconcile: 'Łączenie źródeł', closePeriod: 'Zamknięcie okresu', startEtc: 'Uruchomienie ETC',
 };
 const step = (name: string, action: string, extra: Partial<RunStepView> = {}): RunStepView => ({
   name, action, warningGate: 'Potwierdzenie', approval: false, description: '', condition: 'Każdy przebieg', notify: false, rules: [], fixed: false, ...extra,
@@ -46,7 +46,8 @@ let templates: RunTemplateView[] = [
     step('Spójność ACTUALS', a.checks, { rules: ['Mniej wierszy niż w poprzednim przebiegu', 'Cost element spoza słownika Cost Category', 'Ujemny koszt elementu WBS'] }),
     actuals,
     step('Struktura i słowniki', a.checks, { warningGate: 'Informacja', rules: ['WP bez budżetu', 'Reguła usunięta'] }),
-    step('Zatwierdzenie ETC', a.approveEtc, { warningGate: 'Informacja', approval: true, condition: 'Przebieg zamykający', notify: true }),
+    step('Uruchomienie ETC', a.startEtc, { warningGate: 'Potwierdzenie', condition: 'Przebieg zamykający', notify: true }),
+    step('Zatwierdzenie ETC', a.approveEtc, { warningGate: 'Informacja', approval: true, condition: 'Przebieg zamykający', notify: false }),
     approval,
     step('Zamknięcie okresu', a.closePeriod, { warningGate: 'Informacja', approval: true, condition: 'Przebieg zamykający' }),
   ] },
@@ -80,6 +81,7 @@ export const runTemplatesMocks: Record<string, MockHandler> = {
       { key: 'checks', label: 'Etap walidacji', hint: 'Etap z zaznaczonymi regułami walidacji', step: step('Walidacja', a.checks), unique: false },
       { key: 'approval', label: 'Zatwierdzenie', hint: 'Etap, na którym przebieg czeka na zatwierdzenie analityka', step: { ...approval, name: 'Zatwierdzenie' }, unique: false },
       { key: 'actuals', label: 'Zatwierdzenie ACTUALS', hint: 'Klocek systemowy (najwyżej jeden)', step: actuals, unique: true },
+      { key: 'start-etc', label: 'Uruchomienie ETC', hint: 'Klocek systemowy (najwyżej jeden, przed Zatwierdzeniem ETC)', step: step('Uruchomienie ETC', a.startEtc, { warningGate: 'Potwierdzenie', condition: 'Przebieg zamykający', notify: true }), unique: true },
       { key: 'etc', label: 'Zatwierdzenie ETC', hint: 'Klocek systemowy (najwyżej jeden)', step: step('Zatwierdzenie ETC', a.approveEtc, { warningGate: 'Informacja', approval: true, notify: true }), unique: true },
       { key: 'reconcile', label: 'Łączenie źródeł', hint: 'Klocek systemowy (najwyżej jeden)', step: step('Łączenie źródeł', a.reconcile), unique: true },
       { key: 'close', label: 'Zamknięcie okresu', hint: 'Klocek systemowy (najwyżej jeden, ostatni etap)', step: step('Zamknięcie okresu', a.closePeriod, { warningGate: 'Informacja', approval: true, condition: 'Przebieg zamykający' }), unique: true },

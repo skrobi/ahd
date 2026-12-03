@@ -51,7 +51,7 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
              View(new RunStepDefinition(5, "Zatwierdzenie analityka", RunActions.Approval, RunGates.Confirm, true, [], ApprovalDescription))],
             NewRuleSql,
             new RunActionNames(RunActions.Import, RunActions.Pin, RunActions.Checks, RunActions.Approval, RunActions.ApproveActuals, RunActions.ApproveEtc,
-                RunActions.Reconcile, RunActions.ClosePeriod));
+                RunActions.Reconcile, RunActions.ClosePeriod, RunActions.StartEtc));
     }
 
     private const string ApprovalDescription = "Analityk zatwierdza wynik przebiegu (komentarz w dzienniku).";
@@ -65,6 +65,8 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
             View(new RunStepDefinition(0, "Zatwierdzenie", RunActions.Approval, RunGates.Confirm, true, [], ApprovalDescription)), false),
         new("actuals", "Zatwierdzenie ACTUALS", "Klocek systemowy (najwyżej jeden): analityk zatwierdza dane ACTUALS przebiegu – od zatwierdzenia struktura programu pokazuje koszty z tego przebiegu",
             View(RunDefinitions.ActualsApproval(0)), true),
+        new("start-etc", "Uruchomienie ETC", "Klocek systemowy (najwyżej jeden, przed Zatwierdzeniem ETC): e-mail do CAM-ów o wprowadzeniu estymacji ETC w cyklu (lista WP, termin), potem przebieg czeka, aż CAM-owie wyślą estymacje – brakujące można pominąć z komentarzem; warunek – cykl estymacji (jak w Zatwierdzeniu ETC)",
+            View(RunDefinitions.EtcStart(0)), true),
         new("etc", "Zatwierdzenie ETC", "Klocek systemowy (najwyżej jeden): Finanse zatwierdzają ETC wprowadzone przez CAM-ów – powiadomienie CAM-ów z zaległościami, zatwierdź / zwróć / otwórz ponownie, akceptacja z komentarzem; warunek wyznacza cykl estymacji (każdy przebieg – tygodniowy, przebieg zamykający – miesięczny)",
             View(RunDefinitions.EtcApproval(0)), true),
         new("reconcile", "Łączenie źródeł", "Klocek systemowy (najwyżej jeden): koszt uruchomienia przypisany do WP, CAM i Cost Category jak w strukturze programu, suma kontrolna; koszt bez przypisania – w środku okresu ostrzeżenie (potwierdzenie „Kontynuuj bez tych elementów”), w przebiegu zamykającym błąd",
@@ -100,8 +102,9 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
     }
 
     /// <summary>
-    /// Etap z kafelka: bramka WARNING tylko w walidacji (Łączenie źródeł – potwierdzenie, inne – informacja),
-    /// klocki zatwierdzeń zawsze z zatwierdzeniem, reguły tylko w walidacji, warunek – Zatwierdzenie ETC (Zamknięcie okresu – przebieg zamykający).
+    /// Etap z kafelka: bramka WARNING tylko w walidacji (Łączenie źródeł i Uruchomienie ETC – potwierdzenie, inne – informacja),
+    /// klocki zatwierdzeń zawsze z zatwierdzeniem, reguły tylko w walidacji, warunek – Uruchomienie / Zatwierdzenie ETC (Zamknięcie okresu –
+    /// przebieg zamykający), Uruchomienie ETC zawsze z powiadomieniem CAM-ów.
     /// </summary>
     public static RunStepDefinition Step(RunStepInput s, int no)
     {
@@ -111,12 +114,12 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
         var hasCondition = RunActions.HasCondition(action);
         var description = (s.Description ?? "").Trim();
         return new RunStepDefinition(no, (s.Name ?? "").Trim(), action,
-            checks ? s.WarningGate ?? RunGates.Confirm : action == RunActions.Reconcile ? RunGates.Confirm : RunGates.Info,
-            approvalAction || s.Approval,
+            checks ? s.WarningGate ?? RunGates.Confirm : action is RunActions.Reconcile or RunActions.StartEtc ? RunGates.Confirm : RunGates.Info,
+            approvalAction || s.Approval && action != RunActions.StartEtc,
             checks ? [.. (s.Rules ?? []).Select(r => new RunElementSetting(r))] : [],
             description.Length == 0 ? null : description,
             hasCondition ? s.Condition ?? RunConditions.Always : action == RunActions.ClosePeriod ? RunConditions.Closing : RunConditions.Always,
-            hasCondition && s.Notify);
+            action == RunActions.StartEtc || hasCondition && s.Notify);
     }
 
     public static RunRuleCheck Check(RunRuleInput input)

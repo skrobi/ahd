@@ -22,7 +22,8 @@ public sealed record RunTemplateView(string Code, string ProjectType, bool IsAct
 public sealed record RunPaletteItem(string Key, string Label, string Hint, RunStepView Step, bool Unique);
 
 /// <summary>Nazwy akcji etapów (RunActions) – ekran rozpoznaje rodzaj kafelka.</summary>
-public sealed record RunActionNames(string Import, string Pin, string Checks, string Approval, string ApproveActuals, string ApproveEtc, string Reconcile, string ClosePeriod);
+public sealed record RunActionNames(string Import, string Pin, string Checks, string Approval, string ApproveActuals, string ApproveEtc, string Reconcile, string ClosePeriod,
+    string StartEtc);
 
 public sealed record RunTemplatesView(
     IReadOnlyList<RunTemplateView> Templates,

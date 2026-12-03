@@ -153,8 +153,8 @@ public sealed class RunWorkflowTests
         Assert.Equal(RunStepStatuses.NeedsAction, RunWorkflowEngine.Gate(RunDefinitions.EtcApproval(5), 0, 0));   // czeka na finansistę
         var misplaced = RunDefinitions.Validate(RunDefinitions.Starters[0] with
             { Steps = [.. RunDefinitions.StandardSteps.Take(4), RunDefinitions.StandardSteps[4] with { Condition = RunConditions.Closing, Notify = true }] }).Select(i => i.Message).ToList();
-        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – warunek „Przebieg zamykający” tylko w klocku Zatwierdzenie ETC", misplaced);
-        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – powiadomienie CAM tylko w klocku Zatwierdzenie ETC", misplaced);
+        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – warunek „Przebieg zamykający” tylko w klockach Uruchomienie ETC i Zatwierdzenie ETC", misplaced);
+        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – powiadomienie CAM tylko w klockach Uruchomienie ETC i Zatwierdzenie ETC", misplaced);
         Assert.Empty(RunDefinitions.Validate(RunDefinitions.Starters[0] with { Steps = [.. RunDefinitions.StandardSteps.Take(3), RunDefinitions.ActualsApproval(4)] }));
         Assert.Empty(RunDefinitions.Validate(broken with { Code = "X", Steps = [.. RunDefinitions.FixedSteps, new(3, "W", RunActions.Checks, RunGates.Confirm, false, [new("Własna")])] },
             ["Własna"]));   // reguła ze słownika „Reguły walidacji”
@@ -311,5 +311,17 @@ public sealed class RunWorkflowTests
         var header = new DictRow(5, 3, RunDefinitionRows.Header(definition, true));
         var renamed = RunDefinitionRows.Replace(headerSpec, [header], "Nowa", [RunDefinitionRows.Header(definition with { Code = "Nowa" }, true)], "Stara");
         Assert.Equal((5L, "Nowa"), (Assert.Single(renamed.Working).RowId!.Value, renamed.Working[0]["Definicja"]));
+    }
+
+    [Fact]
+    public void Start_etc_comes_before_etc_approval_with_the_same_cycle()
+    {
+        RunDefinition Of(params RunStepDefinition[] extra) => new("E", RunRules.AllTypes, [.. RunDefinitions.FixedSteps, .. extra]);
+        Assert.Empty(RunDefinitions.Validate(Of(RunDefinitions.EtcStart(3), RunDefinitions.EtcApproval(4))).Where(i => i.Level == CheckLevel.Error));
+        Assert.Contains(RunDefinitions.Validate(Of(RunDefinitions.EtcApproval(3), RunDefinitions.EtcStart(4))), i => i.Message.StartsWith("Klocek „Uruchomienie ETC” – przed"));
+        Assert.Contains(RunDefinitions.Validate(Of(RunDefinitions.EtcStart(3, RunConditions.Always), RunDefinitions.EtcApproval(4))), i => i.Message.Contains("ten sam warunek"));
+        Assert.Contains(RunDefinitions.Validate(Of(RunDefinitions.EtcStart(3), RunDefinitions.EtcStart(4) with { Name = "Drugi" })), i => i.Message.StartsWith("Klocek „Uruchomienie ETC” – najwyżej jeden"));
+        Assert.True(RunDefinitions.CamWeekly(Of(RunDefinitions.EtcStart(3, RunConditions.Always))));
+        Assert.False(RunDefinitions.CamWeekly(Of(RunDefinitions.EtcStart(3))));
     }
 }

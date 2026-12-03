@@ -295,6 +295,7 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
             RunActions.Import => ImportStep(pin, progress, cancellation),
             RunActions.Pin => PinStep(pin),
             RunActions.Checks => ChecksStep(pin, step, label, progress, cancellation),
+            RunActions.StartEtc => [.. CamNotifyStep(pin, definition), .. CamStartState(pin, definition)],
             RunActions.ApproveEtc => [.. step.Notify ? CamNotifyStep(pin, definition) : [], .. CamState(pin, definition).Issues],
             RunActions.Reconcile => ReconcileStep(pin, step),
             _ => [],
@@ -352,6 +353,29 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
         issues.AddRange(review.Items.Where(i => i.Required && i.Status != CamStatuses.Approved).Select(i => new RunIssue(CamCheck, CheckLevel.Warning, i.Wp,
             $"{i.Name} – CAM {i.Cam}: {i.Status.ToLowerInvariant()}" + (overdue && i.Status is CamStatuses.ToDo or CamStatuses.Draft ? " (po terminie cyklu)" : ""))));
         return (issues, review);
+    }
+
+    /// <summary>
+    /// Uruchomienie ETC – czekanie na estymacje CAM-ów: wymagane WP wysłane albo zatwierdzone – Pass; pozostałe (brak, szkic, zwrócona) –
+    /// WARNING na WP (bramka – potwierdzenie: „Kontynuuj bez brakujących” z komentarzem albo ponowne sprawdzenie etapu).
+    /// </summary>
+    private List<RunIssue> CamStartState(RunPinRow pin, RunDefinition definition)
+    {
+        if (cams?.Invoke() is not { } source)
+            return [new RunIssue(CamCheck, CheckLevel.Warning, null, "Moduł CAM niedostępny w tej aplikacji – nie można sprawdzić estymacji")];
+        var review = source.Program(pin.Project, CamCycleOf(pin, definition, source));
+        var waiting = review.Items.Where(i => i.Required && i.Status is not (CamStatuses.Sent or CamStatuses.Approved)).ToList();
+        var overdue = review.Overdue(DateOnly.FromDateTime(services.Clock.Now.LocalDateTime));
+        var issues = new List<RunIssue>
+        {
+            new(CamCheck, waiting.Count == 0 ? CheckLevel.Pass : CheckLevel.Warning, null,
+                waiting.Count == 0 ? $"Estymacje wysłane: {review.Required - waiting.Count} z {review.Required} wymaganych WP – Finanse mogą zatwierdzać"
+                    : $"Czeka na estymacje CAM: {waiting.Count} z {review.Required} wymaganych WP (cykl {review.Cycle.Period}"
+                      + (review.Cycle.Deadline is { } d ? $", termin {d:yyyy-MM-dd}" : "") + ") – sprawdź ponownie albo kontynuuj z komentarzem"),
+        };
+        issues.AddRange(waiting.Select(i => new RunIssue(CamCheck, CheckLevel.Warning, i.Wp,
+            $"{i.Name} – CAM {i.Cam}: {i.Status.ToLowerInvariant()}" + (overdue ? " (po terminie cyklu)" : ""))));
+        return issues;
     }
 
     // Import źródeł programu (słownik „Źródła danych”) – pliki zapisują się raz, wspólnie dla programów.

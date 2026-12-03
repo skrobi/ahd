@@ -44,6 +44,9 @@ public sealed class RunTemplatesApiTests : IDisposable
         var etc = RunTemplatesApi.Step(new RunStepInput("ETC", RunActions.ApproveEtc, RunGates.Confirm, false, null, RunConditions.Always, true, ["A"]), 4);
         Assert.Equal((RunGates.Info, true, 0, RunConditions.Always, true), (etc.WarningGate, etc.Approval, etc.Elements.Count, etc.Condition, etc.Notify));
 
+        var start = RunTemplatesApi.Step(new RunStepInput("Start", RunActions.StartEtc, RunGates.Info, true, null, RunConditions.Always, false, ["A"]), 4);
+        Assert.Equal((RunGates.Confirm, false, 0, RunConditions.Always, true), (start.WarningGate, start.Approval, start.Elements.Count, start.Condition, start.Notify));
+
         var close = RunTemplatesApi.Step(new RunStepInput("Z", RunActions.ClosePeriod, null, false, null, null, true, null), 5);
         Assert.Equal((true, RunConditions.Closing, false), (close.Approval, close.Condition, close.Notify));
         Assert.Equal(RunGates.Confirm, RunTemplatesApi.Step(new RunStepInput("Ł", RunActions.Reconcile, RunGates.Info, false, null, null, false, null), 6).WarningGate);

@@ -232,7 +232,13 @@ Finanse: podsumowanie i WARNING dla każdego wymaganego WP (z CAM-em, niezakońc
 (wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, Forecast i Actual Start /
 Koniec w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem (ostatnie uruchomienie); „Zaakceptuj
 estymacje i dalej” z komentarzem, także z brakami – wynik etapu to stan w chwili akceptacji (z wynikami powiadomień; WP bez zatwierdzonej
-estymacji liczą ETC jak dotąd: wpis w „Harmonogram i budżet” albo produkcja). Klocek systemowy **Zamknięcie okresu** (najwyżej jeden,
+estymacji liczą ETC jak dotąd: wpis w „Harmonogram i budżet” albo produkcja). Klocek systemowy **Uruchomienie ETC** (najwyżej jeden;
+„+ Uruchomienie ETC”; przed Zatwierdzeniem ETC i z tym samym warunkiem – cyklem estymacji) rozdziela pracę CAM-ów i Finansów: na
+początku etapu zawsze powiadomienie CAM-ów (jak wyżej, raz w cyklu), potem przebieg **czeka na estymacje** – wszystkie wymagane WP
+wysłane albo zatwierdzone: etap zakończony i przebieg idzie do Zatwierdzenia ETC; brakujące (brak, szkic, zwrócona) – WARNING na WP,
+bramka „Potwierdzenie”: „Sprawdź ponownie” (gdy CAM-owie wyślą; powiadomieni w cyklu nie dostają drugiego e-maila) albo „Kontynuuj
+bez brakujących estymacji” z komentarzem. Panel etapu – estymacje (bez decyzji) i powiadomienia z „Wyślij ponownie”. W Zatwierdzeniu
+ETC powiadomienie jest wtedy opcjonalnym przypomnieniem. Klocek systemowy **Zamknięcie okresu** (najwyżej jeden,
 zawsze ostatni etap; „+ Zamknięcie okresu”; F5.5) i klocek systemowy **Łączenie źródeł** (najwyżej jeden; F6.1 – P3) – zawsze z warunkiem „Przebieg zamykający” (w innym tygodniu pominięty); przebieg czeka,
 aż analityk zatwierdzi zamknięcie z komentarzem („Zatwierdź zamknięcie okresu”) – uruchomienie zostaje **zamrożone** (Z). **Struktura programu** (ACWP, Actual DLH,
 ACWP Labor / Material, wskaźniki) pokazuje dane ACTUALS w stanie z przypięcia ostatniego uruchomienia z zakończonym tym etapem (uruchomienie bez tego
@@ -382,7 +388,7 @@ co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuj
   wcześniejszych okresów (`IsPeriodClose`, z ostatnich 60 uruchomień) albo „bez porównania”. Problemy dopasowane po kontroli, poziomie
   i elemencie (bez elementu – opisie): liczniki nowe / nadal (ze zmienioną kwotą) / rozwiązane, tabela kontroli było → jest (liczba,
   zmiana, nowe, rozwiązane, suma kwot było / jest), lista rozwiązanych (do 200); jedno zdanie porównania w panelu asystenta.
-- **Estymacje CAM** (w „Twojej decyzji” etapu „Zatwierdzenie ETC”; po etapie – zakładka „Estymacje CAM” szczegółów): cykl przebiegu
+- **Estymacje CAM** (w „Twojej decyzji” etapów „Uruchomienie ETC” – podgląd i „Sprawdź ponownie” – i „Zatwierdzenie ETC”; po etapie – zakładka „Estymacje CAM” szczegółów): cykl przebiegu
   (okres albo tydzień – `RunDefinitions.CamWeekly`), liczniki wymaganych WP (zatwierdzone, czeka na decyzję, u CAM-a, brak), „tylko
   wymagane”, WP z ETC godzin, materiałem, końcem, kto wysłał i ocenił, uzasadnienie / uwaga; decyzje – Zatwierdź, Zwróć (uwaga min.
   10 znaków), Otwórz ponownie zatwierdzoną (komentarz min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka

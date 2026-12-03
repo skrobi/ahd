@@ -19,7 +19,7 @@ export type RunStepView = {
 /** Szablon: id – identyfikator (programy wskazują szablon identyfikatorem – nazwę można zmienić); null – szablon bez zapisu. */
 export type RunTemplateView = { code: string; projectType: string; isActive: boolean; description: string; programs: string[]; steps: RunStepView[]; id?: number | null };
 export type RunPaletteItem = { key: string; label: string; hint: string; step: RunStepView; unique: boolean };
-export type RunActionNames = { import: string; pin: string; checks: string; approval: string; approveActuals: string; approveEtc: string; reconcile: string; closePeriod: string };
+export type RunActionNames = { import: string; pin: string; checks: string; approval: string; approveActuals: string; approveEtc: string; reconcile: string; closePeriod: string; startEtc: string };
 export type RunRuleTable = { name: string; description: string; columns: string[] };
 export type RunProject = { code: string; name: string; projectType: string };
 

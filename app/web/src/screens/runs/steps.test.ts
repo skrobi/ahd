@@ -4,7 +4,7 @@ import { canMove, gateText, insertStep, nextName, rulesWord, stepInput, summary 
 
 const a: RunActionNames = {
   import: 'Import źródeł', pin: 'Przypięcie stanu', checks: 'Kontrole', approval: 'Zatwierdzenie', approveActuals: 'Zatwierdzenie ACTUALS',
-  approveEtc: 'Zatwierdzenie ETC', reconcile: 'Łączenie źródeł', closePeriod: 'Zamknięcie okresu',
+  approveEtc: 'Zatwierdzenie ETC', reconcile: 'Łączenie źródeł', closePeriod: 'Zamknięcie okresu', startEtc: 'Uruchomienie ETC',
 };
 const step = (action: string, extra: Partial<RunStepView> = {}): RunStepView => ({
   name: action, action, warningGate: 'Potwierdzenie', approval: false, description: '', condition: 'Każdy przebieg', notify: false, rules: [], fixed: false, ...extra,
@@ -38,5 +38,13 @@ describe('zapis etapu', () => {
     const input = stepInput(step('Import źródeł', { fixed: true, rules: ['R1'] }));
     expect(Object.keys(input).sort()).toEqual(['action', 'approval', 'condition', 'description', 'name', 'notify', 'rules', 'warningGate']);
     expect(input.rules).toEqual(['R1']);
+  });
+});
+
+describe('Uruchomienie ETC', () => {
+  it('kafelek: czeka na estymacje CAM-ów, cykl z warunku', () => {
+    const s = step('Uruchomienie ETC', { condition: 'Każdy przebieg', notify: true });
+    expect(gateText(s, a)).toBe('czeka na estymacje CAM-ów (brakujące – potwierdzenie) · każdy przebieg');
+    expect(summary(s, a)).toBe('klocek systemowy – powiadomienie CAM-ów, czeka na ich estymacje; cykl tygodniowy');
   });
 });

@@ -22,6 +22,7 @@ export const ACTION_TEXT: Record<string, string> = {
   Kontrole: 'sprawdzenie danych regułami walidacji',
   Zatwierdzenie: 'zatwierdzenie przez analityka',
   'Zatwierdzenie ACTUALS': 'zatwierdzenie kosztów ACTUALS – trafią do struktury programu',
+  'Uruchomienie ETC': 'powiadomienie CAM-ów i czekanie na ich estymacje ETC',
   'Zatwierdzenie ETC': 'zatwierdzenie estymacji ETC od CAM-ów',
   'Łączenie źródeł': 'przypisanie kosztów do pakietów pracy (WP) i CAM-ów',
   'Zamknięcie okresu': 'zamknięcie okresu – po zatwierdzeniu przebieg tylko do odczytu',
@@ -35,6 +36,8 @@ export function confirmLabel(step: RunStep): string {
       return 'Zatwierdzam koszty ACTUALS';
     case 'Zatwierdzenie ETC':
       return 'Akceptuję estymacje';
+    case 'Uruchomienie ETC':
+      return 'Kontynuuj bez brakujących estymacji';
     case 'Zamknięcie okresu':
       return 'Zamykam okres';
     case 'Łączenie źródeł':

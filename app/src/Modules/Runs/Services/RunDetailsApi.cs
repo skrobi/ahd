@@ -320,18 +320,22 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
         return new RunCamNotifyView($"Powiadomienia CAM – cykl {cycle}", canResend, rows, message ?? (rows.Count == 0 ? "Brak powiadomień w tym cyklu." : ""));
     }
 
-    /// <summary>Etap „Zatwierdzenie ETC” uruchomienia programu; decyzje – ostatnie, niezamrożone uruchomienie, etap czeka na akceptację.</summary>
+    /// <summary>
+    /// Etap „Uruchomienie ETC” albo „Zatwierdzenie ETC” uruchomienia programu; decyzje – tylko Zatwierdzenie ETC: ostatnie, niezamrożone
+    /// uruchomienie, etap czeka na akceptację.
+    /// </summary>
     private (string Project, RunPinRow Pin, RunStepDefinition Step, ICamReview Review, bool Editable) CamStep(RunCamRequest r)
     {
         var project = Code(r.Project);
         var pin = Owned(project, r.PinId);
         var row = data.Steps(pin.PinId).FirstOrDefault(s => s.StepNo == r.StepNo) ?? throw new BridgeException("NotFound", $"Nie ma etapu {r.StepNo} w tym uruchomieniu.");
-        if (row.Action != RunActions.ApproveEtc)
-            throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Etap {r.StepNo} nie jest etapem „Zatwierdzenie ETC”.");
+        if (!RunActions.HasCondition(row.Action))
+            throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Etap {r.StepNo} nie jest etapem „Uruchomienie ETC” ani „Zatwierdzenie ETC”.");
         var review = data.Cams() ?? throw new BridgeException("Unavailable", "Estymacje CAM niedostępne – moduł CAM nie jest uruchomiony.");
         var step = (data.Definition(pin.PinId) ?? RunDefinitions.BuiltIn).Steps.FirstOrDefault(s => s.No == r.StepNo)
                    ?? new RunStepDefinition(row.StepNo, row.Name, row.Action, "", true, []);
-        return (project, pin, step, review, CanAct(project, pin) && row.Status == RunStepStatuses.NeedsAction);
+        // Decyzje (zatwierdź / zwróć / otwórz) – tylko w Zatwierdzeniu ETC; Uruchomienie ETC – podgląd estymacji i powiadomienia.
+        return (project, pin, step, review, row.Action == RunActions.ApproveEtc && CanAct(project, pin) && row.Status == RunStepStatuses.NeedsAction);
     }
 
     /// <summary>Akcje: ostatnie uruchomienie programu, niezamrożone, przebieg nie trwa.</summary>

@@ -24,6 +24,14 @@ public static class RunActions
     public const string ApproveEtc = "Zatwierdzenie ETC";
 
     /// <summary>
+    /// Klocek systemowy: uruchomienie cyklu estymacji ETC – e-mail do CAM-ów z zaległymi estymacjami programu w cyklu (raz w cyklu;
+    /// „Wyślij ponownie” w panelu etapu), potem przebieg czeka na estymacje: wszystkie wymagane WP wysłane albo zatwierdzone – etap
+    /// zakończony; brakujące – WARNING z potwierdzeniem („Kontynuuj bez brakujących” z komentarzem albo ponowne sprawdzenie etapu).
+    /// Przed „Zatwierdzenie ETC”, z tym samym warunkiem (cykl estymacji).
+    /// </summary>
+    public const string StartEtc = "Uruchomienie ETC";
+
+    /// <summary>
     /// Klocek systemowy: łączenie źródeł (docs/pipeline-fazy.md, P3) – koszt danych uruchomienia (tabela „ev”) przypisany do WP, CAM
     /// i Cost Category jak w strukturze programu (kontrakt ICostAssignment), suma kontrolna (ERROR), koszt bez przypisania – WARNING
     /// w środku okresu (potwierdzenie „Kontynuuj bez tych elementów”), ERROR w przebiegu zamykającym (O33); wynik zapisany w uruchomieniu.
@@ -37,13 +45,13 @@ public static class RunActions
     /// </summary>
     public const string ClosePeriod = "Zamknięcie okresu";
 
-    public static IReadOnlyList<string> All { get; } = [Import, Pin, Checks, Approval, ApproveActuals, ApproveEtc, Reconcile, ClosePeriod];
+    public static IReadOnlyList<string> All { get; } = [Import, Pin, Checks, Approval, ApproveActuals, StartEtc, ApproveEtc, Reconcile, ClosePeriod];
 
     /// <summary>Klocek systemowy – najwyżej jeden w szablonie.</summary>
-    public static bool IsSystem(string action) => action is ApproveActuals or ApproveEtc or Reconcile or ClosePeriod;
+    public static bool IsSystem(string action) => action is ApproveActuals or StartEtc or ApproveEtc or Reconcile or ClosePeriod;
 
-    /// <summary>Klocek z warunkiem wykonania (RunConditions) i powiadomieniem CAM-ów – Zatwierdzenie ETC.</summary>
-    public static bool HasCondition(string action) => action is ApproveEtc;
+    /// <summary>Klocek z warunkiem wykonania (RunConditions – cykl estymacji) i powiadomieniem CAM-ów – Uruchomienie ETC, Zatwierdzenie ETC.</summary>
+    public static bool HasCondition(string action) => action is StartEtc or ApproveEtc;
 }
 
 /// <summary>Warunek wykonania etapu szablonu (słownik „Etapy przebiegów”, kolumna Warunek): każdy przebieg albo tylko przebieg zamykający okres.</summary>
@@ -163,6 +171,15 @@ public static class RunDefinitions
             "Finanse zatwierdzają ETC wprowadzone przez CAM-ów (estymacje programu w cyklu): powiadomienie CAM-ów z zaległościami, zatwierdź / zwróć / otwórz ponownie, akceptacja z komentarzem.",
             condition, notify);
 
+    /// <summary>
+    /// Klocek systemowy „Uruchomienie ETC” (edytor szablonów) – najwyżej jeden, przed „Zatwierdzenie ETC”: powiadomienie CAM-ów (zawsze),
+    /// potem czekanie na estymacje (WARNING – potwierdzenie); warunek – cykl estymacji jak w „Zatwierdzenie ETC”.
+    /// </summary>
+    public static RunStepDefinition EtcStart(int no, string condition = RunConditions.Closing) =>
+        new(no, "Uruchomienie ETC", RunActions.StartEtc, RunGates.Confirm, false, [],
+            "Powiadomienie CAM-ów o wprowadzeniu estymacji ETC w cyklu (e-mail z listą WP i terminem); przebieg czeka, aż CAM-owie wyślą estymacje – brakujące można pominąć z komentarzem.",
+            condition, true);
+
     /// <summary>Klocek systemowy „Łączenie źródeł” (edytor szablonów) – najwyżej jeden; WARNING czeka na potwierdzenie.</summary>
     public static RunStepDefinition Reconciliation(int no) =>
         new(no, "Łączenie źródeł", RunActions.Reconcile, RunGates.Confirm, false, [],
@@ -177,11 +194,11 @@ public static class RunDefinitions
             RunConditions.Closing);
 
     /// <summary>
-    /// Cykl estymacji CAM programu z jego przebiegu: klocek „Zatwierdzenie ETC” z warunkiem „Każdy przebieg” – tygodniowy (estymacja co tydzień),
-    /// inaczej (przebieg zamykający albo bez klocka) – miesięczny (okres zamknięcia).
+    /// Cykl estymacji CAM programu z jego przebiegu: klocek „Uruchomienie ETC” albo „Zatwierdzenie ETC” z warunkiem „Każdy przebieg” – tygodniowy
+    /// (estymacja co tydzień), inaczej (przebieg zamykający albo bez klocków) – miesięczny (okres zamknięcia).
     /// </summary>
     public static bool CamWeekly(RunDefinition definition) =>
-        definition.Steps.Any(s => s.Action == RunActions.ApproveEtc && s.Condition != RunConditions.Closing);
+        definition.Steps.Any(s => RunActions.HasCondition(s.Action) && s.Condition != RunConditions.Closing);
 
     /// <summary>
     /// Etapy definicji wbudowanej i szablonów startowych (jak migracja 053): stałe, Walidacja ACTUALS, Walidacja EV (bramka – potwierdzenie
@@ -284,6 +301,13 @@ public static class RunDefinitions
             issues.Add(Issue.Error($"Klocek „{system.Key}” – najwyżej jeden w szablonie"));
         if (steps.Count > 0 && steps.Any(s => s.Action == RunActions.ClosePeriod) && steps[^1].Action != RunActions.ClosePeriod)
             issues.Add(Issue.Error($"Klocek „{RunActions.ClosePeriod}” – tylko jako ostatni etap (zamraża uruchomienie)"));
+        if (steps.FirstOrDefault(s => s.Action == RunActions.StartEtc) is { } start && steps.FirstOrDefault(s => s.Action == RunActions.ApproveEtc) is { } approve)
+        {
+            if (start.No > approve.No)
+                issues.Add(Issue.Error($"Klocek „{RunActions.StartEtc}” – przed „{RunActions.ApproveEtc}” (CAM-owie wpisują ETC, potem Finanse zatwierdzają)"));
+            if (start.Condition != approve.Condition)
+                issues.Add(Issue.Error($"Klocki „{RunActions.StartEtc}” i „{RunActions.ApproveEtc}” – ten sam warunek (cykl estymacji: każdy przebieg – tygodniowy, przebieg zamykający – miesięczny)"));
+        }
         foreach (var step in steps)
         {
             var at = $"etap {step.No}";
@@ -294,9 +318,9 @@ public static class RunDefinitions
             if (step.Action == RunActions.Checks && !step.Elements.Any(e => e.Active))
                 issues.Add(Issue.Error($"Etap „{step.Name}” bez reguł – zaznacz reguły albo usuń etap", at));
             if (step.Condition == RunConditions.Closing && !RunActions.HasCondition(step.Action) && step.Action != RunActions.ClosePeriod)
-                issues.Add(Issue.Error($"Etap „{step.Name}” ({step.Action}) – warunek „{RunConditions.Closing}” tylko w klocku {RunActions.ApproveEtc}", at));
-            if (step.Notify && step.Action != RunActions.ApproveEtc)
-                issues.Add(Issue.Error($"Etap „{step.Name}” ({step.Action}) – powiadomienie CAM tylko w klocku {RunActions.ApproveEtc}", at));
+                issues.Add(Issue.Error($"Etap „{step.Name}” ({step.Action}) – warunek „{RunConditions.Closing}” tylko w klockach {RunActions.StartEtc} i {RunActions.ApproveEtc}", at));
+            if (step.Notify && !RunActions.HasCondition(step.Action))
+                issues.Add(Issue.Error($"Etap „{step.Name}” ({step.Action}) – powiadomienie CAM tylko w klockach {RunActions.StartEtc} i {RunActions.ApproveEtc}", at));
             if (step.Action != RunActions.Checks && step.Elements.Count > 0)
                 issues.Add(Issue.Error($"Etap „{step.Name}” ({step.Action}) nie ma reguł – reguły tylko w etapach walidacji", at));
             foreach (var element in step.Elements.GroupBy(e => e.Element.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))

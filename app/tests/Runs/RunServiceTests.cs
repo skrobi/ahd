@@ -286,6 +286,44 @@ public sealed class RunServiceTests : IDisposable
     }
 
     /// <summary>
+    /// Uruchomienie ETC: na początku etapu powiadomienie CAM-ów, potem etap czeka na estymacje (WP bez wysłanej estymacji – WARNING);
+    /// po wysłaniu brakujących „Sprawdź ponownie” kończy etap i przebieg przechodzi do Zatwierdzenia ETC (Finanse).
+    /// </summary>
+    [SqlFact]
+    public void Start_etc_notifies_cams_and_waits_for_estimates_before_finance_approval()
+    {
+        _database = new TestDatabase(presets: true);
+        var app = _services.App(_root, _database.Sql);
+        var tree = new PoTree();
+        tree.AddElement(null, "2DI473", "PAF2", null);
+        Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
+        var store = new SqlRunStore(_database.Sql);
+        var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
+            _services.Clock, _services.User, PzlEv.Shared.Utils.Dictionaries.GlobalDictionaries.Tables), app.Journal), store);
+        Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved,
+            templates.Save(new RunDefinition("U – uruchomienie ETC", ProjectTypes.Internal,
+                [.. RunDefinitions.FixedSteps, RunDefinitions.EtcStart(3, RunConditions.Always), RunDefinitions.EtcApproval(4, RunConditions.Always, notify: false)]), isActive: true).Status);
+        var cams = new FakeCamReview();
+        cams.Items.AddRange([FakeCamReview.Item("WP-1", CamStatuses.Approved), FakeCamReview.Item("WP-2", CamStatuses.Sent), FakeCamReview.Item("WP-3", CamStatuses.ToDo)]);
+        var service = new RunService(store, app, cams: () => cams);
+
+        service.Execute("PAF");
+
+        var pin = store.Pins("PAF", 1)[0];
+        var steps = store.Steps(pin.PinId);
+        Assert.Equal((RunActions.StartEtc, RunStepStatuses.NeedsAction), (steps[2].Action, steps[2].Status));
+        Assert.Single(cams.Notified);
+        Assert.Equal(["WP-3"], store.Issues(pin.PinId).Where(i => i.StepNo == 3 && i.CheckName == RunService.CamCheck && i.Element is not null).Select(i => i.Element));
+
+        cams.Items[2] = cams.Items[2] with { Status = CamStatuses.Sent };
+        service.Rerun(pin.PinId, 3);
+
+        steps = store.Steps(pin.PinId);
+        Assert.Equal((RunStepStatuses.Done, RunActions.ApproveEtc, RunStepStatuses.NeedsAction), (steps[2].Status, steps[3].Action, steps[3].Status));
+        Assert.All(cams.Notified, n => Assert.False(n.Resend));   // ponowne sprawdzenie – bez ponownej wysyłki do powiadomionych
+    }
+
+    /// <summary>
     /// Zatwierdzenie ETC w każdym przebiegu z powiadomieniem – program tygodniowy: cykl estymacji to tydzień przebiegu, na początku etapu
     /// e-mail do CAM-ów (wynik na CAM-a, brak adresu – WARNING), potem etap czeka na Finanse; akceptacja zachowuje wyniki powiadomień.
     /// Zatwierdzenie ETC przebiegu zamykającego (miesięczne) w tygodniu bez zamknięcia – pominięte, bez powiadomień.

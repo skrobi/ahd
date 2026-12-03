@@ -13,6 +13,7 @@ export function kind(step: RunStepView, a: RunActionNames) {
     approvalAction: action === a.approval || action === a.approveActuals || action === a.approveEtc || action === a.closePeriod,
     actuals: action === a.approveActuals,
     etc: action === a.approveEtc,
+    startEtc: action === a.startEtc,
     reconcile: action === a.reconcile,
     close: action === a.closePeriod,
   };
@@ -24,8 +25,9 @@ export function gateText(step: RunStepView, a: RunActionNames): string {
   const base = k.approvalAction || step.approval ? 'czeka na zatwierdzenie'
     : k.checks ? `WARNING: ${step.warningGate.toLowerCase()}`
     : k.reconcile ? 'WARNING: potwierdzenie · bez przypisania w przebiegu zamykającym – ERROR'
+    : k.startEtc ? 'czeka na estymacje CAM-ów (brakujące – potwierdzenie)'
     : 'stały – konfiguracja programu';
-  return base + (k.etc ? ` · ${step.condition.toLowerCase()}` : k.close ? ` · ${CLOSING.toLowerCase()}` : '');
+  return base + (k.etc || k.startEtc ? ` · ${step.condition.toLowerCase()}` : k.close ? ` · ${CLOSING.toLowerCase()}` : '');
 }
 
 /** Polska odmiana „reguła”. */
@@ -39,6 +41,7 @@ export function summary(step: RunStepView, a: RunActionNames): string {
   if (!k.checks) {
     if (k.fixed) return 'klocek predefiniowany';
     if (k.actuals) return 'klocek systemowy – zatwierdzone dane ACTUALS w strukturze programu';
+    if (k.startEtc) return `klocek systemowy – powiadomienie CAM-ów, czeka na ich estymacje; cykl ${step.condition === CLOSING ? 'miesięczny' : 'tygodniowy'}`;
     if (k.etc) return `klocek systemowy – Finanse zatwierdzają ETC CAM-ów; cykl ${step.condition === CLOSING ? 'miesięczny' : 'tygodniowy'}${step.notify ? '; powiadomienie CAM-ów' : ''}`;
     if (k.close) return 'klocek systemowy – zatwierdzenie zamyka okres i zamraża uruchomienie';
     if (k.reconcile) return 'klocek systemowy – koszt do WP, CAM i Cost Category jak w strukturze; suma kontrolna';

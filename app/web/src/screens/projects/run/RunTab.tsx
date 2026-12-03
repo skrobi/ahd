@@ -14,6 +14,7 @@ import { RunDetails } from './RunDetails';
 import './run.css';
 
 const POLL_MS = 4000;
+const START_ETC = 'Uruchomienie ETC';
 
 /**
  * Zakładka Przebieg ekranu programu (docs/pipeline-fazy.md, rozdz. 4.2): asystent mówi prostymi słowami, jak idzie przebieg, co znalazł
@@ -211,14 +212,18 @@ function Decision({ code, pinId, step, onDone }: { code: string; pinId: number; 
         <h2>Twoja decyzja – etap {step.no} „{step.name}”</h2>
         <p className="muted">{failed ? 'Przebieg stoi, dopóki nie wybierzesz jednej z dróg.' : 'Przebieg czeka na Twoje potwierdzenie.'}</p>
       </header>
-      {step.action === 'Zatwierdzenie ETC' && <CamReview code={code} pinId={pinId} stepNo={step.no} />}
+      {(step.action === 'Zatwierdzenie ETC' || step.action === START_ETC) && <CamReview code={code} pinId={pinId} stepNo={step.no} />}
       <div className="run-decision__options">
-        {step.canRerun && failed && (
+        {step.canRerun && (failed || step.action === START_ETC) && (
           <div className="run-option">
             <h3>
-              <Icon name="refresh" /> Poprawiłem dane
+              <Icon name="refresh" /> {failed ? 'Poprawiłem dane' : 'CAM-owie wysłali estymacje'}
             </h3>
-            <p>Popraw przyczynę (np. zaznacz WP w strukturze, uzupełnij słownik albo kurs) i sprawdź etap jeszcze raz. Późniejsze etapy wykonam od nowa.</p>
+            <p>
+              {failed
+                ? 'Popraw przyczynę (np. zaznacz WP w strukturze, uzupełnij słownik albo kurs) i sprawdź etap jeszcze raz. Późniejsze etapy wykonam od nowa.'
+                : 'Sprawdzę estymacje jeszcze raz – gdy wszystkie wymagane WP są wysłane, przebieg pójdzie dalej (CAM-owie już powiadomieni nie dostaną drugiego e-maila).'}
+            </p>
             <Button icon="refresh" busy={busy === 'rerun'} disabled={busy !== null} onClick={() => void run('rerun')}>
               Sprawdź ponownie
             </Button>
@@ -236,6 +241,7 @@ function Decision({ code, pinId, step, onDone }: { code: string; pinId: number; 
                   ? `Przejrzyj ostrzeżenia (${step.warnings}) niżej. Twój komentarz zostanie zapisany przy etapie.`
                   : 'Twój komentarz zostanie zapisany przy etapie (kto, kiedy, dlaczego).'}
               {step.action === 'Zatwierdzenie ETC' && ' Estymacje poszczególnych WP (zatwierdź / zwróć CAM-owi) – powyżej.'}
+              {step.action === START_ETC && ' Brakujące estymacje – lista powyżej; Finanse zobaczą je w „Zatwierdzenie ETC”.'}
             </p>
             <label className="run-comment">
               <span>Komentarz (wymagany) – dlaczego akceptujesz?</span>

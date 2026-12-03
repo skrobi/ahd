@@ -37,7 +37,7 @@ public static class RunDefinitionRows
             ["Definicja"] = definition.Code, ["Kolejność"] = s.No.ToString(CultureInfo.InvariantCulture), ["Etap"] = s.Name, ["Akcja"] = s.Action,
             ["Bramka WARNING"] = s.WarningGate, ["Zatwierdzenie"] = YesNo(s.Approval), ["Opis"] = s.Description,
             ["Warunek"] = s.Condition == RunConditions.Closing ? RunConditions.Closing : null,
-            ["Powiadomienie CAM"] = s.Action == RunActions.ApproveEtc ? YesNo(s.Notify) : null,
+            ["Powiadomienie CAM"] = RunActions.HasCondition(s.Action) ? YesNo(s.Notify) : null,
         }).ToList();
 
     public static IReadOnlyList<IReadOnlyDictionary<string, string?>> ElementValues(RunDefinition definition) =>

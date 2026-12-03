@@ -19,6 +19,7 @@ export type TemplateDraft = {
 
 const FIXED_TEXT = 'Klocek predefiniowany: korzysta z konfiguracji programu (Źródła danych, Parametry programu) – zawsze na początku przebiegu.';
 const ACTUALS_TEXT = 'Klocek systemowy: przebieg czeka na zatwierdzenie danych ACTUALS z komentarzem. Struktura programu pokazuje koszty z ostatniego przebiegu z zatwierdzonymi danymi – nowy import RABIT ani niezatwierdzony przebieg ich nie zmieniają.';
+const START_ETC_TEXT = 'Klocek systemowy – uruchomienie cyklu estymacji ETC: na początku etapu e-mail z Outlooka do CAM-ów z zaległymi estymacjami programu w cyklu (lista WP, termin; raz w cyklu, „Wyślij ponownie” w panelu etapu). Potem przebieg czeka, aż CAM-owie wyślą estymacje wszystkich wymaganych WP – „Sprawdź ponownie” albo „Kontynuuj bez brakujących” z komentarzem. Przed „Zatwierdzenie ETC”, z tym samym cyklem.';
 const ETC_TEXT = 'Klocek systemowy – zatwierdzenie ETC przez Finanse: na początku etapu (gdy zaznaczone) e-mail z Outlooka finansisty do CAM-ów z zaległymi estymacjami programu w cyklu (brak, szkic, zwrócona) – lista WP, termin, uwagi; raz w cyklu („Wyślij ponownie” w panelu etapu). Potem przebieg czeka: finansista przegląda wymagane WP (z CAM-em, niezakończone), zatwierdza ETC (zapis w „Harmonogram i budżet”), zwraca albo otwiera ponownie estymacje i akceptuje stan z komentarzem, także z brakami (WP bez zatwierdzonej estymacji liczą ETC jak dotąd).';
 
 /**
@@ -180,9 +181,9 @@ function StepPanel({ step, index, data, onChange }: { step: RunStepView; index: 
       <h3>{index + 1}. {step.name}</h3>
       {k.fixed && <p className="muted">{FIXED_TEXT}</p>}
       {k.actuals && <p className="muted">{ACTUALS_TEXT}</p>}
-      {k.etc && (
+      {(k.etc || k.startEtc) && (
         <>
-          <p className="muted">{ETC_TEXT}</p>
+          <p className="muted">{k.startEtc ? START_ETC_TEXT : ETC_TEXT}</p>
           <div className="runs-row">
             <label className="adm-field">
               <span>Cykl estymacji (warunek)</span>
@@ -191,9 +192,11 @@ function StepPanel({ step, index, data, onChange }: { step: RunStepView; index: 
                 {data.conditions.map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>
-            <label className="adm-check" title="Na początku etapu e-mail (Outlook) do CAM-ów z zaległymi estymacjami programu w cyklu – raz w cyklu">
-              <input type="checkbox" checked={step.notify} onChange={(e) => onChange({ notify: e.target.checked })} /> Powiadom CAM-ów
-            </label>
+            {k.etc && (
+              <label className="adm-check" title="Na początku etapu e-mail (Outlook) do CAM-ów z zaległymi estymacjami programu w cyklu – raz w cyklu (przypomnienie, gdy jest „Uruchomienie ETC”)">
+                <input type="checkbox" checked={step.notify} onChange={(e) => onChange({ notify: e.target.checked })} /> Powiadom CAM-ów
+              </label>
+            )}
           </div>
         </>
       )}
