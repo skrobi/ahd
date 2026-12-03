@@ -381,7 +381,7 @@ app/
     ├── App.xaml(.cs)            start: konfiguracja → usługi wspólne → moduły → powłoka
     ├── Shell/                   okno, menu, nawigacja; ModuleCatalog.cs – lista modułów
     ├── Modules/
-    │   ├── MasterData/          Słowniki globalne (F1), podgląd struktury P1S (PZLPROD)
+    │   ├── MasterData/          Słowniki globalne (F1), podgląd struktury P1S (PZLPROD); ekran webowy – GlobalDictionaryScope, MasterDataApi
     │   ├── Import/              Import RABIT (F2)
     │   ├── Administration/      definicje źródeł, parsery, lokalizacje RABIT (F2)
     │   ├── Dashboard/           Pulpit: import, źródła, słowniki, otwarte problemy, dziennik (z bazy)
@@ -392,7 +392,7 @@ app/
     │   ├── WebPreview/          Nowy interfejs: ekran demonstracyjny ekranów webowych (PreviewApi – metody mostka)
     │   └── Reconciliation/ Progress/ Evm/ Export/   pozostałe moduły: plik wejścia + etapy, bez pozycji w menu
     └── Shared/
-        ├── Utils/Ui/            MVVM, konwertery, okna wyboru pliku, kontrakt modułu, tabela słownika do edycji (WPF); Web/ – host WebView2
+        ├── Utils/Ui/            MVVM, konwertery, okna wyboru pliku, kontrakt modułu, tabela słownika do edycji (WPF); Web/ – host WebView2, WebNavigationTarget
         ├── Utils/Web/           mostek ekranów webowych (BridgeRouter), metody wspólne, zasoby z exe (WebAssets)
         ├── Utils/Config|Data|Files|Process/  konfiguracja, baza MS SQL (Data/Sql), dziennik, problemy, Excel/CSV, proces projektu i warianty typów
         ├── Models/              modele wspólne; Db/ – tabele schematu; Sources/ – układy źródeł; Pipeline/ – kontrakt etapu
