@@ -386,7 +386,7 @@ app/
     │   ├── Administration/      definicje źródeł, parsery, lokalizacje RABIT (F2)
     │   ├── Dashboard/           Pulpit: import, źródła, słowniki, otwarte problemy, dziennik (z bazy)
     │   ├── Diagnostics/         test stosu, konfiguracja środowiska, migracje, sprawdzenie PZLPROD
-    │   ├── Projects/            Projekty (F4): kreator, Performance Objectives, słowniki projektu, struktura, przebiegi projektu
+    │   ├── Projects/            Projekty (F4): kreator (ekran webowy – WizardApi, mostek Wizard.*), Performance Objectives, słowniki projektu, struktura, przebiegi projektu
     │   ├── Cam/                 moduł CAM (F11): estymacje WP dla Finansów (CamEstimates – propozycje w latach, wyliczenia, walidacja), zatwierdzanie (CamService), wyniki EV (CamResults); WP z modułu Projekty – kontrakt ICamWorkPackages (CamWorkPackagesSource)
     │   ├── Runs/                przebieg programu etapami wg szablonu (RunService, RunWorkflowEngine – bramki; reguły walidacji w SQL – Shared/Models/Pipeline/RunRules*, wykonanie SqlRunStore.RunRule); ekran Przebiegi – szablony i edytor reguł; panel przebiegu programu – etapy, macierz reguł, porównanie uruchomień (RunPanel, kontrakt IRunPanels, RunOverview); ekran „Przebiegi” – szablony w kafelkach, okno Kontrole (RunTemplateService, RunStepTile, RunChecks*); „Zmiany ACWP” – ekran webowy programu (AcwpChangesApi, mostek Acwp.*; obliczenia AcwpChanges) i okno WPF klasycznego ekranu (AcwpChangesWindow, AcwpChartWindow)
     │   ├── WebPreview/          Nowy interfejs: ekran demonstracyjny ekranów webowych (PreviewApi – metody mostka)

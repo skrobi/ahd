@@ -26,21 +26,21 @@ import { attentionRank, runName, runState, runStateView, type RunState } from '.
 import './projects.css';
 
 /**
- * Programy – lista (ekran webowy modułu Projects). „Otwórz” – ekran programu (#/projects/<kod>); „Nowy program” – kreator WPF
- * w tym samym miejscu; po powrocie lista odświeża się (Screen.Activated). Zakończony przebieg – Projects.RunFinished.
+ * Programy – lista (ekran webowy modułu Projects). „Otwórz” – ekran programu (#/projects/<kod>); „Nowy program” – kreator
+ * (#/projects/new); powrót na listę odświeża ją (Screen.Activated). Zakończony przebieg – Projects.RunFinished.
  */
 export function ProjectsScreen() {
   const list = useBridgeQuery('Projects.GetList');
   useBridgeEvent('Screen.Activated', list.reload);
   useBridgeEvent('Projects.RunFinished', list.reload);
-  const { notify, notifyError } = useNotify();
+  const { notify } = useNotify();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<FilterValue>({});
   const [sort, setSort] = useState<SortState>(null);
   const [toDelete, setToDelete] = useState<ProjectListEntry | null>(null);
 
   const open = (code: string) => navigate(`/projects/${encodeURIComponent(code)}`);
-  const create = () => bridge().call('Projects.New').catch((error) => notifyError('Nie udało się otworzyć kreatora', error));
+  const create = () => navigate('/projects/new');
 
   const columns: Column<ProjectListEntry>[] = [
     { key: 'code', header: 'Kod', sortValue: (p) => p.code, render: (p) => <strong className="project-code">{p.code}</strong> },

@@ -96,6 +96,8 @@ public sealed class ProjectsModule : IModule
                 structure.Invalidate(code);
             return saved;
         });
+        // Kreator programu (/projects/new).
+        var wizard = new WizardApi(service, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)), title => dispatcher.Invoke(() => dialogs.OpenExcel(title)));
         var run = new RunApi(() => service.Runs, start => dispatcher.InvokeAsync(start).Task.Unwrap());
         // Zakładki „Słowniki programu” i „Konfiguracja”: tabela słownika (DictionaryApi), po zapisie – przebudowa tabeli struktury.
         var dictionaryScope = new ProjectDictionaryScope(service, (code, _) => structure.Invalidate(code));
@@ -109,6 +111,7 @@ public sealed class ProjectsModule : IModule
             structure.Register(router);
             structure.RegisterFiles(router);
             objectives.Register(router);
+            wizard.Register(router);
             dictionaries.Register(router);
             dictionaryScope.Register(router);
             // „Zmiany ACWP” (/projects/<kod>/acwp) – mostek modułu Przebiegi.

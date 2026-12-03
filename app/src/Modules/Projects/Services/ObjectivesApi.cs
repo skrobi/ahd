@@ -71,7 +71,7 @@ public sealed class ObjectivesApi(
         return tree;
     }
 
-    private static ObjectivesIssue View(Issue issue) =>
+    public static ObjectivesIssue View(Issue issue) =>
         new(issue.Level == CheckLevel.Error ? "error" : issue.Level == CheckLevel.Warning ? "warning" : "ok", issue.Message, issue.Element);
 
     private static string Code(string? code) =>

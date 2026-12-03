@@ -7,6 +7,7 @@ import { ImportScreen } from './screens/import/ImportScreen';
 import { AcwpScreen } from './screens/projects/acwp/AcwpScreen';
 import { ProjectScreen } from './screens/projects/ProjectScreen';
 import { ProjectsScreen } from './screens/projects/ProjectsScreen';
+import { WizardScreen } from './screens/projects/wizard/WizardScreen';
 import { PreviewScreen } from './screens/preview/PreviewScreen';
 import { NotFound } from './screens/NotFound';
 import { ErrorBoundary, NotificationProvider } from './ui/components';
@@ -24,6 +25,7 @@ const routes: Route[] = [
   { pattern: '/import/history', render: () => <ImportScreen view={{ kind: 'history' }} /> },
   { pattern: '/import/history/:id', render: ({ id }) => <ImportScreen view={{ kind: 'batch', batchId: Number(id) }} /> },
   { pattern: '/projects', render: () => <ProjectsScreen /> },
+  { pattern: '/projects/new', render: () => <WizardScreen /> },
   { pattern: '/projects/:code', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="indicators" /> },
   { pattern: '/projects/:code/structure', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="structure" /> },
   { pattern: '/projects/:code/reports', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="reports" /> },
