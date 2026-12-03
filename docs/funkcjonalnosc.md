@@ -22,7 +22,7 @@ Role, zakres danych i egzekwowanie – `docs/uprawnienia.md`.
 
 ## 2. Ekrany
 
-Menu modułów po lewej (Pulpit, Import RABIT, Programy, CAM, Przebiegi, Słowniki, Administracja, Diagnostyka, Nowy interfejs – kolejność z `Shell/ModuleCatalog.cs`) zwija się do ikon („☰” u góry menu; nazwa modułu w podpowiedzi) – więcej miejsca na ekran modułu.
+Menu modułów po lewej (Pulpit, Import RABIT, Programy, CAM, Przebiegi, Słowniki, Administracja, Diagnostyka – kolejność z `Shell/ModuleCatalog.cs`) zwija się do ikon („☰” u góry menu; nazwa modułu w podpowiedzi) – więcej miejsca na ekran modułu.
 
 | Ekran | Zawartość | Główne akcje |
 |---|---|---|
@@ -37,7 +37,7 @@ Menu modułów po lewej (Pulpit, Import RABIT, Programy, CAM, Przebiegi, Słowni
 | **Słowniki** (ekran webowy: lista słowników z liczbą wierszy, ostatnią zmianą i znacznikiem niezapisanych zmian, tabela jak arkusz – `docs/slowniki.md`, rozdz. 1; „Formuły narzutów” – `/dictionaries/formulas`, „Struktura P1S” – `/dictionaries/p1s`) | słowniki globalne i projektu: tabela z filtrowaniem, historia zmian (F03); struktura P1S z `PZLPROD` (tylko odczyt) | dodaj / edytuj / zamknij ważność wiersza; „Odśwież” (ponowny odczyt z bazy); pobierz / wczytaj Excel; „Dodaj z HR” (Osoby); „Formuły narzutów” (narzuty CAS – macierz grupy × kategorie, edytor formuły z klocków, `docs/slowniki.md`, rozdz. 6.1); „Struktura P1S (PZLPROD)” |
 | **Administracja** (ekran webowy) | zakładki Definicje źródeł, Parsery, Lokalizacje RABIT – lista z akcjami wiersza (Zmień, Historia, Usuń); dodanie, zmiana, historia wersji i usunięcie w osobnych oknach; pola parsera: kolumna w pliku, przykład z pliku, slot, pole w bazie, typ, długość i „zera do” (tekst), wymagane (tylko z kolumną); role i grupy AD – później (F08) | dodaj / zmień / usuń (z potwierdzeniem; parsera wskazanego przez definicję ani parsera ACTUALS nie można usunąć – tylko wyłączyć), „Kolumny z pliku…”, „Dodaj pole”, „Usuń” pole |
 | **Diagnostyka** (ekran webowy) | test stosu (runtime, pakiety, ścieżka, konto), połączenie z `PZLPROD`, wersja serwera i schematu, migracje bazy ze stanem (`docs/architektura.md`, rozdz. 8) | Migracja (jedna naraz), Sprawdź PZLPROD, Odśwież |
-| **Nowy interfejs** | ekran webowy (React w WebView2) demonstrujący fundament nowego interfejsu: kontekst aplikacji i wersja WebView2, przejścia do innych modułów, katalog komponentów, lista z wyszukiwaniem / filtrami / sortowaniem / stronami / szczegółami, operacja w tle z postępem i anulowaniem, obsługa błędów (`docs/architektura.md`, rozdz. 5.4) | przejdź do ekranu, uruchom / anuluj operację |
+| **Nowy interfejs** (bez pozycji w menu – adres `#/preview`) | ekran webowy (React w WebView2) demonstrujący fundament nowego interfejsu: kontekst aplikacji i wersja WebView2, przejścia do innych modułów, katalog komponentów, lista z wyszukiwaniem / filtrami / sortowaniem / stronami / szczegółami, operacja w tle z postępem i anulowaniem, obsługa błędów (`docs/architektura.md`, rozdz. 5.4) | przejdź do ekranu, uruchom / anuluj operację |
 
 Nagłówek aplikacji – `docs/architektura.md`, rozdz. 3.
 

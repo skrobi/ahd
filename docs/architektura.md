@@ -124,7 +124,7 @@ Każdy moduł jest folderem `Modules/<Folder>/` i właścicielem swoich ekranów
 | Export | `Export` | pliki wynikowe, plik dla Cobra | P9 | `docs/funkcjonalnosc.md`, rozdz. 4 |
 | Administration | `Administration` | definicje źródeł, parsery, lokalizacje RABIT, role (F08) – ekran webowy (`Services/AdministrationApi`, metody `Admin.*`; „Kolumny z pliku…” – okno pliku otwiera C#, porównanie z nagłówkiem – `SourceConfigService.ColumnsFromFile`) | – | `docs/zrodla-danych.md`, `docs/uprawnienia.md` |
 | Diagnostyka | `Diagnostics` | test stosu (runtime, pakiety, ścieżka, konto), połączenie z `PZLPROD`, migracje bazy – ekran webowy (`Services/DiagnosticsApi`, metody `Diagnostics.*`; logika – `Services/EnvironmentDiagnostics`) | – | rozdz. 8, `app/README.md` |
-| Nowy interfejs | `WebPreview` | ekran demonstracyjny ekranów webowych: mostek, zdarzenia, błędy, przejścia do innych modułów, katalog komponentów (bez danych biznesowych) | – | rozdz. 5.4 |
+| Nowy interfejs (bez pozycji w menu) | `WebPreview` | ekran demonstracyjny ekranów webowych: mostek, zdarzenia, błędy, przejścia do innych modułów, katalog komponentów (bez danych biznesowych) | – | rozdz. 5.4 |
 
 Kontrola jakości (`META_Problem`; kontrole przebiegu – `RUN_Issue`) i dziennik zdarzeń nie są modułami – to mechanizmy wspólne (`Shared`),
 z których korzysta każdy moduł; pokazują je Pulpit i ekran Przebiegu.
@@ -421,7 +421,7 @@ wspólnym i nadpisanie w podklasie – bez warunków na typ w modułach.
 | 13 | Etykiety poufności / szyfrowanie plików | do weryfikacji z IT |
 | 14 | Przyrost danych w bazie (wiersze importów co tydzień – dane wszystkich wersji plików zostają) | kompresja kolumnowa `CAN_Row`; sam plik nie jest przechowywany (`docs/model-danych.md`, rozdz. 5.1) |
 | 15 | Wsparcie .NET 10 LTS kończy się w listopadzie 2028 | przejście na kolejną wersję LTS przed tym terminem |
-| 16 | Brak albo zablokowany Microsoft Edge WebView2 Runtime na stanowisku (polityka IT, wyłączone aktualizacje Edge) | komunikat w oknie z „Spróbuj ponownie”; wersja Runtime na ekranie „Nowy interfejs”; bez Runtime aplikacja nie ma interfejsu (ekranów WPF już nie ma) – instalacja Runtime warunkiem wdrożenia; potwierdzenie z IT (O54) |
+| 16 | Brak albo zablokowany Microsoft Edge WebView2 Runtime na stanowisku (polityka IT, wyłączone aktualizacje Edge) | komunikat w oknie z „Spróbuj ponownie”; wersja Runtime w logu (`WebView2 Runtime …`); bez Runtime aplikacja nie ma interfejsu (ekranów WPF już nie ma) – instalacja Runtime warunkiem wdrożenia; potwierdzenie z IT (O54) |
 | 17 | Pakiety npm (React, Vite) niedostępne w eFOSS na maszynie budującej | `build.cmd` używa istniejącego `app/web/dist`, gdy brak npm; potwierdzenie rejestru npm w eFOSS (O55) |
 | 18 | Kontrolka WebView2 jest zawsze nad innymi kontrolkami okna (okno natywne) | okno główne zawiera tylko WebView2 (menu i ekrany w React); okna systemowe (plik, logowanie SharePoint, migracje) – osobne okna WinForms; okna modalne ekranu – w React |
 
@@ -432,6 +432,6 @@ wspólnym i nadpisanie w podklasie – bez warunków na typ w modułach.
 | # | Kwestia |
 |---|---|
 | O5 | Serwer bazy `PZL_EV` – na instancji z `PZLPROD` (odczyt w procedurach między bazami) czy osobny serwer (serwer połączony) |
-| O54 | WebView2 Runtime na stanowiskach PZL: czy jest zainstalowany (wersja Evergreen) i aktualizowany; czy polityka IT nie blokuje `msedgewebview2.exe` ani folderu `%LOCALAPPDATA%\PZL-EV\WebView2`. Sprawdzenie: ekran „Nowy interfejs” (wersja Runtime) albo komunikat w miejscu ekranu |
+| O54 | WebView2 Runtime na stanowiskach PZL: czy jest zainstalowany (wersja Evergreen) i aktualizowany; czy polityka IT nie blokuje `msedgewebview2.exe` ani folderu `%LOCALAPPDATA%\PZL-EV\WebView2`. Sprawdzenie: wpis `WebView2 Runtime …` w logu aplikacji albo komunikat w miejscu ekranu |
 | O55 | Rejestr npm w eFOSS (Nexus) dla maszyny budującej: nazwa repozytorium (`build.cmd` przyjmuje `npm-proxy`, zmiana – `EFOSS_NPM_REGISTRY`; logowanie tym samym NTID i tokenem co NuGet, certyfikat LM – `EFOSS_CA_FILE`, `app/README.md`) i zatwierdzenie pakietów z `app/web/package-lock.json` |
 | O6 | Forma dystrybucji `PZL-EV.exe`. Test na stanowisku PZL: (1) uruchomienie pliku z dysku lokalnego i z udziału sieciowego, potrzeba podpisu kodu; (2) połączenie z MS SQL TEST kontem Windows; (3) odczyt lokalizacji RABIT przez WebDAV; (4) czas załadowania pliku RABIT ok. 85 MB do bazy. Aplikacja `app/` (lista kontrolna testu stosu w `app/README.md`) sprawdza punkt (1) i pakiety z rozdz. 2; punkty (2)–(4) wymagają osobnego testu |

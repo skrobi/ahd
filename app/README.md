@@ -6,8 +6,8 @@ i nadal służy do sprawdzenia uruchomienia jednego `PZL-EV.exe` z dysku sieciow
 Stan: **Słowniki** (słowniki globalne – F1), **Import RABIT** i **Administracja** (import plików, definicje
 źródeł, parsery, lokalizacje – F2), **Programy** (kreator, Performance Objectives, słowniki
 projektu, foldery – F4), **Przebiegi** (przebieg P0–P2 uruchamia „Nowy przebieg” w zakładce Przebieg
-ekranu projektu, historia – ta sama zakładka – F5), **Pulpit** (stan z bazy, otwarte problemy), **Diagnostyka**
-i **Nowy interfejs** (ekran webowy React w WebView2 – fundament modernizacji interfejsu, `docs/architektura.md`, rozdz. 5.4).
+ekranu projektu, historia – ta sama zakładka – F5), **Pulpit** (stan z bazy, otwarte problemy) i **Diagnostyka**
+(ekran demonstracyjny „Nowy interfejs” – bez pozycji w menu, `docs/architektura.md`, rozdz. 5.4).
 Pozycja menu „Przebiegi” – szablony przebiegów i reguły walidacji. Dane są w bazie MS SQL środowiska
 (sekcja „Konfiguracja i dane”).
 
@@ -342,9 +342,7 @@ npm run build:demo :: dist-demo\pzl-ev-podglad.html – jeden plik do akceptacji
    - [ ] konto Windows = Twoje konto AD,
    - [ ] w folderze `.exe` powstał `logs\pzl-ev-*.log` z wpisami startu, listą modułów i – po wejściu
      w Diagnostykę – pakietów (jeśli folder jest tylko do odczytu – aplikacja się nie uruchomi; to też wynik testu),
-   - [ ] menu **Nowy interfejs**: „WebView2 Runtime” pokazuje wersję (brak Runtime – komunikat w oknie), „Pulpit” /
-     „Import RABIT” przełączają moduł, powrót z menu do „Nowy interfejs” wraca do tego samego widoku,
-     „Operacja w tle” pokazuje postęp i anulowanie; w logu wpisy `Bridge web-preview: …`,
+   - [ ] brak WebView2 Runtime – komunikat w oknie z „Spróbuj ponownie” (menu nie ma już pozycji „Nowy interfejs”),
    - [ ] każda pozycja menu otwiera ekran modułu; zwinięcie menu (☰) zostawia ikony.
 4. Powtórz na 2–3 stanowiskach (różni użytkownicy, różne polityki).
 

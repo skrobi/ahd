@@ -50,7 +50,6 @@ export const appMocks: Record<string, MockHandler> = {
       { key: 'master-data', label: 'Słowniki', badge: null, route: 'dictionaries' },
       { key: 'administration', label: 'Administracja', badge: null, route: 'administration' },
       { key: 'diagnostics', label: 'Diagnostyka', badge: null, route: 'diagnostics' },
-      { key: 'web-preview', label: 'Nowy interfejs', badge: null, route: 'preview' },
     ],
   }),
 };
