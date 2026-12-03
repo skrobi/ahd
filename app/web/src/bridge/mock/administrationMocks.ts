@@ -49,6 +49,9 @@ const stamp = <T extends { id: number; version: number; recordedAt: string; reco
 };
 const number = (text: string) => (text.trim() === '' ? null : /^\d+$/.test(text.trim()) ? Number(text) : -1);
 
+/** Aktywne definicje źródeł – lista „Definicja źródła” słownika programu „Źródła danych” (ProjectService.SourceOptions). */
+export const sourceOptions = () => definitions.filter((d) => d.active).map((d) => ({ value: d.code, label: `${d.code} (${d.prefix})` }));
+
 export const administrationMocks: Record<string, MockHandler> = {
   'Admin.Get': (): AdminView => ({ definitions, locations, parsers, fieldTypes, defaultTextLength: 400 }),
   'Admin.DefinitionHistory': (p) => {

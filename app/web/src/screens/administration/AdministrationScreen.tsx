@@ -41,7 +41,7 @@ export function AdministrationScreen({ tab }: { tab: AdministrationTab }) {
 
 type ViewProps = { data: AdminView; reload: () => void };
 
-const NEW_DEFINITION: DefinitionInput = { definitionId: null, version: null, code: '', prefix: '', reportType: '', parser: '', active: true };
+export const NEW_DEFINITION: DefinitionInput = { definitionId: null, version: null, code: '', prefix: '', reportType: '', parser: '', active: true };
 
 function DefinitionsView({ data, reload }: ViewProps) {
   const [editing, setEditing] = useState<DefinitionInput | null>(null);
@@ -93,9 +93,10 @@ function DefinitionsView({ data, reload }: ViewProps) {
   );
 }
 
-function DefinitionDialog({ data, initial, onClose, onDone }: { data: AdminView; initial: DefinitionInput; onClose: () => void; onDone: (r: ConfigSaveResult) => void }) {
+/** Okno definicji źródła – także z okna „Uzupełnij parametry” przebiegu (onDone: zapisany kod – do zaznaczenia w źródłach programu). */
+export function DefinitionDialog({ data, initial, onClose, onDone }: { data: AdminView; initial: DefinitionInput; onClose: () => void; onDone: (r: ConfigSaveResult, code: string) => void }) {
   const [form, setForm] = useState(initial);
-  const action = useConfigAction(onDone);
+  const action = useConfigAction((r) => onDone(r, form.code.trim()));
   const set = (patch: Partial<DefinitionInput>) => setForm((f) => ({ ...f, ...patch }));
   const parsers = [
     { value: '', label: 'brak – tylko wersja pliku (bez danych)' },

@@ -395,7 +395,8 @@ co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuj
   albo akceptacja z wymaganym komentarzem (np. „Akceptuję błędy – idź dalej”, „Zatwierdzam koszty ACTUALS”, „Akceptuję estymacje”).
   Błędów etapów Weryfikacja programu i Import źródeł nie można zaakceptować (rozdz. 4.1). Przy błędzie etapu **Weryfikacja programu** –
   „Uzupełnij parametry…”: okno (`ProgramParamsDialog.tsx`, logika `programParams.ts`) z wyborem źródeł danych (aktywne definicje źródeł
-  z prefiksem; źródła programu bez aktywnej definicji – do odznaczenia) i zestawu walutowego ACTUALS (`RunScreenView.CurrencySets`);
+  z prefiksem; źródła programu bez aktywnej definicji – do odznaczenia; „+ Nowe źródło…” – okno definicji źródła z Administracji
+  (`DefinitionDialog`, zapis `Admin.SaveDefinition` z walidacją; definicja globalna – widoczna też w innych programach; nowa od razu zaznaczona) i zestawu walutowego ACTUALS (`RunScreenView.CurrencySets`);
   zapis do słowników programu „Źródła danych” i „Parametry programu” (`Pole kwoty ACTUALS`; inne parametry, np. Przebieg, bez zmian)
   tym samym `Dictionaries.Save` co zakładka Konfiguracja (walidacja, ostrzeżenia do potwierdzenia, kontrola wersji, historia),
   potem etap 1 sprawdzany ponownie.

@@ -2,6 +2,7 @@ import type {
   CellResult, DictionaryAction, DictionaryColumn, DictionaryGroup, DictionaryListItem, DictionaryPreview, DictionaryRow, DictionaryTable, HistoryItem, RowInput,
   SaveResult, SourceDefinition,
 } from '../contracts/dictionaries';
+import { sourceOptions } from './administrationMocks';
 import type { LookupOption } from '../contracts/structure';
 import { MockError, type MockHandler } from './mockTransport';
 
@@ -27,7 +28,9 @@ const currencySets: LookupOption[] = [
 ];
 const lookups: Record<string, LookupOption[]> = {
   persons,
-  'project-sources': [{ value: 'ACTUALS_PAF', label: 'ACTUALS_PAF (Actuals_PAF)' }, { value: 'ACTUALS_ZEUS', label: 'ACTUALS_ZEUS (Actuals_zeus)' }],
+  get 'project-sources'() {
+    return sourceOptions();
+  },
   'project-settings': [...currencySets, { value: 'PAF-STD', label: 'PAF-STD (przebieg; domyślny dla: CAS)' }],
   'cas-burden-groups': [{ value: 'ENG', label: 'Inżynieria' }, { value: 'MFG', label: 'Produkcja' }, { value: 'G&A', label: 'G&A' }],
 };
@@ -69,7 +72,7 @@ const project = (code: string): Dict[] => [
   {
     code: 'project-sources', name: 'Źródła danych', description: 'Definicje źródeł (Administracja) importowane dla programu.', group: 'configuration', actions: [], lastChange: null,
     columns: [c('Definicja źródła', { key: true, lookup: 'project-sources' }), c('Opis')],
-    rows: [r(['ACTUALS_PAF', null])],
+    rows: [r(['ACTUALS', null])],
   },
 ];
 
