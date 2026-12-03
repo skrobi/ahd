@@ -431,5 +431,5 @@ wspólnym i nadpisanie w podklasie – bez warunków na typ w modułach.
 |---|---|
 | O5 | Serwer bazy `PZL_EV` – na instancji z `PZLPROD` (odczyt w procedurach między bazami) czy osobny serwer (serwer połączony) |
 | O54 | WebView2 Runtime na stanowiskach PZL: czy jest zainstalowany (wersja Evergreen) i aktualizowany; czy polityka IT nie blokuje `msedgewebview2.exe` ani folderu `%LOCALAPPDATA%\PZL-EV\WebView2`. Sprawdzenie: ekran „Nowy interfejs” (wersja Runtime) albo komunikat w miejscu ekranu |
-| O55 | Rejestr npm w eFOSS (Nexus) dla maszyny budującej: adres i zatwierdzenie pakietów z `app/web/package-lock.json` |
+| O55 | Rejestr npm w eFOSS (Nexus) dla maszyny budującej: nazwa repozytorium (`build.cmd` przyjmuje `npm-proxy`, zmiana – `EFOSS_NPM_REGISTRY`; logowanie tym samym NTID i tokenem co NuGet, certyfikat LM – `EFOSS_CA_FILE`, `app/README.md`) i zatwierdzenie pakietów z `app/web/package-lock.json` |
 | O6 | Forma dystrybucji `PZL-EV.exe`. Test na stanowisku PZL: (1) uruchomienie pliku z dysku lokalnego i z udziału sieciowego, potrzeba podpisu kodu; (2) połączenie z MS SQL TEST kontem Windows; (3) odczyt lokalizacji RABIT przez WebDAV; (4) czas załadowania pliku RABIT ok. 85 MB do bazy. Aplikacja `app/` (lista kontrolna testu stosu w `app/README.md`) sprawdza punkt (1) i pakiety z rozdz. 2; punkty (2)–(4) wymagają osobnego testu |

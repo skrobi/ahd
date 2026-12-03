@@ -300,8 +300,34 @@ npm run build:demo :: dist-demo\pzl-ev-podglad.html – jeden plik do akceptacji
 - Praca z aplikacją na żywo: `npm run dev` i w `pzl-ev.json` obok exe `"WebUi": { "DevServerUrl": "http://localhost:5173",
   "DevTools": true }` – ekrany z serwera Vite z odświeżaniem po zapisie, F12 – narzędzia przeglądarki. W wersji dla
   użytkowników oba ustawienia puste / `false`.
-- Rejestr npm w środowisku LM: pakiety z eFOSS (Nexus) – adres rejestru npm do potwierdzenia (O55); ustaw go w
-  użytkownikowym `.npmrc` (`registry=…`), nie w repozytorium.
+- **Pakiety npm w środowisku LM – jak NuGet, z eFOSS (Nexus).** `build.cmd` na czas budowy (plik w `%TEMP%`, usuwany po
+  npm) ustawia rejestr `https://nexus.global.lmco.com/repository/npm-proxy/` i loguje się **tym samym NTID i tokenem**
+  co NuGet (`NuGetPackageSourceCredentials_eFOSS` z `eFOSS.local.cmd`; npm dostaje `_auth` = base64 „NTID:token”). Sieć LM
+  przechwytuje HTTPS (inspekcja TLS), więc Node musi ufać certyfikatowi LM: `build.cmd` ustawia `NODE_EXTRA_CA_CERTS` na
+  `C:\LM_CERT\Combined_pem.pem`, jeśli plik istnieje. Nazwa repozytorium npm w Nexusie (`npm-proxy`) – do potwierdzenia
+  (O55); inna nazwa albo inny plik certyfikatu – dopisz do `eFOSS.local.cmd`:
+
+  ```bat
+  set EFOSS_NPM_REGISTRY=https://nexus.global.lmco.com/repository/<repozytorium-npm>/
+  set EFOSS_CA_FILE=<ścieżka do pliku .pem>
+  ```
+
+  Sprawdzenie adresu (PowerShell) – `200` adres i token dobre, `401` token, `404` zła nazwa repozytorium, `000` sieć LM / VPN:
+
+  ```powershell
+  curl.exe -s -o NUL -w "%{http_code}`n" --noproxy "*" -u <NTID>:<TOKEN> https://nexus.global.lmco.com/repository/npm-proxy/react
+  ```
+
+  | Błąd `npm ci` | Znaczenie |
+  |---|---|
+  | `SELF_SIGNED_CERT_IN_CHAIN` (długo kręci się wskaźnik, potem błąd) | Node nie ufa certyfikatowi LM – brak pliku `EFOSS_CA_FILE` |
+  | `E401` | brak albo nieważny token eFOSS (`eFOSS.local.cmd`) |
+  | `E404` | zła nazwa repozytorium npm (`EFOSS_NPM_REGISTRY`) albo pakiet czeka na zatwierdzenie w eFOSS |
+  | `ETIMEDOUT` / `ECONNREFUSED` | brak sieci LM / VPN |
+
+  Ręczne `npm ci` w `app\web` (poza `build.cmd`) używa konfiguracji użytkownika: `npm config set registry <adres>`,
+  `npm config set cafile C:\LM_CERT\Combined_pem.pem` i logowanie do Nexusa (`npm login --registry <adres>`). Tokenu nie
+  zapisujemy w repozytorium (`app/web` nie ma `.npmrc`).
 - Wycofanie ekranu webowego bez nowej wersji: `"WebUi": { "LegacyScreens": [ "<klucz modułu>" ] }` – moduł pokaże
   dotychczasowy ekran WPF.
 
