@@ -187,7 +187,7 @@ i budżetem (`StructureBuilder`).
   węzłem („koszt niejednoznaczny” – reguła rozdziału to O45) – koszt bez przypisania, w kolumnie Braki. Wiersz węzła
   pokazuje koszt elementów CES swojego poddrzewa, wiersz elementu P1S – koszt przypisany do WP poddrzewa. Koszt
   elementu CES projektu, którego nie ma w nakładce – „spoza nakładki”. Kafelki ACWP i „Koszt bez WP” w zakładce
-  Wskaźniki. Koszty są czytane przy otwarciu projektu i „Odśwież P1S i koszty” (nie po każdym zapisie wiersza).
+  Wskaźniki. Koszty są czytane przy pierwszym otwarciu projektu w sesji aplikacji, na „Odśwież” i po zakończonym przebiegu (nie po każdym zapisie wiersza ani przy przejściu między zakładkami – rozdz. 4.2a).
   **Z kiedy są dane** – w statusie zakładki Wskaźniki (pierwszy wiersz): „Dane RABIT z … · import … · sprawdzone …” – data raportu w RABIT
   (modyfikacja pliku ACTUALS), data importu i ostatniego pobrania z RABIT; podpowiedź – każdy plik osobno. Ponowne
   pobranie raportu z tą samą treścią (import „pominięty” / „duplikat”) nie zmienia danych, ale przesuwa datę „dane z” na
@@ -262,8 +262,15 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
 (tylko widoczne wiersze); `app/web/src/screens/projects/structure/`.
 
 - **Dane** – `Projects.GetStructure {code, refresh}` (`StructureApi`, `StructureSession` – odczyt słowników, kosztów
-  i P1S jak dotąd, pamiętany do zapisu albo „Odśwież P1S i koszty”): wiersze z listą kolumn edytowalnych w wierszu,
+  i P1S, pamiętany do zapisu albo „Odśwież P1S i koszty”): wiersze z listą kolumn edytowalnych w wierszu,
   kolumny i grupy, listy CAM / Cost Category / MPK, węzły nakładki.
+- **Jedna sesja programu** – zakładki Wskaźniki (`Projects.GetOverview {code, refresh}`) i Struktura korzystają z tej samej
+  sesji struktury (`StructureApi.Session`): koszty ACTUALS, produkcja PZLPROD i struktura są czytane raz przy pierwszym
+  otwarciu programu; przejście między zakładkami i powrót z menu nie czytają ich ponownie („Stan z …” w zakładce Wskaźniki –
+  chwila odczytu). Ponowny odczyt: „Odśwież” w nagłówku programu, „Odśwież P1S i koszty” w Strukturze, zakończony przebieg
+  programu (sesja oznaczona jako nieaktualna), import źródeł z ekranu programu. Struktura P1S (`LOG.WBS`) – raz na sesję
+  aplikacji, ponownie tylko na „Odśwież”. Koszty ACTUALS (baza PZL_EV) czytane równolegle z odczytami PZLPROD (P1S,
+  produkcja); czasy kroków – log `Program <kod>: przegląd / struktura (ekran webowy) …`.
 - **Komórki zapisują się od razu** (`Projects.SaveStructureCells` – reguły i zapis
   `ProjectService.SaveStructureEdits`); po zapisie – przeliczona tabela. Edycja: dwuklik, F2, Enter albo pisanie;
   listy z wyszukiwaniem (CAM, kategoria, MPK); WP – spacja albo klik (odznaczenie WP z budżetem – potwierdzenie);

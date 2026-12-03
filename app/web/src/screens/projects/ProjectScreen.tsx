@@ -21,7 +21,10 @@ export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'dictionaries'
  * Foldery w React (słowniki programu – edytor słowników jak ekran Słowniki, Dictionaries.* z kodem programu).
  */
 export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) {
-  const overview = useBridgeQuery('Projects.GetOverview', { code });
+  // „Odśwież” – ponowny odczyt danych w C#; inaczej przegląd z sesji programu (przejście między zakładkami i modułami – bez czekania).
+  const [refresh, setRefresh] = useState(false);
+  const overview = useBridgeQuery('Projects.GetOverview', { code, refresh });
+  const reread = () => (refresh ? overview.reload() : setRefresh(true));
   useBridgeEvent('Projects.RunFinished', (e) => e.code === code && overview.reload());
   const data = overview.data;
   const base = `/projects/${encodeURIComponent(code)}`;
@@ -44,7 +47,7 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
         status={state && <StatusBadge {...runStateView[state]} title="Stan ostatniego przebiegu" />}
         subtitle={data ? `${data.typeLabel} · utworzony ${formatDateTime(data.createdAt)} przez ${data.createdBy}` : undefined}
         actions={
-          <Button icon="refresh" onClick={overview.reload} busy={overview.loading && !!data} title="Ponowny odczyt struktury, kosztów i produkcji">
+          <Button icon="refresh" onClick={reread} busy={overview.loading && !!data} title="Ponowny odczyt struktury, kosztów i produkcji">
             Odśwież
           </Button>
         }

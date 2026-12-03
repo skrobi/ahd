@@ -42,7 +42,8 @@ export type ProjectActionResult = { done: boolean; message: string; path: string
 export type ProjectsMethods = {
   'Projects.GetList': { params: void; result: ProjectListEntry[] };
   'Projects.Delete': { params: { code: string }; result: boolean };
-  'Projects.GetOverview': { params: { code: string }; result: ProjectOverview };
+  /** refresh – ponowny odczyt P1S, kosztów i produkcji; bez niego – struktura wczytana wcześniej (sesja programu wspólna z zakładką Struktura). */
+  'Projects.GetOverview': { params: { code: string; refresh?: boolean }; result: ProjectOverview };
   'Projects.ExportReport': { params: { code: string; report: 'costs' | 'casCosts' }; result: ProjectActionResult };
   'Projects.CreateFolders': { params: { code: string }; result: ProjectActionResult };
 };

@@ -54,7 +54,7 @@ public class ProjectsApiTests
                 deleted.Add(code);
                 return code == "S70" ? "Przebieg programu S70 trwa – usuń program po jego zakończeniu." : null;
             },
-            code => code == "M28" ? Overview(code) : null,
+            (code, _) => code == "M28" ? Overview(code) : null,
             (code, report) =>
             {
                 reports.Add((code, report));

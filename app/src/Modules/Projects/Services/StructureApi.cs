@@ -8,7 +8,7 @@ namespace PzlEv.Modules.Projects.Services;
 /// Metody mostka tabeli struktury na ekranie webowym programu (zakładka Struktura) – te same dane, reguły edycji
 /// (StructureEdits.CanEdit) i zapis (ProjectService.SaveStructureEdits – „WP i CAM”, „Harmonogram i budżet”, nazwa
 /// i Legacy WBS nakładki) co tabela WPF. Komórki zapisują się od razu; zmiany drzewa (przenoszenie, grupy, węzły wirtualne)
-/// – ObjectivesApi (Projects.SaveObjectives). Sesja struktury programu w pamięci (koszty, produkcja) – jak ekran WPF.
+/// – ObjectivesApi (Projects.SaveObjectives). Sesja struktury programu w pamięci (koszty, produkcja) – wspólna z przeglądem programu (Session).
 /// </summary>
 public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
 {
@@ -39,8 +39,8 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
         router.Register<StructureRequest, StructureView>("Projects.GetStructure", (request, _) =>
         {
             var code = Code(request.Code);
-            var session = _sessions.GetOrAdd(code, c => new StructureSession(service, c));
-            session.Refresh(refreshData: request.Refresh || session.Structure is null);
+            var session = Session(code);
+            session.Load(request.Refresh);
             return Task.FromResult(View(session));
         });
         router.Register<StructureCellsRequest, StructureCellsResult>("Projects.SaveStructureCells", (request, _) =>
@@ -186,6 +186,16 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
             var elements = WbsElementsOf(rows, row);
             return Task.FromResult(new AcwpScopeView(kind, elements.Count == 0 ? null : elements.ToList(), row.Name));
         });
+    }
+
+    /// <summary>Sesja struktury programu – wspólna dla zakładki Struktura i przeglądu programu (ProjectOverviewService).</summary>
+    public StructureSession Session(string code) => _sessions.GetOrAdd(code, c => new StructureSession(service, c));
+
+    /// <summary>Zakończony przebieg programu – sesja (jeśli jest) czyta koszty i produkcję przy następnym odczycie.</summary>
+    public void Stale(string code)
+    {
+        if (_sessions.TryGetValue(code, out var session))
+            session.MarkStale();
     }
 
     private StructureUi Ui => ui ?? throw new BridgeException("Unavailable", "Operacja niedostępna na tym ekranie.");

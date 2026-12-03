@@ -622,4 +622,28 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
         Assert.False(cleared.Saved);
         Assert.Contains("osobno", cleared.Message);
     }
+
+    [SqlFact]
+    public void Overview_and_structure_tab_share_one_program_session()
+    {
+        Assert.True(_store.Create("M28", "M28", ProjectTypes.Internal, Objectives()).Success);
+        var api = new StructureApi(_service);
+        var overview = new ProjectOverviewService(_service, api.Session);
+
+        var first = overview.Read("M28", DateOnly.FromDateTime(DateTime.Today))!;
+        var session = api.Session("m28");
+        var loaded = session.Structure;
+        Assert.NotNull(loaded);
+        Assert.Equal(session.LoadedAt, first.ReadAt);
+
+        // Ponowne wejście (zakładka, powrót z menu) – ta sama struktura, bez ponownego odczytu kosztów i produkcji.
+        Assert.Same(loaded, session.Load(refresh: false));
+        Assert.Equal(first.ReadAt, overview.Read("M28", DateOnly.FromDateTime(DateTime.Today))!.ReadAt);
+
+        // „Odśwież” i zakończony przebieg – odczyt od nowa.
+        Assert.NotSame(loaded, session.Load(refresh: true));
+        var refreshed = session.Structure;
+        api.Stale("M28");
+        Assert.NotSame(refreshed, session.Load(refresh: false));
+    }
 }

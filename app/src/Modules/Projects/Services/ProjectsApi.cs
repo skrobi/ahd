@@ -14,7 +14,7 @@ namespace PzlEv.Modules.Projects.Services;
 public sealed class ProjectsApi(
     Func<IReadOnlyList<ProjectListEntry>> list,
     Func<string, string?> delete,
-    Func<string, ProjectOverview?> overview,
+    Func<string, bool, ProjectOverview?> overview,
     Func<string, string, ProjectActionResult> exportReport,
     Func<string, ProjectActionResult> createFolders,
     Action<Action<string>>? onRunFinished = null)
@@ -30,8 +30,8 @@ public sealed class ProjectsApi(
                 throw new BridgeException("Refused", refused);
             return Task.FromResult(true);
         });
-        router.Register<ProjectCodeRequest, ProjectOverview>("Projects.GetOverview", (request, _) =>
-            Task.FromResult(overview(Code(request.Code)) ?? throw new BridgeException("NotFound", $"Nie ma programu {request.Code}.")));
+        router.Register<StructureRequest, ProjectOverview>("Projects.GetOverview", (request, _) =>
+            Task.FromResult(overview(Code(request.Code), request.Refresh) ?? throw new BridgeException("NotFound", $"Nie ma programu {request.Code}.")));
         router.Register<ProjectReportRequest, ProjectActionResult>("Projects.ExportReport", (request, _) =>
             Task.FromResult(Reports.Contains(request.Report)
                 ? exportReport(Code(request.Code), request.Report)

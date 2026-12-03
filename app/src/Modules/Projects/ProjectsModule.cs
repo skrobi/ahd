@@ -54,7 +54,14 @@ public sealed class ProjectsModule : IModule
     {
         var service = _service!;
         var dialogs = new FileDialogs();
-        var overview = new ProjectOverviewService(service);
+        var structure = new StructureApi(service, new StructureUi(
+            (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)),
+            title => UiThread.Invoke(() => dialogs.OpenExcel(title)),
+            import => UiThread.InvokeAsync(import.SignIn)));
+        // Wskaźniki i Struktura – jedna sesja struktury programu (jeden odczyt kosztów, P1S i produkcji na otwarcie programu).
+        var overview = new ProjectOverviewService(service, structure.Session);
+        if (service.Runs is { } finishedRuns)
+            finishedRuns.Finished += structure.Stale;
         var api = new ProjectsApi(
             () =>
             {
@@ -62,7 +69,7 @@ public sealed class ProjectsModule : IModule
                 return service.Projects().Select(p => ProjectsApi.Entry(p, runs.GetValueOrDefault(p.Code), service.Folders.PathOf(p.Code))).ToList();
             },
             service.Delete,
-            code => overview.Read(code, DateOnly.FromDateTime(DateTime.Today)),
+            (code, refresh) => overview.Read(code, DateOnly.FromDateTime(DateTime.Today), refresh),
             (code, report) => ExportReport(service, dialogs, code, report),
             code =>
             {
@@ -74,10 +81,6 @@ public sealed class ProjectsModule : IModule
                 if (service.Runs is { } runs)
                     runs.Finished += handler;
             });
-        var structure = new StructureApi(service, new StructureUi(
-            (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)),
-            title => UiThread.Invoke(() => dialogs.OpenExcel(title)),
-            import => UiThread.InvokeAsync(import.SignIn)));
         var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe, service.ValidateObjectives, (code, tree) =>
         {
             var saved = service.SaveObjectives(code, tree);

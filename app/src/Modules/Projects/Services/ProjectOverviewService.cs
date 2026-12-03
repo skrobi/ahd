@@ -7,20 +7,21 @@ using Serilog;
 namespace PzlEv.Modules.Projects.Services;
 
 /// <summary>
-/// Przegląd programu dla ekranu webowego (Projects.GetOverview) – te same odczyty co ekran WPF przy otwarciu programu
-/// (StructureSession) → podsumowanie struktury i wskaźniki (ProjectIndicators). Błąd kosztów, produkcji albo dat ACTUALS – opis w statusie, przegląd działa dalej.
+/// Przegląd programu dla ekranu webowego (Projects.GetOverview) – struktura z sesji programu wspólnej z zakładką Struktura
+/// (StructureSession: wczytana wcześniej albo, przy pierwszym odczycie i na „Odśwież”, budowana od nowa) → podsumowanie
+/// struktury i wskaźniki (ProjectIndicators). Błąd kosztów, produkcji albo dat ACTUALS – opis w statusie, przegląd działa dalej.
 /// </summary>
-public sealed class ProjectOverviewService(ProjectService service)
+public sealed class ProjectOverviewService(ProjectService service, Func<string, StructureSession> sessions)
 {
     private static readonly ILogger Logger = Log.ForContext("Module", "projects");
 
-    public ProjectOverview? Read(string code, DateOnly today)
+    public ProjectOverview? Read(string code, DateOnly today, bool refresh = false)
     {
         if (service.Find(code) is not { } project)
             return null;
         var steps = new Shared.Utils.Data.StepTimer();
-        var session = new StructureSession(service, code);
-        var structure = session.Refresh(refreshData: true, steps: steps);
+        var session = sessions(project.Code);
+        var structure = session.Load(refresh, steps);
         var (field, approved, _, currency, currencyProblem, costsError) = session.Costs;
         var production = session.Production!;
         var actuals = Safe(service.ActualsFreshness, "daty ACTUALS") ?? new ActualsFreshness([], "nie udało się odczytać");
@@ -38,7 +39,7 @@ public sealed class ProjectOverviewService(ProjectService service)
             new ProjectStructureStats(summary.Wps, summary.Cams, summary.ElementsWithoutWp, summary.WpsWithoutBudget, summary.Start, summary.Finish),
             process.HasBurdenReport,
             new ProjectFoldersView(service.Folders.PathOf(code), service.Folders.Preview(code), Level(folderCheck.Level), folderCheck.Message, service.Folders.ItRequest(code)),
-            DateTimeOffset.Now);
+            session.LoadedAt);
     }
 
     /// <summary>Statusy danych jak w zakładce Wskaźniki ekranu WPF: ACTUALS struktury, RABIT, produkcja, waluta.</summary>
