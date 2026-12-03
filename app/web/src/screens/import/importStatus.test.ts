@@ -8,6 +8,7 @@ describe('Import – statusy', () => {
     expect(fileStage('3/4 odczyt i zapis wierszy do bazy – 350 000 wierszy · 12 s')).toBe('running');
     expect(fileStage('zaimportowany – 120 wierszy')).toBe('imported');
     expect(fileStage('błąd – brak kolumny')).toBe('error');
+    expect(fileStage('wycofany – błąd innego pliku tego samego źródła')).toBe('withdrawn');
     expect(fileStage('nierozpoznany – żadna definicja nie pasuje')).toBe('unrecognized');
     expect(fileStage('przerwany – plik nie zapisany')).toBe('cancelled');
     expect(fileStage('coś innego')).toBe('other');
@@ -23,6 +24,7 @@ describe('Import – statusy', () => {
     expect(batchKind('zakończony')).toBe('ok');
     expect(batchKind('zakończony z błędami')).toBe('errors');
     expect(batchKind('przerwany')).toBe('cancelled');
+    expect(batchKind('wycofany – zestaw niekompletny')).toBe('errors');
     expect(batchKind('przerwany (brak zakończenia)')).toBe('cancelled');
     expect(batchKind('w toku')).toBe('running');
   });

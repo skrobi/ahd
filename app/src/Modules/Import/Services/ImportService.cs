@@ -233,6 +233,8 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
         var results = new List<FileResult>();
         var issues = new List<Issue>();
         var cancelled = false;
+        // Źródła z plikami, których import nie przetworzył (przerwanie) – zestaw tych źródeł niekompletny.
+        var unfinished = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void Problem(string check, Issue issue)
         {
@@ -272,11 +274,14 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                 continue;
             }
 
+            var position = 0;
             foreach (var file in files)
             {
+                position++;
                 if (cancellation.IsCancellationRequested)
                 {
                     cancelled = true;
+                    unfinished.UnionWith(files.Skip(position - 1).Select(f => SourceMatcher.Match(f.Name, definitions)?.Code).OfType<string>());
                     break;
                 }
                 if (sources is not null && !sources.Contains(SourceMatcher.Match(file.Name, definitions)?.Code ?? ""))
@@ -295,6 +300,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                         stage.Dispose();
                         progress?.Report(new ImportProgress($"{label}: przerwany", null, location.Name, file.Name, "przerwany – plik nie zapisany"));
                         cancelled = true;
+                        unfinished.UnionWith(files.Skip(position - 1).Select(f => SourceMatcher.Match(f.Name, definitions)?.Code).OfType<string>());
                         break;
                     }
                     Logger.Information("Plik {Location} / {File}: etapy – {Stages}", location.Name, file.Name, stage.Summary);
@@ -308,20 +314,45 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
         }
 
         int Count(string decision) => results.Count(r => r.Decision == decision);
+        if (complete && !cancelled && sources is not null)
+            // Przebieg: każde źródło programu musi mieć pliki w lokalizacjach – bez nich dane źródła byłyby niekompletne.
+            foreach (var missing in sources.Where(s => !results.Any(r => string.Equals(r.SourceCode, s, StringComparison.OrdinalIgnoreCase))).Order())
+                Problem("brak plików źródła", Issue.Error($"Źródło {missing}: brak plików w lokalizacjach (prefiks definicji źródła) – zestaw niekompletny", "import"));
         var failed = Count(FileDecisions.Error) > 0 || issues.Any(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error);
         var status = cancelled ? "przerwany" : failed ? "zakończony z błędami" : "zakończony";
         if (complete && (failed || cancelled) && Count(FileDecisions.Imported) > 0)
         {
-            // Zestaw plików niekompletny – zapisane pliki tego importu wycofane: przebieg nie może liczyć na części plików.
+            // Przebieg – zestaw plików niekompletny: wszystkie zapisane pliki tego importu wycofane (przebieg nie może liczyć na części plików).
             var reason = cancelled ? "import przerwany" : $"błędy w zestawie plików ({Count(FileDecisions.Error)} plików z błędem)";
-            var withdrawn = store.Withdraw(batchId, $"wycofany: {reason} – zapisywany jest tylko kompletny zestaw");
-            results = results.Select(r => r.Decision == FileDecisions.Imported
-                ? r with { Decision = FileDecisions.Withdrawn, Description = $"{r.Description} – wycofany ({reason})" } : r).ToList();
-            Problem("zestaw niekompletny", Issue.Error(
-                $"Wycofano {withdrawn} zapisanych plików importu #{batchId} – {reason}; tylko kompletny zestaw plików daje poprawną kalkulację. Popraw pliki i uruchom ponownie.",
-                "import"));
+            Withdraw(null, reason);
             status = "wycofany – zestaw niekompletny";
-            Logger.Warning("Import #{Batch}: zestaw niekompletny – wycofano {Withdrawn} plików ({Reason})", batchId, withdrawn, reason);
+        }
+        else if (!complete)
+        {
+            // Import RABIT i import źródeł projektu – kompletny zestaw każdego źródła (prefiksu): plik źródła z błędem albo nieprzetworzony
+            // (przerwanie) – pliki tego źródła zapisane w tym imporcie wycofane; pozostałe źródła zostają.
+            var broken = results.Where(r => r.Decision == FileDecisions.Error).Select(r => r.SourceCode).OfType<string>()
+                .Concat(unfinished).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var partial = results.Where(r => r.Decision == FileDecisions.Imported && r.SourceCode is { } code && broken.Contains(code))
+                .Select(r => r.SourceCode!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (partial.Count > 0)
+            {
+                Withdraw(partial, cancelled ? "import przerwany przed końcem plików źródła" : "błąd innego pliku tego samego źródła");
+                if (!cancelled)
+                    status = "zakończony z błędami – wycofane źródła niekompletne";
+            }
+        }
+
+        void Withdraw(IReadOnlySet<string>? only, string reason)
+        {
+            var withdrawn = store.Withdraw(batchId, $"wycofany: {reason} – zapisywany jest tylko kompletny zestaw", only);
+            results = results.Select(r => r.Decision == FileDecisions.Imported && (only is null || r.SourceCode is { } code && only.Contains(code))
+                ? r with { Decision = FileDecisions.Withdrawn, Description = $"{r.Description} – wycofany ({reason})" } : r).ToList();
+            var scope = only is null ? "" : $" (źródła: {string.Join(", ", only.Order())})";
+            Problem("zestaw niekompletny", Issue.Error(
+                $"Wycofano {withdrawn} zapisanych plików importu #{batchId}{scope} – {reason}; tylko kompletny zestaw plików daje poprawną kalkulację. Popraw pliki i zaimportuj ponownie.",
+                "import"));
+            Logger.Warning("Import #{Batch}: zestaw niekompletny{Scope} – wycofano {Withdrawn} plików ({Reason})", batchId, scope, withdrawn, reason);
         }
         store.FinishBatch(batchId, services.Clock.Now, results.Count, Count(FileDecisions.Imported), Count(FileDecisions.Skipped),
             Count(FileDecisions.Duplicate), Count(FileDecisions.Unrecognized), Count(FileDecisions.Error), status);

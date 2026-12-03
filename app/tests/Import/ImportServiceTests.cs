@@ -118,6 +118,35 @@ public sealed class ImportServiceTests : IDisposable
         Assert.Contains("ACTUALS_PAF_01.csv", duplicate.Description);
     }
 
+    /// <summary>
+    /// Import RABIT – kompletny zestaw każdego źródła: dwa pliki ACTUALS_PAF, pierwszy zapisany, w drugim błąd wartości – pierwszy wycofany
+    /// (decyzja „wycofany”, wersja usunięta z bazy, wraca przy kolejnym imporcie); plik innego źródła (ACTUALS_CES) zostaje.
+    /// </summary>
+    [SqlFact]
+    public void Rabit_import_withdraws_files_of_a_source_whose_set_has_an_error()
+    {
+        Use();
+        var good = CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+        File.WriteAllText(Path.Combine(ImportFolder, "ACTUALS_PAF_02.csv"), File.ReadAllText(good).Replace("1 254,51", "abc"));
+        File.WriteAllText(Path.Combine(ImportFolder, "ACTUALS_CES_01.csv"), File.ReadAllText(good).Replace("2DI473001001", "2DI473001099"));
+
+        var run = _import.Run();
+
+        Assert.Equal([("ACTUALS_CES_01.csv", FileDecisions.Imported), ("ACTUALS_PAF_01.csv", FileDecisions.Withdrawn), ("ACTUALS_PAF_02.csv", FileDecisions.Error)],
+            run.Files.OrderBy(f => f.FileName).Select(f => (f.FileName, f.Decision)));
+        Assert.Equal("zakończony z błędami – wycofane źródła niekompletne", _store.Batches(1).Single().Status);
+        Assert.Contains(run.Issues, i => i.Level == CheckLevel.Error && i.Message.StartsWith("Wycofano 1 zapisanych plików") && i.Message.Contains("(źródła: ACTUALS_PAF)"));
+        var seen = _store.Seen(run.BatchId);
+        Assert.Null(_store.FindByHash(seen.Single(f => f.FileName == "ACTUALS_PAF_01.csv").Sha256!));
+        Assert.NotNull(_store.FindByHash(seen.Single(f => f.FileName == "ACTUALS_CES_01.csv").Sha256!));
+
+        // Poprawiony drugi plik – kolejny import zapisuje cały zestaw źródła (wycofany plik nie jest pomijany).
+        File.WriteAllText(Path.Combine(ImportFolder, "ACTUALS_PAF_02.csv"), File.ReadAllText(good).Replace("2DI473001001", "2DI473001098"));
+        var again = _import.Run();
+        Assert.Equal(FileDecisions.Imported, again.Files.Single(f => f.FileName == "ACTUALS_PAF_01.csv").Decision);
+        Assert.Equal(FileDecisions.Imported, again.Files.Single(f => f.FileName == "ACTUALS_PAF_02.csv").Decision);
+    }
+
     [SqlFact]
     public void Unrecognized_corrupted_and_ignored_files_do_not_stop_the_import()
     {

@@ -229,7 +229,7 @@ public sealed class RunServiceTests : IDisposable
         var tree = new PoTree();
         tree.AddElement(null, "2DI473", "PAF2", null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
-        var imports = ProgramReady(app);
+        var imports = ProgramReady(app, withFile: false);
         var good = Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_01.csv");
         var bad = Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_02.csv");
         File.Copy(TestServices.TestData("RABIT", "ACTUALS_PAF_01.csv"), good);
@@ -265,15 +265,56 @@ public sealed class RunServiceTests : IDisposable
     }
 
     /// <summary>
+    /// Import RABIT (pełny, ekran Import) w toku – przebiegi zablokowane: nowe uruchomienie odrzucone, kontynuacja bez wykonania etapów.
+    /// Źródło programu bez plików w lokalizacjach – import przebiegu niekompletny (błąd, przebieg odrzucony).
+    /// </summary>
+    [SqlFact]
+    public void Runs_are_blocked_while_rabit_import_runs_and_source_without_files_rejects_the_run()
+    {
+        _database = new TestDatabase(presets: true);
+        var app = _services.App(_root, _database.Sql);
+        var tree = new PoTree();
+        tree.AddElement(null, "2DI473", "PAF2", null);
+        Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
+        var imports = ProgramReady(app, withFile: false);
+        var store = new SqlRunStore(_database.Sql);
+        var service = new RunService(store, app, imports);
+
+        var other = _services.App(_root, _database.Sql);
+        using (other.Locks.TryAcquire(ImportService.LockName, out _))
+        {
+            var refused = service.Execute("PAF");
+            Assert.True(refused.Failed);
+            Assert.StartsWith("Przebieg zablokowany – trwa import RABIT", refused.Summary);
+            Assert.Empty(store.Pins("PAF", 10));
+        }
+
+        service.Execute("PAF");   // bez plików ACTUALS_PAF w lokalizacjach
+        var pin = store.Pins("PAF", 1)[0];
+        Assert.Equal(RunStepStatuses.Failed, store.Steps(pin.PinId)[1].Status);
+        Assert.Contains(store.Issues(pin.PinId), i => i.StepNo == 2 && i.Message.StartsWith("Źródło ACTUALS_PAF: brak plików w lokalizacjach"));
+
+        File.Copy(TestServices.TestData("RABIT", "ACTUALS_PAF_01.csv"), Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_01.csv"));
+        using (other.Locks.TryAcquire(ImportService.LockName, out _))
+            Assert.StartsWith("Przebieg zablokowany – trwa import RABIT", service.Rerun(pin.PinId, 2).Summary);
+        Assert.Equal(RunStepStatuses.Ready, store.Steps(pin.PinId)[1].Status);   // ponowne wykonanie czeka na koniec importu
+        service.Continue(pin.PinId);
+        Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[1].Status);
+    }
+
+    /// <summary>
     /// Program gotowy do przebiegu (etap Weryfikacja programu): źródło ACTUALS_PAF, zestaw walutowy ACTUALS; import z folderu ręcznego
     /// (lokalizacja RABIT testów – nieaktywna).
     /// </summary>
-    private Func<ISourceImport?> ProgramReady(AppServices app, string project = "PAF")
+    private Func<ISourceImport?> ProgramReady(AppServices app, string project = "PAF", bool withFile = true)
     {
         var config = new SourceConfigService(new SqlSourceConfigStore(_database!.Sql, _services.Clock, _services.User), app.Journal);
         foreach (var rabit in config.Locations().Where(l => l.Active))
             Assert.True(config.SaveLocation(new LocationInput(rabit.LocationId, rabit.Version, rabit.Name, rabit.Path, Active: false)).Success);
         Directory.CreateDirectory(app.Config.ImportFolder);
+        var file = Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_01.csv");
+        if (withFile && !File.Exists(file))
+            File.Copy(TestServices.TestData("RABIT", "ACTUALS_PAF_01.csv"), file);   // przebieg wymaga plików każdego źródła programu
         TestSourceImport.ProgramReady(_database.Sql, project);
         var import = new ImportService(new SqlImportStore(_database.Sql), app);
         return () => new TestSourceImport(import);

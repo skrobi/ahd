@@ -105,6 +105,8 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
                 return new RunOutcome(project, null, RunStatuses.Failed, 1, 0, $"Dzień {services.Clock.Now:yyyy-MM-dd} nie ma tygodnia w kalendarzu okresów (Słowniki → Kalendarz okresów)");
             if (store.FrozenIn(project, week.Year, week.Week) is { } frozen)
                 return new RunOutcome(project, null, RunStatuses.Failed, 1, 0, $"Nowe uruchomienie odrzucone – {frozen.FrozenText}");
+            if (ImportBusy() is { } busy)
+                return new RunOutcome(project, null, RunStatuses.Failed, 1, 0, busy);
             var (headers, steps, elements) = store.DefinitionRows();
             var assigned = store.AssignedDefinition(project);
             var definition = RunDefinitions.For(headers, steps, elements, assigned, store.ProjectType(project) ?? "");
@@ -213,6 +215,13 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
             return Advance(pin, progress, cancellation);
         });
 
+    /// <summary>
+    /// Trwa import RABIT (ekran Import – pełny import wszystkich źródeł): przebiegi zablokowane – nowe uruchomienie odrzucone, etapy
+    /// uruchomień nie są wykonywane (przebieg nie może liczyć na zestawie plików w trakcie zapisu); null – import nie trwa.
+    /// </summary>
+    private string? ImportBusy() =>
+        imports?.Invoke()?.Busy() is { } holder ? $"Przebieg zablokowany – trwa import RABIT ({holder}); uruchom albo kontynuuj po jego zakończeniu" : null;
+
     /// <summary>Operacja na uruchomieniu pod blokadą przebiegu; przebieg zamrożony (zamknięcie okresu) – odrzucona, poza frozenAllowed.</summary>
     private RunOutcome WithPin(long pinId, Func<RunPinRow, RunOutcome> action, bool frozenAllowed = false)
     {
@@ -235,6 +244,8 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
     /// <summary>Wykonuje kolejne etapy, dopóki etap kończy się „Zakończony”; zatrzymuje się na bramce (Błąd, Wymaga akcji).</summary>
     private RunOutcome Advance(RunPinRow pin, IProgress<string>? progress, CancellationToken cancellation)
     {
+        if (ImportBusy() is { } busy)
+            return Outcome(pin, store.Steps(pin.PinId), busy);   // etapy bez zmian – „Kontynuuj” po zakończeniu importu
         var definition = RunWorkflowEngine.Deserialize(store.DefinitionOf(pin.PinId)) ?? RunDefinitions.BuiltIn;
         using var alive = services.Locks.TryAcquire(PinLock(pin.PinId), out _);
         if (alive is null)

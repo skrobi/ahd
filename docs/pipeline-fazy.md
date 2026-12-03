@@ -138,7 +138,7 @@ flowchart TD
 |---|---|
 | **Cel** | Zapisać w bazie każdą nową wersję raportu RABIT, zanim RABIT ją nadpisze. |
 | **Wejście** | Wszystkie aktywne lokalizacje RABIT na SharePoint (WebDAV) oraz folder `00_Global\RABIT\Do_importu` z plikami pobranymi ręcznie (`docs/zrodla-danych.md`, rozdz. 3); definicje źródeł. |
-| **Działanie** | 1) Plik o tych samych metadanych (lokalizacja, nazwa, rozmiar, data modyfikacji) co przy poprzednim imporcie jest pomijany bez czytania. 2) Rozpoznanie źródła po prefiksie nazwy. 3) Hash SHA-256 – ten sam hash oznacza duplikat. 4) Nowa treść: plik pobierany na dysk lokalny, potem jeden przebieg przez parser źródła – nowa wersja pliku z danymi kanonicznymi ładowanymi wsadowo do `can.Row`, z kontrolą liczby wierszy i sum w bazie; błąd wycofuje zapis. Status pliku na ekranie pokazuje etap (pobieranie, sprawdzanie, odczyt i zapis wierszy, kontrola w bazie) z postępem (`docs/zrodla-danych.md`, rozdz. 2). Każdy plik osobno; błąd jednego pliku albo jednej lokalizacji nie zatrzymuje pozostałych. |
+| **Działanie** | 1) Plik o tych samych metadanych (lokalizacja, nazwa, rozmiar, data modyfikacji) co przy poprzednim imporcie jest pomijany bez czytania. 2) Rozpoznanie źródła po prefiksie nazwy. 3) Hash SHA-256 – ten sam hash oznacza duplikat. 4) Nowa treść: plik pobierany na dysk lokalny, potem jeden przebieg przez parser źródła – nowa wersja pliku z danymi kanonicznymi ładowanymi wsadowo do `can.Row`, z kontrolą liczby wierszy i sum w bazie; błąd wycofuje zapis. Status pliku na ekranie pokazuje etap (pobieranie, sprawdzanie, odczyt i zapis wierszy, kontrola w bazie) z postępem (`docs/zrodla-danych.md`, rozdz. 2). Każdy plik osobno; błąd jednego pliku albo jednej lokalizacji nie zatrzymuje pozostałych, ale zestaw źródła musi być kompletny: plik źródła (prefiksu) z błędem albo nieprzetworzony po przerwaniu – pliki tego źródła zapisane w tym imporcie są wycofywane (decyzja „wycofany”, status „zakończony z błędami – wycofane źródła niekompletne”); pozostałe źródła zostają. W trakcie importu RABIT przebiegi są zablokowane (rozdz. 4.1). |
 | **Pochodzenie** | Każda wersja pliku i każdy wiersz: import (kto, kiedy), lokalizacja, hash, kod źródła, data raportu (data modyfikacji w RABIT). |
 | **Kontrole** | `docs/zrodla-danych.md`, rozdz. 8. |
 | **Efekt** | `meta.ImportBatch`, `meta.SourceFile`, `meta.SourceFileSeen`, `can.Row` (sam plik nie jest przechowywany); problemy importu. Historia importów widoczna dla wszystkich. |
@@ -224,8 +224,11 @@ importu ręcznego). **Import źródeł** importuje pliki źródeł programu **ty
 plik z błędem, niedostępna lokalizacja albo przerwanie – wszystkie pliki zapisane w tym imporcie są wycofywane (wersje plików i dane
 kanoniczne usunięte, decyzja „wycofany”, import „wycofany – zestaw niekompletny”, problem „zestaw niekompletny”; przy kolejnym imporcie
 pliki są pobierane ponownie), np. prefiks `ACTUALS_ZEUS` znajduje dwa pliki, pierwszy zapisany, w drugim błąd – pierwszy jest wycofany.
-Błędów obu etapów **nie można zaakceptować** (`RunActions.Rejects`) – przebieg odrzucony: po poprawie parametrów albo plików „Wykonaj
-ponownie” etap albo nowe uruchomienie. Dalej etapy dokładane w edytorze: **etap walidacji** (tylko zaznaczanie reguł walidacji – lista z poziomem
+Każde źródło programu musi mieć pliki w lokalizacjach (brak – ERROR „brak plików w lokalizacjach”, zestaw niekompletny). Błędów obu
+etapów **nie można zaakceptować** (`RunActions.Rejects`) – przebieg odrzucony: po poprawie parametrów albo plików „Wykonaj ponownie”
+etap albo nowe uruchomienie. **W trakcie importu RABIT** (ekran Import – pełny import, blokada `import`) przebiegi są zablokowane
+(`ISourceImport.Busy`): nowe uruchomienie odrzucone („Przebieg zablokowany – trwa import RABIT …”), etapy uruchomień nie są wykonywane
+(ponowne wykonanie, potwierdzenie – etap czeka; „Kontynuuj” po zakończeniu importu). Dalej etapy dokładane w edytorze: **etap walidacji** (tylko zaznaczanie reguł walidacji – lista z poziomem
 i użytymi tabelami, szukaj po nazwie albo tabeli; treść i poziom reguły – edytor reguł; bramka WARNING: „Potwierdzenie” – wstrzymuje
 do potwierdzenia z komentarzem, „Informacja” – przebieg idzie dalej; opcjonalnie zatwierdzenie po etapie), **zatwierdzenie**
 (przebieg czeka na analityka) i klocek systemowy **Zatwierdzenie ACTUALS** (najwyżej jeden; „+ Zatwierdzenie ACTUALS”): przebieg czeka,

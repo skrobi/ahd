@@ -10,6 +10,8 @@ public sealed class SourceImport(ImportService service, ISharePointLoginDialog d
 
     public Task<bool> SignIn() => SharePointSignIn.Run(service, dialog, _ => { });
 
+    public string? Busy() => service.RunningImport()?.Text;
+
     public IReadOnlyList<string> Locations() => service.Locations().Where(l => !l.IsManualFolder).Select(l => l.Name).ToList();
 
     public SourceImportResult Import(IReadOnlySet<string> sources, IProgress<string>? progress, CancellationToken cancellation, bool complete = false)

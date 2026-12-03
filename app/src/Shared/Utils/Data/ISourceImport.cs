@@ -23,6 +23,9 @@ public interface ISourceImport
 
     /// <summary>Aktywne lokalizacje RABIT (nazwy) – skąd import pobiera pliki.</summary>
     IReadOnlyList<string> Locations() => [];
+
+    /// <summary>Trwa import RABIT (pełny, ekran Import) – kto i gdzie; null – nie trwa. Przebiegi są wtedy zablokowane.</summary>
+    string? Busy() => null;
 }
 
 /// <summary>Wynik importu źródeł: liczba plików zaimportowanych, z błędem, opis i problemy.</summary>

@@ -22,6 +22,8 @@ public sealed class TestSourceImport(ImportService service) : ISourceImport
             run.Count(FileDecisions.Withdrawn));
     }
 
+    public string? Busy() => service.RunningImport()?.Text;
+
     public IReadOnlyList<string> Locations() => service.Locations().Where(l => !l.IsManualFolder).Select(l => l.Name).ToList();
 
     /// <summary>

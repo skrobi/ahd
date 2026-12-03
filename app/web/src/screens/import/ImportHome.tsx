@@ -239,6 +239,8 @@ function TodayResult({ batch, version }: { batch: ImportBatch; version: number }
   const item = (f: ImportSeenFile) => ({ key: String(f.id), name: f.fileName, location: f.location, reason: f.description });
   const errors = files.filter((f) => f.decision === Decisions.error);
   const imported = files.filter((f) => f.decision === Decisions.imported);
+  // Wycofane – zapisane, potem usunięte razem z niekompletnym zestawem źródła (błąd innego pliku tego źródła).
+  const withdrawn = files.filter((f) => f.decision === Decisions.withdrawn);
   const notDownloaded = files.filter((f) => f.decision === Decisions.skipped || f.decision === Decisions.duplicate);
   // Problemy, których nie widać przy plikach (np. niedostępna lokalizacja, pliki w podfolderach).
   const other = details.data.problems.filter((p) => !errors.some((f) => p.message.includes(f.fileName)));
@@ -248,6 +250,7 @@ function TodayResult({ batch, version }: { batch: ImportBatch; version: number }
       <div className="import-summary">
         <SummaryTile value={imported.length} label="pobrane" tone="ok" />
         <SummaryTile value={errors.length} label="nie pobrane – błąd" tone="error" />
+        {withdrawn.length > 0 && <SummaryTile value={withdrawn.length} label="wycofane – zestaw niekompletny" tone="warning" />}
         <SummaryTile value={notDownloaded.length} label="nie pobrane – bez zmian" tone="neutral" />
       </div>
       {other.map((p, i) => (
@@ -256,6 +259,9 @@ function TodayResult({ batch, version }: { batch: ImportBatch; version: number }
         </Alert>
       ))}
       {errors.length > 0 && <FileGroup title="Nie pobrano – błąd" tone="error" items={errors.map(item)} />}
+      {withdrawn.length > 0 && (
+        <FileGroup title="Wycofano – zestaw plików źródła niekompletny (wrócą przy kolejnym imporcie)" tone="warning" items={withdrawn.map(item)} />
+      )}
       <FileGroup title="Pobrano" tone="ok" items={imported.map(item)} empty="Żaden plik nie został pobrany." />
       {notDownloaded.length > 0 && (
         <FileGroup

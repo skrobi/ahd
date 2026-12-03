@@ -8,9 +8,10 @@ export const Decisions = {
   duplicate: 'duplikat',
   unrecognized: 'nierozpoznany',
   error: 'błąd',
+  withdrawn: 'wycofany',
 } as const;
 
-export type FileStage = 'toImport' | 'toSkip' | 'unrecognized' | 'running' | 'imported' | 'skipped' | 'duplicate' | 'error' | 'cancelled' | 'other';
+export type FileStage = 'toImport' | 'toSkip' | 'unrecognized' | 'running' | 'imported' | 'skipped' | 'duplicate' | 'error' | 'withdrawn' | 'cancelled' | 'other';
 
 /** Status pliku na liście (uwaga ze sprawdzenia albo status w trakcie / po imporcie) → etap. */
 export function fileStage(status: string): FileStage {
@@ -22,6 +23,7 @@ export function fileStage(status: string): FileStage {
   if (s.startsWith(Decisions.duplicate)) return 'duplicate';
   if (s.startsWith(Decisions.unrecognized)) return 'unrecognized';
   if (s.startsWith(Decisions.error)) return 'error';
+  if (s.startsWith(Decisions.withdrawn)) return 'withdrawn';
   if (s.startsWith('przerwany')) return 'cancelled';
   if (/^[1-4]\/4/.test(s)) return 'running';
   return 'other';
@@ -36,12 +38,13 @@ export const stageView: Record<FileStage, { tone: Tone; label: string }> = {
   skipped: { tone: 'neutral', label: 'Pominięty' },
   duplicate: { tone: 'neutral', label: 'Duplikat' },
   error: { tone: 'error', label: 'Błąd' },
+  withdrawn: { tone: 'warning', label: 'Wycofany' },
   cancelled: { tone: 'warning', label: 'Przerwany' },
   other: { tone: 'neutral', label: 'Inny' },
 };
 
 /** Etapy kończące plik w imporcie (licznik postępu). */
-export const finalStages: ReadonlySet<FileStage> = new Set(['imported', 'skipped', 'duplicate', 'unrecognized', 'error', 'cancelled']);
+export const finalStages: ReadonlySet<FileStage> = new Set(['imported', 'skipped', 'duplicate', 'unrecognized', 'error', 'withdrawn', 'cancelled']);
 
 /** Opis statusu bez nazwy decyzji: „zaimportowany – 120 wierszy” → „120 wierszy”. */
 export function statusDetail(status: string): string {
@@ -56,7 +59,7 @@ export function batchKind(status: string): BatchKind {
   const s = status.toLowerCase();
   if (s === 'w toku') return 'running';
   if (s.startsWith('przerwany')) return 'cancelled';
-  if (s.includes('błęd')) return 'errors';
+  if (s.includes('błęd') || s.startsWith('wycofany')) return 'errors';
   return 'ok';
 }
 
