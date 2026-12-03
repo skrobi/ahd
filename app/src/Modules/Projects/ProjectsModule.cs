@@ -48,8 +48,8 @@ public sealed class ProjectsModule : IModule
     }
 
     /// <summary>
-    /// Lista programów i ekran programu (zakładki Wskaźniki, Raporty, Foldery) – ekran webowy (React, trasy „projects”,
-    /// „projects/&lt;kod&gt;”); kreator i ekran programu WPF (zakładki Struktura, Słowniki, Konfiguracja, Przebieg) – dotychczasowe
+    /// Lista programów i ekran programu (zakładki Wskaźniki, Struktura, Raporty, Słowniki programu, Konfiguracja, Przebieg, Foldery)
+    /// – ekran webowy (React, trasy „projects”, „projects/&lt;kod&gt;”); kreator i ekran programu WPF („Klasyczny ekran”) – dotychczasowe
     /// strony WPF w tym samym miejscu (ProjectsViewModel.Page): widoczny jest ekran webowy, gdy stroną jest lista; powrót ze
     /// strony WPF – ekran webowy w miejscu, z którego ją otwarto. pzl-ev.json WebUi.LegacyScreens = [ "projects" ] – całość WPF.
     /// </summary>
@@ -98,6 +98,11 @@ public sealed class ProjectsModule : IModule
             return saved;
         });
         var run = new RunApi(() => service.Runs, start => dispatcher.InvokeAsync(start).Task.Unwrap());
+        // Zakładki „Słowniki programu” i „Konfiguracja”: tabela słownika (DictionaryApi), po zapisie – przebudowa tabeli struktury.
+        var dictionaryScope = new ProjectDictionaryScope(service, (code, _) => structure.Invalidate(code));
+        var dictionaries = new DictionaryApi(dictionaryScope, new DictionaryUi(
+            (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
+            title => dispatcher.Invoke(() => dialogs.OpenExcel(title))));
         var web = (WebScreenHost)WebScreen.Create(context, Key, "projects", router =>
         {
             api.Register(router);
@@ -105,6 +110,8 @@ public sealed class ProjectsModule : IModule
             structure.Register(router);
             structure.RegisterFiles(router);
             objectives.Register(router);
+            dictionaries.Register(router);
+            dictionaryScope.Register(router);
         });
         var host = new Grid { Children = { web, wpf } };
 

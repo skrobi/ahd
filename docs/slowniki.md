@@ -13,7 +13,10 @@ Słowniki, kreator projektu), `docs/zrodla-danych.md` (struktura P1S).
 
 - **Źródłem prawdy jest baza PZL-EV** (MS SQL, schemat `dict`). Edycja w aplikacji: tabela / formularz
   z polami typowanymi (data, liczba, wybór z listy); klucze WBS i numery zawsze jako tekst.
-- **Tabela słownika jak arkusz Excela** (ekran Słowniki i zakładka Słowniki projektu – ta sama tabela):
+- **Tabela słownika jak arkusz Excela** (ekran Słowniki i zakładki Słowniki programu / Konfiguracja – ta sama tabela; ekrany
+  webowe: `app/web/src/screens/dictionaries`, sprawdzanie wpisu w komórce i zapis – C# przez mostek `Dictionaries.*`,
+  reguły walidacji tylko w C#; Insert / Ctrl+Enter – nowy wiersz, Ctrl+H – historia wiersza, Ctrl+S – zapis; „Wczytaj z
+  Excela”, „Dodaj z HR”, „Uzupełnij z ACTUALS” i „Odśwież” – po zapisaniu albo odrzuceniu zmian słownika):
   pisanie zastępuje zawartość komórki, Enter / Tab – następna komórka, Esc – cofnięcie; zaznaczanie komórek,
   Ctrl+C / Ctrl+V – kopiowanie i wklejanie bloku (od bieżącej komórki, brakujące wiersze dopisywane), Delete –
   wyczyszczenie zaznaczonych, Ctrl+D – wypełnienie w dół. Kolumna z listą wartości – lista z możliwością wpisania;

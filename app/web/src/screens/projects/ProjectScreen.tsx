@@ -7,19 +7,21 @@ import { navigate } from '../../router/router';
 import { formatDateTime } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { plural } from '../dashboard/dashboard';
+import { DictionaryWorkspace } from '../dictionaries/DictionaryWorkspace';
+import { SourceDefinitions } from '../dictionaries/SourceDefinitions';
 import { RunTab } from './run/RunTab';
 import { StructureTab } from './structure/StructureTab';
 import { hasUnsavedObjectives } from './objectives/useObjectivesDraft';
 import { runName, runState, runStateView } from './projects';
 import './project.css';
 
-export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'run' | 'folders';
+export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'dictionaries' | 'configuration' | 'run' | 'folders';
 
 const classicTitle = 'Otwiera dotychczasowy ekran programu (WPF) na tej zakładce; „← Program” wraca tutaj';
 
 /**
- * Ekran programu (ekran webowy modułu Projects): zakładki Wskaźniki, Struktura, Raporty, Przebieg, Foldery w React; Słowniki programu,
- * Konfiguracja – dotychczasowy ekran WPF na tej zakładce (Projects.OpenClassic), powrót – tutaj.
+ * Ekran programu (ekran webowy modułu Projects): zakładki Wskaźniki, Struktura, Raporty, Słowniki programu, Konfiguracja, Przebieg,
+ * Foldery w React (słowniki programu – edytor słowników jak ekran Słowniki, Dictionaries.* z kodem programu).
  */
 export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) {
   const overview = useBridgeQuery('Projects.GetOverview', { code });
@@ -38,8 +40,8 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
     { key: 'indicators', label: 'Wskaźniki', to: base, icon: 'activity' },
     { key: 'structure', label: 'Struktura', to: `${base}/structure`, icon: 'layers' },
     { key: 'reports', label: 'Raporty', to: `${base}/reports`, icon: 'file' },
-    { key: 'dictionaries', label: 'Słowniki programu', onSelect: () => classicGuarded('dictionaries'), external: true, title: classicTitle, icon: 'book' },
-    { key: 'configuration', label: 'Konfiguracja', onSelect: () => classicGuarded('configuration'), external: true, title: classicTitle, icon: 'settings' },
+    { key: 'dictionaries', label: 'Słowniki programu', to: `${base}/dictionaries`, icon: 'book' },
+    { key: 'configuration', label: 'Konfiguracja', to: `${base}/configuration`, icon: 'settings' },
     { key: 'run', label: 'Przebieg', to: `${base}/run`, icon: 'pulse' },
     { key: 'folders', label: 'Foldery', to: `${base}/folders`, icon: 'folder' },
   ];
@@ -70,6 +72,8 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
         {data && tab === 'indicators' && <IndicatorsTab data={data} onClassic={classicGuarded} runTo={`${base}/run`} />}
         {data && tab === 'structure' && <StructureTab code={code} onClassic={() => classicGuarded('structure')} />}
         {data && tab === 'reports' && <ReportsTab data={data} />}
+        {data && tab === 'dictionaries' && <DictionaryWorkspace project={code} groups={['dictionaries']} />}
+        {data && tab === 'configuration' && <DictionaryWorkspace project={code} groups={['configuration']} footer={<SourceDefinitions code={code} />} />}
         {data && tab === 'run' && <RunTab code={code} onClassic={() => classicGuarded('run')} />}
         {data && tab === 'folders' && <FoldersTab data={data} onChanged={overview.reload} />}
       </div>

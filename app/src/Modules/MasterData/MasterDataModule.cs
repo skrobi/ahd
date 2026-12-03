@@ -1,5 +1,6 @@
 using System.Windows;
 using PzlEv.Shared.Utils.Dictionaries;
+using PzlEv.Modules.MasterData.Services;
 using PzlEv.Modules.MasterData.ViewModels;
 using PzlEv.Modules.MasterData.Views;
 using PzlEv.Shared.Models;
@@ -8,10 +9,15 @@ using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Data.Sql;
 using PzlEv.Shared.Utils.Ui.Dialogs;
 using PzlEv.Shared.Utils.Ui.Modularity;
+using PzlEv.Shared.Utils.Ui.Web;
 
 namespace PzlEv.Modules.MasterData;
 
-/// <summary>Słowniki globalne (F03, G3): edycja z historią i walidacją, wymiana przez Excel.</summary>
+/// <summary>
+/// Słowniki globalne (F03, G3): edycja z historią i walidacją, wymiana przez Excel. Ekran webowy (React, trasa
+/// „dictionaries”: DictionaryApi z GlobalDictionaryScope, akcje szczególne – MasterDataApi; „Formuły narzutów” i „Struktura P1S”
+/// – okna WPF); pzl-ev.json WebUi.LegacyScreens = [ "master-data" ] – dotychczasowy ekran WPF.
+/// </summary>
 public sealed class MasterDataModule : IModule
 {
     private IDictionaryStore? _store;
@@ -33,15 +39,38 @@ public sealed class MasterDataModule : IModule
     public FrameworkElement CreateView(ModuleContext context)
     {
         var service = new DictionaryService(_store!, context.Services.Journal);
-        return new MasterDataView
-        {
-            DataContext = new MasterDataViewModel(service, new FileDialogs(),
-                context.Services.PzlHrProd is { } hr ? new SqlHrSource(hr) : null, new SqlCostElementSource(context.Services.Sql),
-                context.Services.PzlProd is { } prod ? new SqlPzlProdSource(prod) : null)
+        var hr = context.Services.PzlHrProd is { } hrDb ? new SqlHrSource(hrDb) : null;
+        var costElements = new SqlCostElementSource(context.Services.Sql);
+        var pzlProd = context.Services.PzlProd is { } prod ? new SqlPzlProdSource(prod) : null;
+        if (context.Services.Config.Web.UsesLegacy(Key))
+            return new MasterDataView
             {
-                PickPersons = PersonPickerWindow.Pick,
-                EditCasFormulas = () => CasMatrixWindow.Edit(service),
-            },
-        };
+                DataContext = new MasterDataViewModel(service, new FileDialogs(), hr, costElements, pzlProd)
+                {
+                    PickPersons = PersonPickerWindow.Pick,
+                    EditCasFormulas = () => CasMatrixWindow.Edit(service),
+                },
+            };
+
+        var dialogs = new FileDialogs();
+        var dispatcher = Application.Current.Dispatcher;
+        var api = new DictionaryApi(new GlobalDictionaryScope(service), new DictionaryUi(
+            (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
+            title => dispatcher.Invoke(() => dialogs.OpenExcel(title))));
+        var extra = new MasterDataApi(service, api, hr, costElements,
+            () => dispatcher.Invoke(() => CasMatrixWindow.Edit(service)),
+            () => dispatcher.Invoke(() => P1sStructureWindow.Show(pzlProd)));
+        var web = WebScreen.Create(context, Key, "dictionaries", router =>
+        {
+            api.Register(router);
+            extra.Register(router);
+        });
+        // „Popraw w aplikacji” przy wyniku kontroli przebiegu (INavigator z parametrem DictionaryLink) – słownik z filtrem tabeli.
+        web.DataContext = new WebNavigationTarget(parameter =>
+        {
+            if (parameter is DictionaryLink link && GlobalDictionaries.Find(link.Dictionary) is { Hidden: false } spec)
+                api.Open(spec.Code, link.Filter);
+        });
+        return web;
     }
 }

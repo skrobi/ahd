@@ -3,6 +3,7 @@
 // osobnym pliku src/bridge/contracts/<moduł>.ts i dołącza je tutaj.
 import type { AppMethods, AppEvents } from './contracts/app';
 import type { DashboardMethods } from './contracts/dashboard';
+import type { DictionariesEvents, DictionariesMethods } from './contracts/dictionaries';
 import type { ImportEvents, ImportMethods } from './contracts/import';
 import type { ObjectivesMethods } from './contracts/objectives';
 import type { StructureMethods } from './contracts/structure';
@@ -10,8 +11,8 @@ import type { ProjectsEvents, ProjectsMethods } from './contracts/projects';
 import type { RunsEvents, RunsMethods } from './contracts/runs';
 import type { PreviewMethods, PreviewEvents } from './contracts/preview';
 
-export type ApiMethods = AppMethods & DashboardMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & PreviewMethods;
-export type ApiEvents = AppEvents & ImportEvents & ProjectsEvents & RunsEvents & PreviewEvents;
+export type ApiMethods = AppMethods & DashboardMethods & DictionariesMethods & ImportMethods & ProjectsMethods & ObjectivesMethods & StructureMethods & RunsMethods & PreviewMethods;
+export type ApiEvents = AppEvents & DictionariesEvents & ImportEvents & ProjectsEvents & RunsEvents & PreviewEvents;
 
 export type MethodName = keyof ApiMethods;
 export type EventName = keyof ApiEvents;

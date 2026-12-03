@@ -377,6 +377,9 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
 
     public IReadOnlyList<DictRow> Rows(string dictionary, string code) => _dictionaries.Load(ProjectDictionaries.Base(dictionary), code);
 
+    /// <summary>Wersje wiersza słownika (historia – ekran webowy słowników programu).</summary>
+    public IReadOnlyList<Shared.Models.Db.DictionaryEntryRow> DictionaryHistory(long rowId) => _dictionaries.History(rowId);
+
     /// <summary>
     /// Wiersze słownika projektu do edycji w tabeli: Cost Category – zmiany projektu i pozycje globalne
     /// (ProjectDictionaries.WithGlobal), pozostałe – wiersze projektu.

@@ -1,5 +1,6 @@
 import { RouterProvider, Routes, type Route } from './router/router';
 import { DashboardScreen } from './screens/dashboard/DashboardScreen';
+import { DictionariesScreen } from './screens/dictionaries/DictionariesScreen';
 import { ImportScreen } from './screens/import/ImportScreen';
 import { ProjectScreen } from './screens/projects/ProjectScreen';
 import { ProjectsScreen } from './screens/projects/ProjectsScreen';
@@ -13,6 +14,7 @@ import { ErrorBoundary, NotificationProvider } from './ui/components';
  */
 const routes: Route[] = [
   { pattern: '/dashboard', render: () => <DashboardScreen /> },
+  { pattern: '/dictionaries', render: () => <DictionariesScreen /> },
   { pattern: '/import', render: () => <ImportScreen view={{ kind: 'sources' }} /> },
   { pattern: '/import/history', render: () => <ImportScreen view={{ kind: 'history' }} /> },
   { pattern: '/import/history/:id', render: ({ id }) => <ImportScreen view={{ kind: 'batch', batchId: Number(id) }} /> },
@@ -20,6 +22,8 @@ const routes: Route[] = [
   { pattern: '/projects/:code', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="indicators" /> },
   { pattern: '/projects/:code/structure', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="structure" /> },
   { pattern: '/projects/:code/reports', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="reports" /> },
+  { pattern: '/projects/:code/dictionaries', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="dictionaries" /> },
+  { pattern: '/projects/:code/configuration', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="configuration" /> },
   { pattern: '/projects/:code/run', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="run" /> },
   { pattern: '/projects/:code/folders', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="folders" /> },
   { pattern: '/preview', render: () => <PreviewScreen view="overview" /> },
