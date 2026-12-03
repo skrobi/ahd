@@ -162,7 +162,8 @@ public sealed class CamServiceTests : IDisposable
             Lines = [.. fresh.Lines, new CamEstimateLine(CamLineKinds.Hours, 2026, null, 999)],
         }, submit: true);
         Assert.True(savedMain.Ok && savedMaterials.Ok, savedMain.Message + savedMaterials.Message);
-        Assert.Equal((null, [CamLineKinds.Material]), (savedMaterials.Estimate!.ForecastFinish, savedMaterials.Estimate.Lines.Select(l => l.Kind).Distinct().ToList()));
+        Assert.Null(savedMaterials.Estimate!.ForecastFinish);
+        Assert.Equal([CamLineKinds.Material], savedMaterials.Estimate.Lines.Select(l => l.Kind).Distinct());
         Assert.Equal(2, store.Estimates("2026-10", project: "PAF").Count);
         Assert.Equal("0577", store.Estimate("PAF", "WP-1", "2026-10", "0577")!.Cam);
 

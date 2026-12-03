@@ -81,7 +81,9 @@ public sealed class ProjectSettingsTests : IDisposable
 
         // Parametr projektu: waluta raportu (USD) – ACWP, przebieg; zmiana pola – bez porównania z poprzednim przebiegiem.
         var context = service.Context("PAF", tree, null, P1sInputs.None);
-        Assert.Equal(SaveStatus.Saved, service.SaveDictionary(ProjectDictionaries.Settings, context, [Setting(ProjectSettings.ActualsAmount, "ValueRepCur")], [], "PAF").Status);
+        var amountRow = service.Rows(ProjectDictionaries.Settings, "PAF").Single(r => r["Parametr"] == ProjectSettings.ActualsAmount);   // wiersz z ProgramReady
+        Assert.Equal(SaveStatus.Saved, service.SaveDictionary(ProjectDictionaries.Settings, context,
+            [amountRow with { Values = new Dictionary<string, string?>(amountRow.Values) { ["Wartość"] = "ValueRepCur" } }], [], "PAF").Status);
         Assert.Equal("ValueRepCur", service.ActualsAmount("PAF"));
         Assert.Equal(store.CostsByElement("PAF", "ValueRepCur"), service.CostsAndHoursByElement("PAF", service.ActualsAmount("PAF")).Amounts);
         Assert.NotEqual(service.CostsAndHoursByElement("PAF", "ValueObjCrcy").Amounts, service.CostsAndHoursByElement("PAF", service.ActualsAmount("PAF")).Amounts);

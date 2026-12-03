@@ -599,10 +599,12 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
         Assert.Contains(_service.Rows(ProjectDictionaries.WpCam, "M28"), r => r["Element P1S"] == "AC-CAB.6.38.02.01" && r["CAM"] == "e123456");
 
         // Wklejenie WP z budżetem za jednym razem: nowy WP i jego harmonogram w jednym zapisie wiersza.
-        var pasted = _service.SaveStructureEdit("M28", inputs, Row("4D06WP000003"), new Dictionary<string, string?>
+        // 4D06WP.02 – najwyższy wiersz z kodem AC-CAB.6.38.03 (dziecko 4D06WP000003 ma ten sam kod – WP tylko w najwyższym, SameCodeAs).
+        Assert.NotNull(StructureEdits.WpBlocked(Row("4D06WP000003")));
+        var pasted = _service.SaveStructureEdit("M28", inputs, Row("4D06WP.02"), new Dictionary<string, string?>
             { [StructureEdits.Wp] = "true", [StructureEdits.Cam] = "e123456", [StructureEdits.BacHours] = "40", [StructureEdits.Start] = "2026-02-01" });
         Assert.True(pasted.Saved, pasted.Message);
-        var newWp = Row("4D06WP000003");
+        var newWp = Row("4D06WP.02");
         Assert.Equal((40m, "2026-02-01"), (newWp.BacHours, newWp.Start));
         Assert.True(newWp.OwnsBudget);
         Assert.True(_service.SaveStructureEdit("M28", inputs, newWp, new Dictionary<string, string?> { [StructureEdits.Wp] = "false" }).Saved);

@@ -87,7 +87,7 @@ public sealed class RunServiceTests : IDisposable
         var test = templates.TestRule(RunRules.Starter(NetZero)!, "PAF");
         Assert.Null(test.Result.Error);
         Assert.Contains(test.Descriptions, d => d.StartsWith("2DI473001001: saldo"));
-        Assert.StartsWith("Uruchomienie R-PAF-2026-10-T40 #1", test.Note);
+        Assert.StartsWith("Uruchomienie R-PAF-2026-10-T40 #2", test.Note);   // #1 – odrzucony w etapie Weryfikacja programu
         Assert.StartsWith("linia 3: ", templates.TestRule(new RunRule("x", CheckLevel.Error, true, "SELECT ElementWBS\nFROM biezace\nWHERE Brak = 1"), "PAF").Result.Error);
         Assert.Equal(["Brak"], templates.TestRule(new RunRule("x", CheckLevel.Error, true, "SELECT ElementWBS FROM biezace", "{Brak} {elementwbs}"), "PAF").UnknownColumns);
 
@@ -126,8 +126,8 @@ public sealed class RunServiceTests : IDisposable
         var next = store.Pins("PAF", 10)[0];
         Assert.Equal(5L, next.Rows);
         var compared = store.Issues(next.PinId);
-        Assert.Contains(compared, i => i.Message.StartsWith("Porównanie z przebiegiem R-PAF-2026-10-T40 #1"));
-        Assert.Contains(compared, i => i.Message.EndsWith("nowe względem przebiegu R-PAF-2026-10-T40 #1: ACTUALS_PAF_01.csv"));   // nowa wersja pliku
+        Assert.Contains(compared, i => i.Message.StartsWith("Porównanie z przebiegiem R-PAF-2026-10-T40 #2"));
+        Assert.Contains(compared, i => i.Message.EndsWith("nowe względem przebiegu R-PAF-2026-10-T40 #2: ACTUALS_PAF_01.csv"));   // nowa wersja pliku
         Assert.Equal(CheckLevel.Pass, Assert.Single(compared, i => i.CheckName == "Mniej wierszy niż w poprzednim przebiegu").Level);
         Assert.Contains(compared, i => i.CheckName == "Największe odchylenia raport do raportu" && i.Element == "2DI473001003"
             && RunRules.ReadDetails(i.Details).Single(d => d.Column == "Zmiana").Number == 10m);
@@ -339,6 +339,9 @@ public sealed class RunServiceTests : IDisposable
         public CamNotifyResult Notify(string project, CamCycle cycle, long? pinId, bool resend)
         {
             Notified.Add((cycle.Period, pinId, resend));
+            // Jak CamService.Notify: powiadamiani tylko CAM-owie z zaległymi estymacjami (do zrobienia / szkic / zwrócona).
+            if (Notified.Count > 1 && !Items.Any(i => i.Required && i.Status is CamStatuses.ToDo or CamStatuses.Draft or CamStatuses.Returned))
+                return new CamNotifyResult([], []);
             return new CamNotifyResult(
                 [new("0412", "Anna Nowak", "anna.nowak@pzl.pl", DateTimeOffset.Now, "t", "WP-3", CamNotificationResults.Sent, null),
                  new("0577", "Jan Lis", null, DateTimeOffset.Now, "t", "WP-4", CamNotificationResults.NoEmail, "brak adresu e-mail w słowniku Osoby")],

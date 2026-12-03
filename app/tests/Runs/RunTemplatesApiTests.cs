@@ -68,14 +68,18 @@ public sealed class RunTemplatesApiTests : IDisposable
         var router = Router();
         var view = await Call(router, "RunTemplates.Get");
         Assert.True(view.GetProperty("missingStarters").GetBoolean());
-        Assert.Equal(6, view.GetProperty("palette").GetArrayLength());
+        Assert.Equal(7, view.GetProperty("palette").GetArrayLength());   // RunActions.All (z Weryfikacją programu)
         Assert.True(view.GetProperty("rulesAreStarters").GetBoolean());
 
         Assert.True((await Call(router, "RunTemplates.CreateStarters")).GetProperty("success").GetBoolean());
         view = await Call(router, "RunTemplates.Get");
         Assert.False(view.GetProperty("missingStarters").GetBoolean());
         var cas = view.GetProperty("templates").EnumerateArray().Single(t => t.GetProperty("code").GetString() == RunDefinitions.CasCode);
-        var steps = cas.GetProperty("steps").GetRawText();
+        // Jak ekran (TemplateEditor.stepInput): etap do zapisu bez „fixed” – klocek stały rozpoznaje serwer.
+        var stepsArray = System.Text.Json.Nodes.JsonNode.Parse(cas.GetProperty("steps").GetRawText())!.AsArray();
+        foreach (var step in stepsArray)
+            step!.AsObject().Remove("fixed");
+        var steps = stepsArray.ToJsonString();
 
         var duplicate = await Call(router, "RunTemplates.Save", $$$"""{"isNew":true,"template":{"code":"cas","projectType":"CAS","isActive":false,"description":"","steps":{{{steps}}}}}""");
         Assert.False(duplicate.GetProperty("success").GetBoolean());
