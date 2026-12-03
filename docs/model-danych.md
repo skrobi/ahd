@@ -537,6 +537,11 @@ koszt bez przypisania, `Gap` – powód. Usunięcie programu usuwa jego wiersze.
 `DICT_RunStep.Notify` i `CAM_Estimate.ActualStart` / `ActualFinish` – błąd „Invalid column name 'Notify'” przy szablonach
 przebiegów i estymacjach CAM): brakujące kolumny są dodawane; w bazie z pełną 057 – bez zmian. Wymaga aplikacji 0.65.0.
 
+**Migracja `sql/mssql/061_przebieg_programu_id.sql`:** „Parametry programu” → `Przebieg` (`DICT_ProjectSetting`, Name `Przebieg`)
+wskazuje szablon identyfikatorem – RowId bieżącego wiersza `DICT_RunDefinition` – zamiast nazwy, więc nazwę szablonu można
+zmieniać. Zapisane nazwy zamieniane są na identyfikatory nową wersją wiersza (historia: stara wersja zamknięta, `RecordedBy`
+„migracja 061 – przebieg programu identyfikatorem”); nazwa bez szablonu zostaje. Wymaga aplikacji 0.66.0.
+
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód
 braku danych (źródło bez parsera).

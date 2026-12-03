@@ -50,6 +50,15 @@ public sealed class RunTemplateServiceTests : IDisposable
         Assert.Equal(stepIds["1"], dictionaries.Load(GlobalDictionaries.Get(GlobalDictionaries.RunSteps)).Single(r => r["Definicja"] == "CAS" && r["Kolejność"] == "1").RowId);
         Assert.Equal(SaveStatus.Rejected, service.Save(changed with { Steps = changed.Steps.Skip(1).ToList() }, true).Status);   // bez importu źródeł
 
+        // Zmiana nazwy: identyfikator szablonu (RowId) i etapy zostają – program wskazujący identyfikator zostaje przy szablonie.
+        var id = reloaded.Id;
+        Assert.NotNull(id);
+        Assert.Equal(SaveStatus.Saved, service.Save(reloaded with { Code = "CAS nowy" }, true, previous: "CAS").Status);
+        var renamed = service.Load().Single(t => t.Definition.Id == id).Definition;
+        Assert.Equal(("CAS nowy", 4), (renamed.Code, renamed.Steps.Count));
+        Assert.Equal(stepIds["1"], dictionaries.Load(GlobalDictionaries.Get(GlobalDictionaries.RunSteps)).Single(r => r["Definicja"] == "CAS nowy" && r["Kolejność"] == "1").RowId);
+        Assert.Equal(SaveStatus.Saved, service.Save(renamed with { Code = "CAS" }, true, previous: "CAS nowy").Status);
+
         Assert.Equal(SaveStatus.Saved, service.Delete("CAS").Status);
         Assert.Equal([RunDefinitions.InternalCode], service.Load().Select(t => t.Definition.Code));
         Assert.Empty(dictionaries.Load(GlobalDictionaries.Get(GlobalDictionaries.RunStepElements)).Where(r => r["Definicja"] == "CAS"));

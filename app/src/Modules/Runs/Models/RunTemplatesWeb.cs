@@ -14,7 +14,9 @@ public sealed record RunRuleEditView(string Name, string Level, bool IsActive, s
 public sealed record RunStepView(string Name, string Action, string WarningGate, bool Approval, string Description, string Condition, bool Notify,
     IReadOnlyList<string> Rules, bool Fixed);
 
-public sealed record RunTemplateView(string Code, string ProjectType, bool IsActive, string Description, IReadOnlyList<string> Programs, IReadOnlyList<RunStepView> Steps);
+/// <summary>Szablon na ekranie: Id – identyfikator (programy wskazują szablon identyfikatorem – nazwę można zmienić).</summary>
+public sealed record RunTemplateView(string Code, string ProjectType, bool IsActive, string Description, IReadOnlyList<string> Programs, IReadOnlyList<RunStepView> Steps,
+    long? Id = null);
 
 /// <summary>Klocek do dodania w edytorze szablonu: Unique – najwyżej jeden w szablonie (klocki systemowe); Basis – nazwa nowego etapu (numerowana).</summary>
 public sealed record RunPaletteItem(string Key, string Label, string Hint, RunStepView Step, bool Unique);
@@ -40,9 +42,10 @@ public sealed record RunTemplatesView(
 
 public sealed record RunStepInput(string? Name, string? Action, string? WarningGate, bool Approval, string? Description, string? Condition, bool Notify, IReadOnlyList<string>? Rules);
 
-public sealed record RunTemplateInput(string? Code, string? ProjectType, bool IsActive, string? Description, IReadOnlyList<RunStepInput>? Steps);
+/// <summary>Szablon do zapisu: Id – identyfikator zapisanego szablonu (zmiana nazwy); null – nowy.</summary>
+public sealed record RunTemplateInput(string? Code, string? ProjectType, bool IsActive, string? Description, IReadOnlyList<RunStepInput>? Steps, long? Id = null);
 
-/// <summary>IsNew – nowy szablon (nazwa nie może być zajęta); zmiana – nazwa bez zmian (programy wskazują szablon po nazwie).</summary>
+/// <summary>IsNew – nowy szablon (nazwa nie może być zajęta); zmiana – szablon wskazany identyfikatorem (Template.Id), nazwę można zmienić.</summary>
 public sealed record RunTemplateSaveRequest(RunTemplateInput Template, bool IsNew);
 
 public sealed record RunTemplateCodeRequest(string Code);

@@ -12,7 +12,7 @@ public static class RunDefinitionRows
 {
     public static IReadOnlyList<RunDefinitionHeaderRow> Headers(IEnumerable<DictRow> rows) =>
         rows.Where(r => r["Definicja"] is not null)
-            .Select(r => new RunDefinitionHeaderRow(r["Definicja"]!, r["Typ programu"] ?? RunRules.AllTypes, r["Aktywna"] == "tak", r["Opis"])).ToList();
+            .Select(r => new RunDefinitionHeaderRow(r["Definicja"]!, r["Typ programu"] ?? RunRules.AllTypes, r["Aktywna"] == "tak", r["Opis"], r.RowId)).ToList();
 
     public static IReadOnlyList<RunStepRowData> Steps(IEnumerable<DictRow> rows) =>
         rows.Where(r => r["Definicja"] is not null && r["Etap"] is not null)
@@ -48,14 +48,17 @@ public static class RunDefinitionRows
 
     /// <summary>
     /// Stan słownika po zapisie szablonu code: wiersze innych szablonów bez zmian, wiersze szablonu – nowe wartości (wiersz o tym samym
-    /// kluczu zachowuje RowId i historię); removed – wiersze szablonu, których już nie ma.
+    /// kluczu zachowuje RowId i historię); removed – wiersze szablonu, których już nie ma. previous – dotychczasowa nazwa szablonu
+    /// (zmiana nazwy): wiersze pod starą nazwą dostają nową, z zachowaniem RowId – identyfikator szablonu się nie zmienia.
     /// </summary>
     public static (IReadOnlyList<DictRow> Working, IReadOnlyList<DictRow> Removed) Replace(DictionarySpec spec, IReadOnlyList<DictRow> current, string code,
-        IReadOnlyList<IReadOnlyDictionary<string, string?>> values)
+        IReadOnlyList<IReadOnlyDictionary<string, string?>> values, string? previous = null)
     {
-        bool Mine(DictRow r) => string.Equals(r["Definicja"]?.Trim(), code.Trim(), StringComparison.OrdinalIgnoreCase);
+        var owner = (previous ?? code).Trim();
+        bool Mine(DictRow r) => string.Equals(r["Definicja"]?.Trim(), owner, StringComparison.OrdinalIgnoreCase);
         var mine = current.Where(Mine).ToList();
-        var byKey = mine.GroupBy(r => spec.KeyOf(r.Values), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        string KeyUnderNewName(DictRow r) => spec.KeyOf(new Dictionary<string, string?>(r.Values) { ["Definicja"] = code });
+        var byKey = mine.GroupBy(KeyUnderNewName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var working = current.Where(r => !Mine(r)).ToList();
         var kept = new HashSet<long>();
         foreach (var v in values)

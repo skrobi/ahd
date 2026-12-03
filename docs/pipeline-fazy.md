@@ -245,6 +245,11 @@ etapy stałe na początku, klocki systemowe najwyżej po jednym, Zamknięcie okr
 w regułach walidacji) i zapisuje szablon w słownikach globalnych „Definicje
 przebiegów”, „Etapy przebiegów”, „Elementy kontrolne etapów” (historia; `docs/slowniki.md`, rozdz. 2;
 `Modules/Runs/Services/RunTemplateService.cs`). Szablonu wybranego w programach nie można usunąć.
+**Identyfikator szablonu** – RowId wiersza szablonu w „Definicje przebiegów” (stały, także przy zmianie nazwy): program zapisuje
+w „Parametry programu” → `Przebieg` identyfikator (lista wyboru pokazuje nazwę; migracja 061 zamieniła zapisane nazwy na
+identyfikatory, wybór nazwą sprzed migracji nadal działa). Nazwę szablonu można więc zmienić w edytorze – szablon, jego etapy
+i elementy kontrolne dostają nową nazwę z zachowaniem historii (`RunDefinitionRows.Replace`, `previous`), programy zostają
+przy szablonie; nazwa nie może być nazwą innego szablonu. Uruchomienia z przeszłości pokazują nazwę z chwili uruchomienia.
 
 Program wybiera przebieg w kreatorze (krok 1) albo w Konfiguracji → „Parametry programu” → `Przebieg`. Wybór definicji przy starcie
 przebiegu (`RunDefinitions.For`): wybrany szablon (aktywny, z etapami); bez wyboru (albo wybrany nieaktywny) – aktywny szablon

@@ -16,6 +16,7 @@ export function TemplatesView({ data, reload }: { data: RunTemplatesView; reload
 
   const draft = (source: RunTemplateView | null, isNew: boolean): TemplateDraft => ({
     isNew,
+    id: isNew ? null : (source!.id ?? null),
     code: isNew ? nextName(source ? `${source.code} – kopia` : 'Nowy przebieg', names) : source!.code,
     projectType: source?.projectType ?? data.projectTypes[0] ?? 'Wszystkie',
     isActive: isNew ? false : source!.isActive,

@@ -78,8 +78,8 @@ public sealed record RunDetailsData(
         return definition.BuiltIn ? $"Przebieg: definicja wbudowana ({definition.Steps.Count} etapów) – brak aktywnych szablonów (ekran Przebiegi)."
             : $"Przebieg: „{definition.Code}” ({definition.Steps.Count} etapów) – "
               + (assigned is null ? $"domyślny dla typu programu; wybór – Konfiguracja → Parametry programu → {ProjectSettings.RunDefinition}."
-                  : string.Equals(assigned, definition.Code, StringComparison.OrdinalIgnoreCase) ? "wybrany w Konfiguracji programu."
-                  : $"wybrany „{assigned}” jest nieaktywny albo bez etapów, obowiązuje domyślny dla typu.");
+                  : RunDefinitions.IsAssigned(definition.Id, definition.Code, assigned) ? "wybrany w Konfiguracji programu."
+                  : $"wybrany „{RunDefinitions.AssignedName(headers, assigned)}” jest nieaktywny albo bez etapów, obowiązuje domyślny dla typu.");
     }
 }
 

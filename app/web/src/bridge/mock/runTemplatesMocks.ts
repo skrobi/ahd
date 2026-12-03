@@ -39,8 +39,9 @@ let rules: RunRuleView[] = [
   rule('Stara reguła', 'WARNING', 'UPDATE biezace SET Kwota = 0'),
 ];
 let rulesAreStarters = true;
+let nextId = 10;
 let templates: RunTemplateView[] = [
-  { code: 'Wewnętrzny', projectType: 'Wszystkie', isActive: true, description: 'Przebieg programów wewnętrznych i SAC.', programs: ['E456659', 'SAC-12'], steps: [
+  { id: 1, code: 'Wewnętrzny', projectType: 'Wszystkie', isActive: true, description: 'Przebieg programów wewnętrznych i SAC.', programs: ['E456659', 'SAC-12'], steps: [
     ...fixed,
     step('Spójność ACTUALS', a.checks, { rules: ['Mniej wierszy niż w poprzednim przebiegu', 'Cost element spoza słownika Cost Category', 'Ujemny koszt elementu WBS'] }),
     actuals,
@@ -49,7 +50,7 @@ let templates: RunTemplateView[] = [
     approval,
     step('Zamknięcie okresu', a.closePeriod, { warningGate: 'Informacja', approval: true, condition: 'Przebieg zamykający' }),
   ] },
-  { code: 'Szybki', projectType: 'SAC', isActive: false, description: '', programs: [], steps: [...fixed, step('Walidacja', a.checks), approval] },
+  { id: 2, code: 'Szybki', projectType: 'SAC', isActive: false, description: '', programs: [], steps: [...fixed, step('Walidacja', a.checks), approval] },
 ];
 
 const ok = (message: string, warnings: string[] = []): RunSaveResult => ({ success: true, message, issues: warnings.map((m) => ({ level: 'warning', message: m, element: null })) });
@@ -91,15 +92,15 @@ export const runTemplatesMocks: Record<string, MockHandler> = {
     const { template: t, isNew } = p as { template: RunTemplateInput; isNew: boolean };
     const code = t.code.trim();
     if (!code) return fail('Szablon ma błędy – nie zapisano.', [{ message: 'Szablon bez nazwy' }]);
-    if (isNew && templates.some((x) => same(x.code, code))) return fail(`Szablon „${code}” już jest – zmień nazwę.`);
+    const old = isNew ? undefined : templates.find((x) => x.id === t.id);
+    if (templates.some((x) => x !== old && same(x.code, code))) return fail(`Szablon „${code}” już jest – zmień nazwę.`);
     const issues: { message: string; element?: string }[] = [];
     t.steps.forEach((s) => {
       if (!s.name.trim()) issues.push({ message: 'Etap bez nazwy', element: s.action });
       if (s.action === a.checks && s.rules.length === 0) issues.push({ message: 'Etap walidacji bez reguł', element: s.name });
     });
     if (issues.length) return fail('Szablon ma błędy – nie zapisano.', issues);
-    const old = templates.find((x) => same(x.code, code));
-    const row: RunTemplateView = { code, projectType: t.projectType, isActive: t.isActive, description: t.description.trim(), programs: old?.programs ?? [],
+    const row: RunTemplateView = { id: old?.id ?? nextId++, code, projectType: t.projectType, isActive: t.isActive, description: t.description.trim(), programs: old?.programs ?? [],
       steps: t.steps.map((s) => ({ ...s, fixed: s.action === a.import || s.action === a.pin, rules: s.action === a.checks ? s.rules : [] })) };
     templates = old ? templates.map((x) => (x === old ? row : x)) : [...templates, row];
     const unknown = t.steps.flatMap((s) => s.rules).filter((r) => !rules.some((x) => same(x.name, r)));
@@ -114,7 +115,7 @@ export const runTemplatesMocks: Record<string, MockHandler> = {
     return ok(`Usunięto szablon „${code}”.`);
   },
   'RunTemplates.CreateStarters': () => {
-    templates = [...templates, { code: 'CAS', projectType: 'CAS', isActive: true, description: 'Przebieg programów CAS (koszty po narzutach CAS).', programs: [],
+    templates = [...templates, { id: nextId++, code: 'CAS', projectType: 'CAS', isActive: true, description: 'Przebieg programów CAS (koszty po narzutach CAS).', programs: [],
       steps: [...fixed, step('Spójność ACTUALS', a.checks, { rules: ['Mniej wierszy niż w poprzednim przebiegu'] }), approval] }];
     return ok('Utworzono szablony startowe: CAS.');
   },

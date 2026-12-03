@@ -278,4 +278,38 @@ public sealed class RunWorkflowTests
         Assert.Single(steps, i => i.Level == CheckLevel.Error && i.Message.StartsWith("Etap „kontrole” już jest"));
         Assert.Equal(1, elements.Count(i => i.Level == CheckLevel.Error));   // pusty element; nieznana reguła – zapis szablonu (RunDefinitions.Validate)
     }
+
+    [Fact]
+    public void Program_points_to_template_by_id_so_template_can_be_renamed()
+    {
+        var headers = new List<RunDefinitionHeaderRow> { new("Nowa nazwa", RunRules.AllTypes, true, null, 42), new("Inny", RunRules.AllTypes, true, null, 7) };
+        var steps = RunDefinitions.StandardSteps.SelectMany(s => new[] { "Nowa nazwa", "Inny" }.Select(d => new RunStepRowData(d, s.No, s.Name, s.Action, s.WarningGate, s.Approval, null))).ToList();
+        var chosen = RunDefinitions.For(headers, steps, [], "42", "CAS");
+        Assert.Equal(("Nowa nazwa", (long?)42), (chosen.Code, chosen.Id));
+        Assert.Equal("Inny", RunDefinitions.For(headers, steps, [], "inny", "CAS").Code);      // wybór sprzed identyfikatorów – nazwa
+        Assert.True(headers[0].IsAssigned(" 42 "));
+        Assert.False(headers[0].IsAssigned("4"));
+        Assert.Equal("42", RunDefinitions.AssignmentValue(headers[0]));
+        Assert.Equal("Nowa nazwa", RunDefinitions.AssignedName(headers, "42"));
+        Assert.Equal("Usunięty", RunDefinitions.AssignedName(headers, "Usunięty"));
+    }
+
+    [Fact]
+    public void Renaming_template_keeps_row_ids_of_header_and_steps()
+    {
+        var spec = GlobalDictionaries.Get(GlobalDictionaries.RunSteps);
+        var definition = new RunDefinition("Stara", RunRules.AllTypes, RunDefinitions.StandardSteps);
+        var current = RunDefinitionRows.StepValues(definition).Select((v, i) => new DictRow(100 + i, 1, v))
+            .Append(new DictRow(999, 1, RunDefinitionRows.StepValues(definition with { Code = "Obcy" })[0])).ToList();
+        var (working, removed) = RunDefinitionRows.Replace(spec, current, "Nowa", RunDefinitionRows.StepValues(definition with { Code = "Nowa" }), previous: "Stara");
+        Assert.Empty(removed);
+        Assert.Equal(current.Select(r => r.RowId).Order(), working.Select(r => r.RowId).Order());
+        Assert.All(working.Where(r => r.RowId != 999), r => Assert.Equal("Nowa", r["Definicja"]));
+        Assert.Equal("Obcy", working.Single(r => r.RowId == 999)["Definicja"]);
+
+        var headerSpec = GlobalDictionaries.Get(GlobalDictionaries.RunDefinitionHeaders);
+        var header = new DictRow(5, 3, RunDefinitionRows.Header(definition, true));
+        var renamed = RunDefinitionRows.Replace(headerSpec, [header], "Nowa", [RunDefinitionRows.Header(definition with { Code = "Nowa" }, true)], "Stara");
+        Assert.Equal((5L, "Nowa"), (Assert.Single(renamed.Working).RowId!.Value, renamed.Working[0]["Definicja"]));
+    }
 }

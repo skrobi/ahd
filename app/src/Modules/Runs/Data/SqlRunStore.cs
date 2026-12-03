@@ -523,7 +523,7 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
         const string Current = "WHERE Project IS NULL AND SupersededAt IS NULL";
         return (
             connection.Query<RunDefinitionHeaderRow>(
-                $"SELECT Code, ProjectType, IsActive, Description FROM {db.Table("dict.RunDefinition")} {Current}").ToList(),
+                $"SELECT Code, ProjectType, IsActive, Description, RowId AS Id FROM {db.Table("dict.RunDefinition")} {Current}").ToList(),
             connection.Query<RunStepRowData>(
                 $"SELECT Definition, StepNo AS No, Name, Action, WarningGate, Approval, Description, Condition, Notify FROM {db.Table("dict.RunStep")} {Current}").ToList(),
             connection.Query<RunStepElementRow>(

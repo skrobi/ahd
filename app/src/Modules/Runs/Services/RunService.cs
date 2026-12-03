@@ -107,8 +107,8 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
             var definition = RunDefinitions.For(headers, steps, elements, assigned, store.ProjectType(project) ?? "");
             var pin = store.StartPin(project, week, services.Clock.Now, services.User.Account, Environment.MachineName);
             store.StartSteps(pin.PinId, RunWorkflowEngine.Serialize(definition), definition.Steps);
-            var note = assigned is not null && !string.Equals(assigned, definition.Code, StringComparison.OrdinalIgnoreCase)
-                ? $"; wybrany przebieg „{assigned}” nieaktywny albo bez etapów – użyto „{definition.Code}”" : "";
+            var note = assigned is not null && !RunDefinitions.IsAssigned(definition.Id, definition.Code, assigned)
+                ? $"; wybrany przebieg „{RunDefinitions.AssignedName(headers, assigned)}” nieaktywny albo bez etapów – użyto „{definition.Code}”" : "";
             services.Journal.Add(Area, $"Przebieg {pin.Code} #{pin.PinNo} ({(week.IsClosing ? "zamykający okres" : "w środku okresu")}) rozpoczęty – "
                 + $"przebieg „{definition.Code}” ({definition.Steps.Count} etapów){note}", pin.Code);
             return Advance(pin, progress, cancellation);

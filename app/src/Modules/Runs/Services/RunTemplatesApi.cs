@@ -34,7 +34,7 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
         var templates = service.Load();
         return new RunTemplatesView(
             templates.Select(t => new RunTemplateView(t.Definition.Code, t.Definition.ProjectType, t.IsActive, t.Definition.Description ?? "", t.Programs,
-                t.Definition.Steps.OrderBy(s => s.No).Select(View).ToList())).ToList(),
+                t.Definition.Steps.OrderBy(s => s.No).Select(View).ToList(), t.Definition.Id)).ToList(),
             rules.Select(View).ToList(),
             starters,
             RunDefinitions.Starters.Any(s => templates.All(t => !string.Equals(t.Definition.Code, s.Code, StringComparison.OrdinalIgnoreCase))),
@@ -73,17 +73,30 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
             View(RunDefinitions.PeriodClose(0)), true),
     ];
 
-    /// <summary>Zapis szablonu: nowy – nazwa nie może być zajęta; etapy numerowane po kolei (jak kafelki).</summary>
+    /// <summary>
+    /// Zapis szablonu: nowy – nazwa nie może być zajęta; zapisany (Template.Id) – nazwę można zmienić (nie na nazwę innego szablonu),
+    /// programy wskazują szablon identyfikatorem, więc zostają przy nim; etapy numerowane po kolei (jak kafelki).
+    /// </summary>
     public RunSaveResult Save(RunTemplateSaveRequest request)
     {
         var input = request.Template;
         var code = (input.Code ?? "").Trim();
-        if (request.IsNew && service.Load().Any(t => string.Equals(t.Definition.Code, code, StringComparison.OrdinalIgnoreCase)))
+        var templates = service.Load();
+        string? previous = null;
+        if (!request.IsNew && input.Id is { } id)
+        {
+            var current = templates.FirstOrDefault(t => t.Definition.Id == id);
+            if (current is null)
+                return new RunSaveResult(false, [], "Szablonu nie ma już w bazie (usunięty?) – odśwież ekran.");
+            previous = current.Definition.Code;
+        }
+        if ((request.IsNew || !string.Equals(previous ?? code, code, StringComparison.OrdinalIgnoreCase))
+            && templates.Any(t => string.Equals(t.Definition.Code, code, StringComparison.OrdinalIgnoreCase)))
             return new RunSaveResult(false, [], $"Szablon „{code}” już jest – zmień nazwę.");
         var description = (input.Description ?? "").Trim();
         var definition = new RunDefinition(code, string.IsNullOrWhiteSpace(input.ProjectType) ? RunRules.AllTypes : input.ProjectType,
             [.. (input.Steps ?? []).Select((s, i) => Step(s, i + 1))], description.Length == 0 ? null : description);
-        return Result(service.Save(definition, input.IsActive));
+        return Result(service.Save(definition, input.IsActive, previous));
     }
 
     /// <summary>

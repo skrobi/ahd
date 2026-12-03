@@ -83,7 +83,7 @@ public sealed class WizardApi(ProjectService service, Func<string, string, strin
             ProjectTypes.All.Select(t => new WizardOption(t, ProjectTypes.Label(t), ProjectTypes.Description(t))).ToList(),
             ProjectService.CurrencySetOptions.Select(o => new WizardOption(o.Value, o.Label)).ToList(),
             runs.Select(o => new WizardOption(o.Value, o.Label)).ToList(),
-            ProjectTypes.All.ToDictionary(t => t, t => RunDefinitions.DefaultFor(_templates, t)?.Code ?? runs.FirstOrDefault()?.Value),
+            ProjectTypes.All.ToDictionary(t => t, t => RunDefinitions.DefaultFor(_templates, t) is { } d ? RunDefinitions.AssignmentValue(d) : runs.FirstOrDefault()?.Value),
             problem is null ? _mapping.Describe : "Struktura P1S (PZLPROD) niedostępna.",
             problem);
     }

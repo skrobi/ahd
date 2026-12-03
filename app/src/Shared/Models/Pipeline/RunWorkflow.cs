@@ -102,11 +102,24 @@ public sealed record RunStepDefinition(int No, string Name, string Action, strin
 /// <summary>
 /// Definicja przebiegu (workflow) – szablon etapów (ekran Przebiegi): nazwa, typ programu, dla którego jest domyślna (program bez
 /// wybranego przebiegu; „Wszystkie” – każdy typ bez własnej), etapy w kolejności. BuiltIn – definicja wbudowana (bez szablonów).
+/// Id – identyfikator szablonu (RowId wiersza „Definicje przebiegów”; null – szablon niezapisany albo definicja wbudowana): program
+/// wskazuje szablon identyfikatorem, więc nazwę (Code) można zmieniać.
 /// </summary>
-public sealed record RunDefinition(string Code, string ProjectType, IReadOnlyList<RunStepDefinition> Steps, string? Description = null, bool BuiltIn = false);
+public sealed record RunDefinition(string Code, string ProjectType, IReadOnlyList<RunStepDefinition> Steps, string? Description = null, bool BuiltIn = false,
+    long? Id = null);
 
-/// <summary>Wiersze słowników definicji przebiegów (moduł Przebiegi): szablony, etapy, elementy kontrolne etapów.</summary>
-public sealed record RunDefinitionHeaderRow(string Code, string ProjectType, bool IsActive, string? Description);
+/// <summary>
+/// Wiersze słowników definicji przebiegów (moduł Przebiegi): szablony, etapy, elementy kontrolne etapów. Id – identyfikator szablonu
+/// (RowId wiersza szablonu – stały przy zmianie nazwy).
+/// </summary>
+public sealed record RunDefinitionHeaderRow(string Code, string ProjectType, bool IsActive, string? Description, long? Id = null)
+{
+    /// <summary>
+    /// Wybór przebiegu w programie („Parametry programu” → „Przebieg”) wskazuje ten szablon: identyfikator szablonu; nazwa – wybór
+    /// zapisany przed identyfikatorami (migracja 061 zamienia nazwy na identyfikatory).
+    /// </summary>
+    public bool IsAssigned(string? assigned) => RunDefinitions.IsAssigned(Id, Code, assigned);
+}
 
 public sealed record RunStepRowData(string Definition, int No, string Name, string Action, string WarningGate, bool Approval, string? Description,
     string? Condition = null, bool? Notify = null);
@@ -204,9 +217,26 @@ public static class RunDefinitions
     public static RunDefinition For(IReadOnlyList<RunDefinitionHeaderRow> headers, IReadOnlyList<RunStepRowData> steps, IReadOnlyList<RunStepElementRow> elements,
         string? assigned, string projectType)
     {
-        var header = Available(headers, steps).FirstOrDefault(h => Is(h.Code, assigned ?? "")) ?? DefaultFor(headers, steps, projectType);
+        var header = Available(headers, steps).FirstOrDefault(h => h.IsAssigned(assigned)) ?? DefaultFor(headers, steps, projectType);
         return header is null ? BuiltIn : Build(header, steps, elements);
     }
+
+    /// <summary>Wartość wyboru przebiegu w programie wskazuje szablon (identyfikator albo – wybór sprzed identyfikatorów – nazwa).</summary>
+    public static bool IsAssigned(long? id, string code, string? assigned)
+    {
+        var value = assigned?.Trim();
+        if (string.IsNullOrEmpty(value))
+            return false;
+        return id is { } i && value == i.ToString(System.Globalization.CultureInfo.InvariantCulture) || Is(code, value);
+    }
+
+    /// <summary>Nazwa szablonu wskazanego wyborem przebiegu w programie (do komunikatów); brak szablonu – wartość wyboru.</summary>
+    public static string AssignedName(IReadOnlyList<RunDefinitionHeaderRow> headers, string assigned) =>
+        headers.FirstOrDefault(h => h.IsAssigned(assigned))?.Code ?? assigned;
+
+    /// <summary>Wartość wyboru przebiegu w programie dla szablonu: identyfikator (szablon niezapisany – nazwa).</summary>
+    public static string AssignmentValue(RunDefinitionHeaderRow header) =>
+        header.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? header.Code;
 
     /// <summary>Szablon domyślny dla typu programu (aktywny, z etapami): typ programu przed „Wszystkie”; null – brak (definicja wbudowana).</summary>
     public static RunDefinitionHeaderRow? DefaultFor(IReadOnlyList<RunDefinitionHeaderRow> headers, IReadOnlyList<RunStepRowData> steps, string projectType) =>
@@ -229,7 +259,7 @@ public static class RunDefinitions
                     elements.Where(e => Is(e.Definition, header.Code) && Is(e.Step, s.Name))
                         .Select(e => new RunElementSetting(e.Element.Trim(), e.IsActive)).ToList(), s.Description,
                     s.Condition == RunConditions.Closing || s.Action == RunActions.ClosePeriod ? RunConditions.Closing : RunConditions.Always, s.Notify == true))
-                .ToList(), header.Description);
+                .ToList(), header.Description, Id: header.Id);
 
     /// <summary>
     /// Kontrola szablonu przed zapisem: nazwa; etapy stałe (Import źródeł, Przypięcie stanu) – po jednym, na początku; klocki systemowe

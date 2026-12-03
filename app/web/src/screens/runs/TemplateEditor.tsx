@@ -7,6 +7,8 @@ import { canMove, gateText, insertStep, kind, move, nextName, stepInput, summary
 
 export type TemplateDraft = {
   isNew: boolean;
+  /** Identyfikator zapisanego szablonu (zmiana nazwy – programy zostają przy szablonie); null – nowy. */
+  id: number | null;
   code: string;
   projectType: string;
   isActive: boolean;
@@ -20,7 +22,7 @@ const ACTUALS_TEXT = 'Klocek systemowy: przebieg czeka na zatwierdzenie danych A
 const ETC_TEXT = 'Klocek systemowy – zatwierdzenie ETC przez Finanse: na początku etapu (gdy zaznaczone) e-mail z Outlooka finansisty do CAM-ów z zaległymi estymacjami programu w cyklu (brak, szkic, zwrócona) – lista WP, termin, uwagi; raz w cyklu („Wyślij ponownie” w panelu etapu). Potem przebieg czeka: finansista przegląda wymagane WP (z CAM-em, niezakończone), zatwierdza ETC (zapis w „Harmonogram i budżet”), zwraca albo otwiera ponownie estymacje i akceptuje stan z komentarzem, także z brakami (WP bez zatwierdzonej estymacji liczą ETC jak dotąd).';
 
 /**
- * Edytor szablonu przebiegu w oknie (dotąd prawa część ekranu WPF): nazwa (tylko przy tworzeniu – programy wskazują szablon po nazwie),
+ * Edytor szablonu przebiegu w oknie (dotąd prawa część ekranu WPF): nazwa (do zmiany – programy wskazują szablon identyfikatorem),
  * typ, aktywność, opis, etapy w kafelkach (klocki „+ …”, przesuwanie bez etapów stałych, usuwanie) i panel zaznaczonego etapu.
  */
 export function TemplateEditor({ draft, data, onClose, onDone }: {
@@ -58,7 +60,7 @@ export function TemplateEditor({ draft, data, onClose, onDone }: {
   const close = () => (dirty ? setConfirmClose(true) : onClose());
   const save = () =>
     void action.run(() => bridge().call('RunTemplates.Save', {
-      template: { code: t.code, projectType: t.projectType, isActive: t.isActive, description: t.description, steps: t.steps.map(stepInput) },
+      template: { code: t.code, projectType: t.projectType, isActive: t.isActive, description: t.description, steps: t.steps.map(stepInput), id: t.id },
       isNew: t.isNew,
     }));
   const step = t.steps[selected];
@@ -75,8 +77,8 @@ export function TemplateEditor({ draft, data, onClose, onDone }: {
         <div className="adm-grid">
           <label className="adm-field">
             <span>Nazwa</span>
-            <input className="ui-input" value={t.code} disabled={!t.isNew} onChange={(e) => set({ code: e.target.value })}
-              title="Nazwę ustala się przy tworzeniu – programy wskazują szablon po nazwie" />
+            <input className="ui-input" value={t.code} onChange={(e) => set({ code: e.target.value })}
+              title={t.id != null ? `Identyfikator szablonu ${t.id} – programy wskazują szablon identyfikatorem, więc zmiana nazwy ich nie odpina` : 'Nazwa szablonu'} />
           </label>
           <label className="adm-field">
             <span>Domyślny dla typu</span>

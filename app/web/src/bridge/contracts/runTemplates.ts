@@ -16,7 +16,8 @@ export type RunStepView = {
   rules: string[];
   fixed: boolean;
 };
-export type RunTemplateView = { code: string; projectType: string; isActive: boolean; description: string; programs: string[]; steps: RunStepView[] };
+/** Szablon: id – identyfikator (programy wskazują szablon identyfikatorem – nazwę można zmienić); null – szablon bez zapisu. */
+export type RunTemplateView = { code: string; projectType: string; isActive: boolean; description: string; programs: string[]; steps: RunStepView[]; id?: number | null };
 export type RunPaletteItem = { key: string; label: string; hint: string; step: RunStepView; unique: boolean };
 export type RunActionNames = { import: string; pin: string; checks: string; approval: string; approveActuals: string; approveEtc: string; reconcile: string; closePeriod: string };
 export type RunRuleTable = { name: string; description: string; columns: string[] };
@@ -41,7 +42,7 @@ export type RunTemplatesView = {
 
 /** Etap do zapisu (C# RunStepInput – bez Fixed: klocek predefiniowany rozpoznaje serwer; nieznane pole – błąd parametrów). */
 export type RunStepInput = Omit<RunStepView, 'fixed'>;
-export type RunTemplateInput = { code: string; projectType: string; isActive: boolean; description: string; steps: RunStepInput[] };
+export type RunTemplateInput = { code: string; projectType: string; isActive: boolean; description: string; steps: RunStepInput[]; id: number | null };
 export type RunRuleInput = { name: string; level: string; isActive: boolean; sql: string; resultTemplate: string; description: string };
 export type RunRuleTestView = { columns: string[]; rows: string[][]; descriptions: string[]; note: string; error: string | null };
 

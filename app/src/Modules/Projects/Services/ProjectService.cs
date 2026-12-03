@@ -228,7 +228,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
 
     /// <summary>Szablon → opcja wyboru („CAS – domyślny dla CAS”).</summary>
     public static IReadOnlyList<LookupOption> RunTemplateOptions(IEnumerable<RunDefinitionHeaderRow> templates) =>
-        templates.Select(t => new LookupOption(t.Code, $"{t.Code} (przebieg; domyślny dla: {t.ProjectType})")).ToList();
+        templates.Select(t => new LookupOption(RunDefinitions.AssignmentValue(t), $"{t.Code} (przebieg; domyślny dla: {t.ProjectType})")).ToList();
 
     /// <summary>Stawki wydziałów (MPK × rok: Labor Rate, Overhead) – lista MPK w „WP i CAM” i stawka ETC Cost struktury.</summary>
     public IReadOnlyList<DictRow> DepartmentRates() => _dictionaries.Load(GlobalDictionaries.Get(GlobalDictionaries.DepartmentRates));
@@ -1337,7 +1337,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
                 if (actualsAmount is not null)
                     steps.Add($"Zestaw walutowy ACTUALS: {ProjectSettings.SetOf(ProjectSettings.ActualsAmountOf(actualsAmount)).Label}");
                 if (runDefinition is not null)
-                    steps.Add($"Przebieg: {runDefinition}");
+                    steps.Add($"Przebieg: {RunDefinitions.AssignedName(RunTemplates(), runDefinition)}");
             }
             else
                 problems.Add(Issue.Error($"Parametry programu nie zapisane: {saved.Message}", ProjectDictionaries.Settings));
