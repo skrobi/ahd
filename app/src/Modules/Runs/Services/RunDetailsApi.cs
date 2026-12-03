@@ -84,7 +84,7 @@ public sealed record RunDetailsData(
 }
 
 /// <summary>
-/// Szczegóły przebiegu programu na zakładce Przebieg ekranu webowego (dotąd panel WPF – „Klasyczny ekran”; docs/pipeline-fazy.md,
+/// Szczegóły przebiegu programu na zakładce Przebieg ekranu webowego (dotąd panel przebiegu WPF; docs/pipeline-fazy.md,
 /// rozdz. 4.2): Runs.Details (opis, etapy, dziennik, macierz kontroli), Runs.Cell (wyniki komórki macierzy), Runs.StepResults (reguły
 /// etapu), Runs.Rule (wynik reguły wiersz po wierszu), Runs.Lines (linie ACTUALS wiersza), Runs.Export (do Excela), Runs.Reopen
 /// („Otwórz zamknięcie”), Runs.Cam / CamDecision / CamResend (etap „Zatwierdzenie ETC”). Uruchomienie spoza programu – NotFound; akcje –

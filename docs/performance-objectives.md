@@ -300,8 +300,7 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   (nowe WP, CAM, kategorie, budżet, uwagi) z tokenem → `Projects.ApplyStructureFile` (zapis jak komórki),
   `Projects.ReadObjectivesFile` (`add` – „Dołóż elementy z Excela”, `replace` – „Wczytaj Excel – podmiana” z potwierdzeniem:
   zwraca drzewo do wersji roboczej, zapis – „Zapisz strukturę”), „Wyczyść nakładkę” (wersja robocza, potwierdzenie),
-  `Projects.ImportSources`, `Projects.AcwpScope` (dwuklik w ACWP / ACWP Hours / Materials / Other – ekran „Zmiany ACWP”, `/projects/<kod>/acwp`). „Klasyczny
-  ekran” – dotychczasowa zakładka WPF (wycofanie).
+  `Projects.ImportSources`, `Projects.AcwpScope` (dwuklik w ACWP / ACWP Hours / Materials / Other – ekran „Zmiany ACWP”, `/projects/<kod>/acwp`).
 - **Ustawienia użytkownika:** zwinięte grupy kolumn, szerokości i ukryte kolumny (`structure.collapsedGroups`,
   `structure.widths`, `structure.hiddenColumns` – domyślnie Performance Obligation).
 

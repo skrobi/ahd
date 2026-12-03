@@ -39,19 +39,12 @@ export type ProjectOverview = {
 
 export type ProjectActionResult = { done: boolean; message: string; path: string | null };
 
-/** Zakładki ekranu programu WPF otwierane z ekranu webowego (ProjectsApi.ClassicTabs). */
-export type ClassicTab = 'structure' | 'dictionaries' | 'configuration' | 'run';
-
 export type ProjectsMethods = {
   'Projects.GetList': { params: void; result: ProjectListEntry[] };
   'Projects.Delete': { params: { code: string }; result: boolean };
   'Projects.GetOverview': { params: { code: string }; result: ProjectOverview };
   'Projects.ExportReport': { params: { code: string; report: 'costs' | 'casCosts' }; result: ProjectActionResult };
   'Projects.CreateFolders': { params: { code: string }; result: ProjectActionResult };
-  /** Ekran programu WPF na zakładce w miejscu ekranu webowego; „← Program” – powrót. */
-  'Projects.OpenClassic': { params: { code: string; tab: ClassicTab }; result: boolean };
-  /** Kreator programu (WPF). */
-  'Projects.New': { params: void; result: boolean };
 };
 
 export type ProjectsEvents = {

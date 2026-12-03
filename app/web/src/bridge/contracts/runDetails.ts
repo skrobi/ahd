@@ -1,4 +1,4 @@
-// Szczegóły przebiegu na zakładce Przebieg (dotąd panel WPF – „klasyczny ekran”) – app/src/Modules/Runs (Models/RunDetailsWeb.cs,
+// Szczegóły przebiegu na zakładce Przebieg (dotąd panel przebiegu WPF) – app/src/Modules/Runs (Models/RunDetailsWeb.cs,
 // Services/RunDetailsApi.cs); „Popraw w aplikacji” – Projects.FixTarget (Modules/Projects/Services/ProjectDictionaryScope.cs).
 
 export type RunLevel = 'error' | 'warning' | 'info' | 'ok';

@@ -98,9 +98,3 @@ export function useObjectivesDraft(code: string) {
     reset,
   };
 }
-
-/** Program ma niezapisane zmiany nakładki (np. ostrzeżenie przy przejściu do ekranu WPF). */
-export function hasUnsavedObjectives(code: string): boolean {
-  const d = drafts.get(code);
-  return !!d && changeCount(d.original, d.tree) > 0;
-}

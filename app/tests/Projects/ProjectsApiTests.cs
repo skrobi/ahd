@@ -42,12 +42,10 @@ public class ProjectsApiTests
     }
 
     [Fact]
-    public async Task Bridge_list_program_screen_and_classic_tabs()
+    public async Task Bridge_list_and_program_screen_without_classic_screen()
     {
         var deleted = new List<string>();
-        var opened = new List<(string, int)>();
         var reports = new List<(string, string)>();
-        var wizard = 0;
         Action<string>? finished = null;
         var api = new ProjectsApi(
             () => [ProjectsApi.Entry(Project("M28", ProjectTypes.Cas), null, "x")],
@@ -63,16 +61,6 @@ public class ProjectsApiTests
                 return new ProjectActionResult(true, "Zapisano", @"C:\r.xlsx");
             },
             code => new ProjectActionResult(true, $"Utworzono foldery {code}"),
-            (code, tab) =>
-            {
-                opened.Add((code, tab));
-                return Task.CompletedTask;
-            },
-            () =>
-            {
-                wizard++;
-                return Task.CompletedTask;
-            },
             handler => finished = handler);
         var router = new BridgeRouter(ModuleKeys.Projects);
         api.Register(router);
@@ -87,11 +75,8 @@ public class ProjectsApiTests
         var report = (await Call(router, "Projects.ExportReport", """{"code":"M28","report":"casCosts"}""")).GetProperty("result");
         var badReport = await Call(router, "Projects.ExportReport", """{"code":"M28","report":"sql"}""");
         var folders = (await Call(router, "Projects.CreateFolders", """{"code":"M28"}""")).GetProperty("result");
-        await Call(router, "Projects.OpenClassic", """{"code":"M28","tab":"structure"}""");
-        await Call(router, "Projects.OpenClassic", """{"code":"M28","tab":"run"}""");
-        var badTab = await Call(router, "Projects.OpenClassic", """{"code":"M28","tab":"reports"}""");
-        var empty = await Call(router, "Projects.OpenClassic", """{"code":"","tab":"run"}""");
-        await Call(router, "Projects.New");
+        var classic = await Call(router, "Projects.OpenClassic", """{"code":"M28","tab":"structure"}""");   // „Klasyczny ekran” usunięty
+        var empty = await Call(router, "Projects.Delete", """{"code":""}""");
         finished!("M28");
 
         Assert.Equal("CAS Compliance", list[0].GetProperty("typeLabel").GetString());
@@ -105,10 +90,8 @@ public class ProjectsApiTests
         Assert.Equal([("M28", "casCosts")], reports);
         Assert.Equal(BridgeErrorCodes.InvalidParams, badReport.GetProperty("error").GetProperty("code").GetString());
         Assert.Equal("Utworzono foldery M28", folders.GetProperty("message").GetString());
-        Assert.Equal([("M28", 1), ("M28", 5)], opened);   // indeksy zakładek ProjectDetailView.xaml
-        Assert.Equal(BridgeErrorCodes.InvalidParams, badTab.GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal(BridgeErrorCodes.UnknownMethod, classic.GetProperty("error").GetProperty("code").GetString());
         Assert.Equal(BridgeErrorCodes.InvalidParams, empty.GetProperty("error").GetProperty("code").GetString());
-        Assert.Equal(1, wizard);
         Assert.Contains("Projects.RunFinished", sent);
     }
 

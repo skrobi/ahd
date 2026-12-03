@@ -92,6 +92,4 @@ export const projectsMocks: Record<string, MockHandler> = {
     return { done: true, message: `Zapisano – 4 812 wierszy (Project definition × Cost Element)${report === 'casCosts' ? '; uwagi: 3 (arkusz „Uwagi”).' : '.'}`, path: `C:\\Users\\programista\\Documents\\${file}` };
   },
   'Projects.CreateFolders': () => ({ done: true, message: 'Utworzono foldery: CAM, EV.', path: null }),
-  'Projects.OpenClassic': () => true,
-  'Projects.New': () => true,
 };

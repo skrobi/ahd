@@ -6,10 +6,10 @@ namespace PzlEv.Modules.Projects.Services;
 
 /// <summary>
 /// Metody mostka ekranów webowych modułu Programy (docs/architektura.md, rozdz. 5.4). Lista – jak ProjectListViewModel:
-/// Projects.GetList (programy z ostatnim przebiegiem), Projects.Delete (ProjectService.Delete), Projects.New (kreator WPF).
+/// Projects.GetList (programy z ostatnim przebiegiem), Projects.Delete (ProjectService.Delete); kreator – WizardApi (/projects/new).
 /// Ekran programu (zakładki Wskaźniki, Raporty, Foldery): Projects.GetOverview (ProjectOverviewService), Projects.ExportReport
-/// (raporty Excel – okno zapisu pliku), Projects.CreateFolders; pozostałe zakładki – Projects.OpenClassic (ekran programu WPF
-/// na wskazanej zakładce). Zakończony przebieg programu – zdarzenie Projects.RunFinished.
+/// (raporty Excel – okno zapisu pliku), Projects.CreateFolders; pozostałe zakładki – StructureApi, DictionaryApi, RunApi i Runs.*.
+/// Zakończony przebieg programu – zdarzenie Projects.RunFinished.
 /// </summary>
 public sealed class ProjectsApi(
     Func<IReadOnlyList<ProjectListEntry>> list,
@@ -17,19 +17,8 @@ public sealed class ProjectsApi(
     Func<string, ProjectOverview?> overview,
     Func<string, string, ProjectActionResult> exportReport,
     Func<string, ProjectActionResult> createFolders,
-    Func<string, int, Task> openClassic,
-    Func<Task> newProject,
     Action<Action<string>>? onRunFinished = null)
 {
-    /// <summary>Zakładki ekranu programu WPF otwierane z ekranu webowego → indeks (kolejność w ProjectDetailView.xaml).</summary>
-    public static IReadOnlyDictionary<string, int> ClassicTabs { get; } = new Dictionary<string, int>
-    {
-        ["structure"] = 1,
-        ["dictionaries"] = 3,
-        ["configuration"] = 4,
-        ["run"] = 5,
-    };
-
     public static IReadOnlySet<string> Reports { get; } = new HashSet<string> { "costs", "casCosts" };
 
     public void Register(BridgeRouter router)
@@ -48,18 +37,6 @@ public sealed class ProjectsApi(
                 ? exportReport(Code(request.Code), request.Report)
                 : throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Nieznany raport '{request.Report}'")));
         router.Register<ProjectCodeRequest, ProjectActionResult>("Projects.CreateFolders", (request, _) => Task.FromResult(createFolders(Code(request.Code))));
-        router.Register<ProjectTabRequest, bool>("Projects.OpenClassic", async (request, _) =>
-        {
-            if (!ClassicTabs.TryGetValue(request.Tab ?? "", out var tab))
-                throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Nieznana zakładka '{request.Tab}'");
-            await openClassic(Code(request.Code), tab);
-            return true;
-        });
-        router.Register("Projects.New", async _ =>
-        {
-            await newProject();
-            return true;
-        });
         onRunFinished?.Invoke(code => router.Publish("Projects.RunFinished", new ProjectCodeRequest(code)));
     }
 

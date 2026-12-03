@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
 using PzlEv.Modules.Projects.Data;
 using PzlEv.Modules.Projects.Models;
 using PzlEv.Modules.Projects.Services;
@@ -49,9 +48,8 @@ public sealed class ProjectsModule : IModule
 
     /// <summary>
     /// Lista programów i ekran programu (zakładki Wskaźniki, Struktura, Raporty, Słowniki programu, Konfiguracja, Przebieg, Foldery)
-    /// – ekran webowy (React, trasy „projects”, „projects/&lt;kod&gt;”); kreator i ekran programu WPF („Klasyczny ekran”) – dotychczasowe
-    /// strony WPF w tym samym miejscu (ProjectsViewModel.Page): widoczny jest ekran webowy, gdy stroną jest lista; powrót ze
-    /// strony WPF – ekran webowy w miejscu, z którego ją otwarto. pzl-ev.json WebUi.LegacyScreens = [ "projects" ] – całość WPF.
+    /// i kreator (/projects/new) – ekran webowy (React, trasy „projects”, „projects/&lt;kod&gt;”). pzl-ev.json WebUi.LegacyScreens =
+    /// [ "projects" ] – całość WPF (do usunięcia razem z ekranami WPF).
     /// </summary>
     public FrameworkElement CreateView(ModuleContext context)
     {
@@ -59,8 +57,6 @@ public sealed class ProjectsModule : IModule
         if (context.Services.Config.Web.UsesLegacy(Key))
             return new ProjectsView { DataContext = new ProjectsViewModel(service, new FileDialogs(), context.Navigator) };
 
-        var pages = new ProjectsViewModel(service, new FileDialogs(), context.Navigator, webList: true);
-        var wpf = new ProjectsView { DataContext = pages };
         var dialogs = new FileDialogs();
         var overview = new ProjectOverviewService(service);
         var api = new ProjectsApi(
@@ -77,8 +73,6 @@ public sealed class ProjectsModule : IModule
                 var created = service.Folders.Create(code);
                 return new ProjectActionResult(true, created.Count == 0 ? "Wszystkie foldery programu istnieją." : $"Utworzono foldery: {string.Join(", ", created)}.");
             },
-            (code, tab) => Application.Current.Dispatcher.InvokeAsync(() => pages.ShowProject(code, tab)).Task.Unwrap(),
-            () => Application.Current.Dispatcher.InvokeAsync(pages.ShowWizard).Task,
             handler =>
             {
                 if (service.Runs is { } runs)
@@ -104,7 +98,7 @@ public sealed class ProjectsModule : IModule
         var dictionaries = new DictionaryApi(dictionaryScope, new DictionaryUi(
             (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
             title => dispatcher.Invoke(() => dialogs.OpenExcel(title))));
-        var web = (WebScreenHost)WebScreen.Create(context, Key, "projects", router =>
+        var web = WebScreen.Create(context, Key, "projects", router =>
         {
             api.Register(router);
             run.Register(router);
@@ -119,24 +113,7 @@ public sealed class ProjectsModule : IModule
             // Szczegóły przebiegu zakładki Przebieg (Runs.*) – mostek modułu Przebiegi.
             service.RunPanels?.Register(router, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)), start => dispatcher.InvokeAsync(start).Task.Unwrap());
         });
-        var host = new Grid { Children = { web, wpf } };
-
-        void Show()
-        {
-            var list = pages.Page is ProjectListWebPage;
-            web.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
-            wpf.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
-            if (list)
-                web.NotifyActivated();
-        }
-
-        pages.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ProjectsViewModel.Page))
-                Show();
-        };
-        Show();
-        return host;
+        return web;
     }
 
     /// <summary>Raport do Excela z ekranu webowego programu: okno zapisu pliku (wątek okna), zapis w tle – jak zakładka Raporty WPF.</summary>

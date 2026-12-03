@@ -32,7 +32,7 @@ const SAVE_DELAY = 250;
  * CAM, budżet, daty…) zapisują się od razu; zmiany drzewa (przeciąganie, polecenia z menu PPM, węzły wirtualne, nazwa, element CES
  * i P1S węzła, nowe elementy z ACTUALS, Excel Performance Objectives) – „Zapisz strukturę”.
  */
-export function StructureTab({ code, onClassic }: { code: string; onClassic: () => void }) {
+export function StructureTab({ code }: { code: string }) {
   const draft = useObjectivesDraft(code);
   const { notify, notifyError } = useNotify();
   const [view, setView] = useState<StructureView | null>(null);
@@ -552,7 +552,6 @@ export function StructureTab({ code, onClassic }: { code: string; onClassic: () 
         ) : (
           <span className="muted">{editing ? 'Komórki zapisują się od razu · drzewo – „Zapisz strukturę”' : 'Podgląd – zmiany w trybie edycji'}</span>
         )}
-        <Button size="sm" variant="ghost" icon="external" onClick={onClassic} title="Dotychczasowy ekran WPF (wycofanie ekranu webowego)">Klasyczny ekran</Button>
       </div>
 
       {conflict && (
