@@ -542,6 +542,11 @@ wskazuje szablon identyfikatorem – RowId bieżącego wiersza `DICT_RunDefiniti
 zmieniać. Zapisane nazwy zamieniane są na identyfikatory nową wersją wiersza (historia: stara wersja zamknięta, `RecordedBy`
 „migracja 061 – przebieg programu identyfikatorem”); nazwa bez szablonu zostaje. Wymaga aplikacji 0.66.0.
 
+**Migracja `sql/mssql/062_cam_per_rodzaj_kosztu.sql`:** CAM per rodzaj kosztu i estymacja dzielona – `DICT_WpCam.CamHours`,
+`CamMaterials`, `CamOther` („WP i CAM”: CAM Hours / Materials / Other), `DICT_ScheduleBudget.EtcOther` (ETC OTHER – część ETC Cost),
+`CAM_EstimateLine.Kind` także `O` (inne koszty), `CAM_Estimate` – klucz `(Project, Wp, Cycle, Cam)`: estymacja WP w cyklu osobno
+dla każdego CAM-a. Wymaga aplikacji 0.67.0.
+
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód
 braku danych (źródło bez parsera).

@@ -17,6 +17,8 @@ public sealed record CamPerson(string Code, string Name, string? Email = null)
 /// MIN / MAX DATA_PLAN zleceń WP (prognoza terminów, gdy nie jest wpisana); Finished – WP zakończony (status struktury z dat
 /// rzeczywistych) – nie wymaga estymacji w cyklu; WeeklyCycle – program estymuje co tydzień (przebieg programu – RunDefinitions.CamWeekly);
 /// ActualStart / ActualFinish – daty rzeczywiste WP ze struktury (wpisane w „Harmonogram i budżet” albo z produkcji).
+/// Część CAM-a (CamParts): Cam – CAM tej części, Kinds – rodzaje kosztu, które estymuje (null – wszystkie: godziny, materiały, inne
+/// koszty), Main – część CAM-a głównego WP (daty: prognoza i daty rzeczywiste); OtherEtc – inne koszty do poniesienia (ETC OTHER).
 /// </summary>
 public sealed record CamWorkPackage(
     string Project,
@@ -55,7 +57,53 @@ public sealed record CamWorkPackage(
     bool Finished = false,
     bool WeeklyCycle = false,
     string? ActualStart = null,
-    string? ActualFinish = null);
+    string? ActualFinish = null,
+    IReadOnlyList<char>? Kinds = null,
+    bool Main = true,
+    decimal? OtherEtc = null)
+{
+    /// <summary>Rodzaje kosztu tej części (CamParts.Hours / Materials / Other).</summary>
+    public IReadOnlyList<char> Parts => Kinds ?? CamParts.All;
+
+    public bool Has(char kind) => Parts.Contains(kind);
+}
+
+/// <summary>
+/// Podział estymacji WP między CAM-ów według rodzaju kosztu (docs/slowniki.md, rozdz. 3 – „WP i CAM”: CAM Hours, CAM Materials, CAM Other;
+/// puste – CAM główny): każdy CAM estymuje swoje rodzaje, CAM główny także daty WP.
+/// </summary>
+public static class CamParts
+{
+    public const char Hours = 'H';
+    public const char Materials = 'M';
+    public const char Other = 'O';
+
+    public static IReadOnlyList<char> All { get; } = [Hours, Materials, Other];
+
+    /// <summary>
+    /// Części WP: CAM → rodzaje kosztu (kolejność H, M, O; null – wszystkie) i czy to CAM główny. CAM główny jest zawsze częścią (choćby
+    /// bez rodzajów – daty); bez CAM-a głównego – tylko rodzaje z własnym CAM-em.
+    /// </summary>
+    public static IReadOnlyList<(string Cam, IReadOnlyList<char>? Kinds, bool Main)> Split(string? main, string? hours, string? materials, string? other)
+    {
+        static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        main = Clean(main);
+        var owners = new[] { (Hours, Clean(hours) ?? main), (Materials, Clean(materials) ?? main), (Other, Clean(other) ?? main) };
+        var parts = new List<(string Cam, IReadOnlyList<char>? Kinds, bool Main)>();
+        foreach (var cam in new[] { main }.Concat(owners.Select(o => o.Item2)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var kinds = owners.Where(o => string.Equals(o.Item2, cam, StringComparison.OrdinalIgnoreCase)).Select(o => o.Item1).ToList();
+            parts.Add((cam, kinds.Count == All.Count ? null : kinds, string.Equals(cam, main, StringComparison.OrdinalIgnoreCase)));
+        }
+        return parts;
+    }
+
+    /// <summary>Opis rodzajów części (null – wszystkie): „godziny, materiały”; bez rodzajów – „daty”.</summary>
+    public static string? Text(IReadOnlyList<char>? kinds) =>
+        kinds is null || kinds.Count == All.Count ? null
+        : kinds.Count == 0 ? "daty"
+        : string.Join(", ", kinds.Select(k => k switch { Hours => "godziny", Materials => "materiały", _ => "inne koszty" }));
+}
 
 /// <summary>
 /// Moduł CAM – WP CAM-ów we wszystkich programach i przekazanie zatwierdzonej estymacji do struktury programu (słownik
@@ -63,23 +111,27 @@ public sealed record CamWorkPackage(
 /// </summary>
 public interface ICamWorkPackages
 {
-    /// <summary>Osoby przypisane jako CAM w „WP i CAM” programów, po nazwisku.</summary>
+    /// <summary>Osoby przypisane jako CAM (także CAM rodzaju kosztu) w „WP i CAM” programów, po nazwisku.</summary>
     IReadOnlyList<CamPerson> Cams();
 
-    /// <summary>WP CAM-a we wszystkich programach (struktura każdego programu z jego danymi); program bez danych – pominięty z notatką w DataNote.</summary>
+    /// <summary>
+    /// Części WP CAM-a we wszystkich programach (CamParts – rodzaje kosztu, które estymuje; struktura każdego programu z jego danymi); program
+    /// bez danych – pominięty z notatką w DataNote.
+    /// </summary>
     IReadOnlyList<CamWorkPackage> WorkPackages(string cam);
 
     /// <summary>
-    /// WP z przypisanym CAM-em w programie (project null – we wszystkich programach) – estymacje wymagane w cyklu i postęp: struktura bez
+    /// Części WP z przypisanym CAM-em w programie (project null – we wszystkich programach; WP z kilkoma CAM-ami rodzajów kosztu – część
+    /// na każdego) – estymacje wymagane w cyklu i postęp: struktura bez
     /// kosztów ACTUALS (ACWP, waluta programu – puste), z datami, statusem i produkcją.
     /// </summary>
     IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project);
 
     /// <summary>
-    /// Zatwierdzona estymacja WP do „Harmonogram i budżet” programu: ETC HOURS, ETC MATERIAL (waluta currency), Forecast Start /
-    /// Koniec, Actual Start / Koniec (daty rzeczywiste podane przez CAM-a) – nowa wersja wiersza WP (historia słownika); null – kolumna bez
-    /// zmiany. Zwraca błąd zapisu albo null.
+    /// Zatwierdzona estymacja części WP do „Harmonogram i budżet” programu: ETC HOURS, ETC MATERIAL, ETC OTHER (kwoty w walucie currency),
+    /// Forecast Start / Koniec, Actual Start / Koniec (daty rzeczywiste podane przez CAM-a) – nowa wersja wiersza WP (historia słownika);
+    /// null – kolumna bez zmiany (rodzaj kosztu innego CAM-a). Zwraca błąd zapisu albo null.
     /// </summary>
-    string? ApplyEstimate(string project, string wp, decimal etcHours, decimal materialEtc, string? currency, DateOnly? forecastStart,
-        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null);
+    string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
+        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null);
 }

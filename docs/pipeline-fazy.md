@@ -226,11 +226,12 @@ co tydzień, kod RRRR-Tnn, termin – koniec tygodnia, nowa estymacja od ostatni
 okres, termin – koniec tygodnia zamykającego; w innym tygodniu etap pominięty – zakończony bez akcji); brak klocka – cykl miesięczny;
 programy wypełniane co tydzień i co miesiąc używają różnych szablonów przebiegu; **Powiadom CAM-ów** (domyślnie tak) – na początku etapu
 e-mail z Outlooka finansisty (`Shared/Utils/Mail`) do każdego CAM-a z zaległymi wymaganymi estymacjami (brak, szkic, zwrócona): lista WP
-ze statusem, termin cyklu, uwagi do zwróconych; adres – słownik Osoby (`E-mail`); raz w cyklu (panel etapu – lista powiadomień,
+ze statusem, termin cyklu, uwagi do zwróconych (estymacja dzielona – CAM per rodzaj kosztu, `docs/slowniki.md`: każdy CAM o swojej części,
+„Twoja część: godziny / materiały / inne koszty”); adres – słownik Osoby (`E-mail`); raz w cyklu (panel etapu – lista powiadomień,
 „Wyślij ponownie”); brak adresu albo błąd wysyłki – WARNING; każde powiadomienie zapisane (`CAM_Notification`). Potem etap czeka na
 Finanse: podsumowanie i WARNING dla każdego wymaganego WP (z CAM-em, niezakończony) bez zatwierdzonej estymacji; panel etapu – liczniki
-(wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, Forecast i Actual Start /
-Koniec w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem (ostatnie uruchomienie); „Zaakceptuj
+(wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP (część WP na każdego CAM-a) i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, ETC OTHER – rodzaje kosztu części, Forecast i
+Actual Start / Koniec – część CAM-a głównego, w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem (ostatnie uruchomienie); „Zaakceptuj
 estymacje i dalej” z komentarzem, także z brakami – wynik etapu to stan w chwili akceptacji (z wynikami powiadomień; WP bez zatwierdzonej
 estymacji liczą ETC jak dotąd: wpis w „Harmonogram i budżet” albo produkcja). Klocek systemowy **Uruchomienie ETC** (najwyżej jeden;
 „+ Uruchomienie ETC”; przed Zatwierdzeniem ETC i z tym samym warunkiem – cyklem estymacji) rozdziela pracę CAM-ów i Finansów: na
@@ -390,7 +391,8 @@ co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuj
   zmiana, nowe, rozwiązane, suma kwot było / jest), lista rozwiązanych (do 200); jedno zdanie porównania w panelu asystenta.
 - **Estymacje CAM** (w „Twojej decyzji” etapów „Uruchomienie ETC” – podgląd i „Sprawdź ponownie” – i „Zatwierdzenie ETC”; po etapie – zakładka „Estymacje CAM” szczegółów): cykl przebiegu
   (okres albo tydzień – `RunDefinitions.CamWeekly`), liczniki wymaganych WP (zatwierdzone, czeka na decyzję, u CAM-a, brak), „tylko
-  wymagane”, WP z ETC godzin, materiałem, końcem, kto wysłał i ocenił, uzasadnienie / uwaga; decyzje – Zatwierdź, Zwróć (uwaga min.
+  wymagane”, WP z ETC godzin, materiałem, innymi kosztami, końcem, kto wysłał i ocenił, uzasadnienie / uwaga (estymacja dzielona – pozycja
+  na każdą część WP: CAM i jego rodzaje kosztu; decyzja dotyczy części); decyzje – Zatwierdź, Zwróć (uwaga min.
   10 znaków), Otwórz ponownie zatwierdzoną (komentarz min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka
   i przebieg nie trwa; estymacja zmieniona od wczytania – odmowa (`Stale`, lista odświeżona); termin cyklu minął – komunikat. Etap
   z powiadomieniem CAM-ów – lista powiadomień cyklu i „Wyślij ponownie”.

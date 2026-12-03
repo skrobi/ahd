@@ -19,7 +19,8 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
         var names = service.PersonLookups().GroupBy(p => p.Value, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Label, StringComparer.OrdinalIgnoreCase);
         var emails = service.PersonEmails();
         return service.Projects()
-            .SelectMany(p => service.Rows(ProjectDictionaries.WpCam, p.Code)).Select(r => r["CAM"]).OfType<string>()
+            .SelectMany(p => service.Rows(ProjectDictionaries.WpCam, p.Code))
+            .SelectMany(r => new[] { r["CAM"] }.Concat(ProjectDictionaries.KindCamColumns.Select(c => r[c]))).OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(c => new CamPerson(c, names.GetValueOrDefault(c) ?? c, emails.GetValueOrDefault(c)))
             .OrderBy(c => c.Name, StringComparer.CurrentCulture).ToList();
@@ -28,6 +29,7 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
     /// <summary>Najwyżej tyle struktur programów naraz (PZLPROD i baza środowiska – osobne połączenia).</summary>
     public const int Parallelism = 3;
 
+    /// <summary>Części WP, w których CAM estymuje choć jeden rodzaj kosztu albo jest CAM-em głównym.</summary>
     public IReadOnlyList<CamWorkPackage> WorkPackages(string cam) =>
         Collect(_ => true, value => string.Equals(value, cam, StringComparison.OrdinalIgnoreCase), costs: true);
 
@@ -43,7 +45,8 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
     {
         bool IsCam(string? value) => isCam(value);
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var projects = service.Projects().Where(p => inProject(p.Code) && service.Rows(ProjectDictionaries.WpCam, p.Code).Any(r => IsCam(r["CAM"]))).ToList();
+        var projects = service.Projects().Where(p => inProject(p.Code) && service.Rows(ProjectDictionaries.WpCam, p.Code)
+            .Any(r => IsCam(r["CAM"]) || ProjectDictionaries.KindCamColumns.Any(c => IsCam(r[c])))).ToList();
         if (projects.Count == 0)
             return [];
         var mapping = service.Mapping();
@@ -73,21 +76,23 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
         {
             var (structure, rates, note) = service.StructureOf(project.Code, mapping, departmentRates, fxRates, today, costs);
             var weekly = RunDefinitions.CamWeekly(service.RunDefinitionOf(project.Code));
-            return structure.Rows.Where(r => r.Wp is not null && IsCam(r.Cam)).GroupBy(r => r.Wp!, StringComparer.OrdinalIgnoreCase)
+            // WP z kilkoma CAM-ami rodzajów kosztu – część na każdego CAM-a (CamParts.Split); CAM główny – także daty.
+            return structure.Rows.Where(r => r.Wp is not null).GroupBy(r => r.Wp!, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderBy(r => r.Depth).First())
-                .Select(row => new CamWorkPackage(project.Code, project.Name, row.Wp!, row.Name, row.Cam!, row.Mpk, rates.Currency,
-                    row.Start, row.Finish, row.ForecastStart, row.ForecastFinish, row.BacHours, row.BacMaterial, row.Bac, row.PvCost, row.EvCost,
-                    row.Acwp, row.AcwpLabor, row.AcwpMaterial, row.AcHours ?? (row.ActualDlh != 0 ? row.ActualDlh : null),
-                    row.OpsBacHours is not null, row.ProductionEtcHours, row.EtcHours, row.MaterialEtc, row.EtcCost,
-                    row.UndeliveredByYear ?? new Dictionary<int, decimal>(), ProjectService.HourRates(departmentRates, row.Mpk, rates),
+                .SelectMany(row => CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther).Where(p => IsCam(p.Cam)).Select(part => (row, part)))
+                .Select(x => new CamWorkPackage(project.Code, project.Name, x.row.Wp!, x.row.Name, x.part.Cam, x.row.Mpk, rates.Currency,
+                    x.row.Start, x.row.Finish, x.row.ForecastStart, x.row.ForecastFinish, x.row.BacHours, x.row.BacMaterial, x.row.Bac, x.row.PvCost, x.row.EvCost,
+                    x.row.Acwp, x.row.AcwpLabor, x.row.AcwpMaterial, x.row.AcHours ?? (x.row.ActualDlh != 0 ? x.row.ActualDlh : null),
+                    x.row.OpsBacHours is not null, x.row.ProductionEtcHours, x.row.EtcHours, x.row.MaterialEtc, x.row.EtcCost,
+                    x.row.UndeliveredByYear ?? new Dictionary<int, decimal>(), ProjectService.HourRates(departmentRates, x.row.Mpk, rates),
                     rates.LaborFactor is { } labor && labor != 0 ? 1 / labor : null,
-                    rates.MaterialFactor is { } usd && usd != 0 ? 1 / usd : null, note, row.ProductionEtcByYear, row.PlanStart, row.PlanFinish,
-                    row.Status == "zakończony", weekly, row.ActualStart, row.ActualFinish))
+                    rates.MaterialFactor is { } usd && usd != 0 ? 1 / usd : null, note, x.row.ProductionEtcByYear, x.row.PlanStart, x.row.PlanFinish,
+                    x.row.Status == "zakończony", weekly, x.row.ActualStart, x.row.ActualFinish, x.part.Kinds, x.part.Main, x.row.OtherEtc))
                 .ToList();
         }
     }
 
-    public string? ApplyEstimate(string project, string wp, decimal etcHours, decimal materialEtc, string? currency, DateOnly? forecastStart,
-        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null) =>
-        service.ApplyCamEstimate(project, wp, etcHours, materialEtc, currency, forecastStart, forecastFinish, actualStart, actualFinish);
+    public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
+        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null) =>
+        service.ApplyCamEstimate(project, wp, etcHours, materialEtc, currency, forecastStart, forecastFinish, actualStart, actualFinish, otherEtc);
 }

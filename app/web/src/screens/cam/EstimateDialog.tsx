@@ -1,27 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
 import { bridge } from '../../bridge/bridge';
-import type { CamCalc, CamDraft, CamEditor } from '../../bridge/contracts/cam';
+import type { CamCalc, CamDraft, CamEditor, CamKind } from '../../bridge/contracts/cam';
 import { useBridgeQuery } from '../../bridge/hooks';
 import { Alert, Button, LoadingIndicator, Modal, StatusBadge, useNotify } from '../../ui/components';
 import { Tiles } from './CamScreen';
 import { addYears, decimalsOf, diffText, edit, formatPl, toLines, toRows, type YearRow } from './form';
 
-type Form = { forecastStart: string; forecastFinish: string; actualStart: string; actualFinish: string; justification: string; hours: YearRow[]; materials: YearRow[] };
+type Form = {
+  forecastStart: string; forecastFinish: string; actualStart: string; actualFinish: string; justification: string;
+  hours: YearRow[]; materials: YearRow[]; others: YearRow[];
+};
 
 const fromEditor = (e: CamEditor): Form => ({
   forecastStart: e.forecastStart ?? '', forecastFinish: e.forecastFinish ?? '', actualStart: e.actualStart ?? '', actualFinish: e.actualFinish ?? '',
   justification: e.justification, hours: toRows(e.hours, decimalsOf('hours')), materials: toRows(e.materials, decimalsOf('materials')),
+  others: toRows(e.others, decimalsOf('others')),
 });
 
 const toDraft = (f: Form): CamDraft => ({
   forecastStart: f.forecastStart || null, forecastFinish: f.forecastFinish || null, actualStart: f.actualStart || null, actualFinish: f.actualFinish || null,
-  justification: f.justification.trim() || null, hours: toLines(f.hours), materials: toLines(f.materials),
-  invalidValues: [...f.hours, ...f.materials].some((r) => r.error !== null),
+  justification: f.justification.trim() || null, hours: toLines(f.hours), materials: toLines(f.materials), others: toLines(f.others),
+  invalidValues: [...f.hours, ...f.materials, ...f.others].some((r) => r.error !== null),
 });
 
+const KIND_TITLES: Record<CamKind, string> = {
+  hours: 'Godziny do wykonania (ETC) w latach',
+  materials: 'Koszty materiałowe do poniesienia w latach',
+  others: 'Inne koszty do poniesienia w latach',
+};
+
 /**
- * Formularz estymacji WP w oknie (dotąd formularz ekranu WPF): 1 harmonogram (daty rzeczywiste i prognozy), 2 godziny w latach, 3 materiały
- * w latach, 4 uzasadnienie i wysyłka do Finansów z podsumowaniem; kontekst WP i historia. Wysłana albo zatwierdzona – tylko podgląd.
+ * Formularz estymacji WP w oknie (dotąd formularz ekranu WPF): harmonogram (daty rzeczywiste i prognozy – CAM główny WP), godziny, materiały
+ * i inne koszty w latach (rodzaje kosztu części CAM-a – estymacja dzielona), uzasadnienie i wysyłka do Finansów z podsumowaniem; kontekst WP
+ * i historia. Wysłana albo zatwierdzona – tylko podgląd.
  */
 export function EstimateDialog({ cam, project, wp, onClose }: { cam: string; project: string; wp: string; onClose: (changed: boolean) => void }) {
   const q = useBridgeQuery('Cam.Open', { cam, project, wp });
@@ -67,8 +78,8 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
   const setFinish = (value: string) =>
     setForm((f) => {
       const year = /^\d{4}/.test(value) ? Number(value.slice(0, 4)) : null;
-      return year === null ? { ...f, forecastFinish: value }
-        : { ...f, forecastFinish: value, hours: addYears(f.hours, year, decimalsOf('hours')), materials: addYears(f.materials, year, decimalsOf('materials')) };
+      const grow = (kind: CamKind, rows: YearRow[]) => (year !== null && editor.kinds.includes(kind) ? addYears(rows, year, decimalsOf(kind)) : rows);
+      return { ...f, forecastFinish: value, hours: grow('hours', f.hours), materials: grow('materials', f.materials), others: grow('others', f.others) };
     });
 
   const save = async (submit: boolean) => {
@@ -111,6 +122,13 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
         {locked && <p className="muted">Estymacja jest {editor.status.toLowerCase()} – edycja zablokowana do decyzji analityka.</p>}
         <Tiles tiles={editor.context} label="Kontekst WP" />
 
+        {editor.part && (
+          <Alert tone="info" title={`Twoja część estymacji: ${editor.part}`}>
+            WP estymuje kilku CAM-ów według rodzaju kosztu – uzupełniasz tylko swoją część{editor.main ? ' i daty WP (jesteś CAM-em głównym)' : '; daty WP podaje CAM główny'}.
+          </Alert>
+        )}
+
+        {editor.main && (
         <section className="cam-step">
           <h3>1. Harmonogram</h3>
           <div className="cam-dates">
@@ -125,21 +143,18 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
           <p className={calc.finishShifted ? 'cam-tone-warn' : 'muted'}>{calc.finishNote}</p>
           <p className="muted cam-small">Propozycja prognozy: ostatnio wpisana, bez niej najwcześniejsza i najpóźniejsza DATA_PLAN zleceń AHD. Baseline zmienia tylko analityk (Harmonogram i budżet).</p>
         </section>
+        )}
+
+        {editor.kinds.map((kind, i) => (
+          <section className="cam-step" key={kind}>
+            <h3>{i + (editor.main ? 2 : 1)}. {KIND_TITLES[kind]}</h3>
+            <p className="muted">{kind === 'hours' ? editor.hoursSource : kind === 'materials' ? editor.materialSource : editor.otherSource}</p>
+            <Years kind={kind} rows={form[kind]} costs={kind === 'hours' ? calc.hourCosts : []} disabled={locked} onChange={(rows) => set({ [kind]: rows })} />
+          </section>
+        ))}
 
         <section className="cam-step">
-          <h3>2. Godziny do wykonania (ETC) w latach</h3>
-          <p className="muted">{editor.hoursSource}</p>
-          <Years kind="hours" rows={form.hours} costs={calc.hourCosts} disabled={locked} onChange={(hours) => set({ hours })} />
-        </section>
-
-        <section className="cam-step">
-          <h3>3. Koszty materiałowe do poniesienia w latach</h3>
-          <p className="muted">{editor.materialSource}</p>
-          <Years kind="materials" rows={form.materials} costs={[]} disabled={locked} onChange={(materials) => set({ materials })} />
-        </section>
-
-        <section className="cam-step">
-          <h3>4. Uzasadnienie i wysyłka do Finansów</h3>
+          <h3>{editor.kinds.length + (editor.main ? 2 : 1)}. Uzasadnienie i wysyłka do Finansów</h3>
           <label className="cam-field">
             <span>{calc.justificationLabel}</span>
             <textarea className="ui-input" rows={3} value={form.justification} disabled={locked} onChange={(e) => set({ justification: e.target.value })} />
@@ -184,7 +199,7 @@ function DateField({ label, value, disabled, onChange }: { label: string; value:
 
 /** Wiersze lat: rok, propozycja, wartość CAM (edycja), różnica; godziny – stawka MPK i koszt. */
 function Years({ kind, rows, costs, disabled, onChange }: {
-  kind: 'hours' | 'materials';
+  kind: CamKind;
   rows: YearRow[];
   costs: CamCalc['hourCosts'];
   disabled: boolean;
@@ -215,7 +230,7 @@ function Years({ kind, rows, costs, disabled, onChange }: {
                 <th scope="row">{r.year}</th>
                 <td className="num mono">{r.proposal === null ? '—' : formatPl(r.proposal, decimals)}</td>
                 <td className="num">
-                  <input className={`ui-input mono${r.error ? ' is-invalid' : ''}`} value={r.text} disabled={disabled} aria-label={`${hours ? 'Godziny' : 'Materiały'} ${r.year}`}
+                  <input className={`ui-input mono${r.error ? ' is-invalid' : ''}`} value={r.text} disabled={disabled} aria-label={`${hours ? 'Godziny' : kind === 'materials' ? 'Materiały' : 'Inne koszty'} ${r.year}`}
                     title="Wartość CAM – liczba (np. 1 250 albo 1250,5)" onChange={(e) => onChange(rows.map((x, j) => (j === i ? edit(x, e.target.value) : x)))} />
                 </td>
                 <td className="num mono">{diffText(r, decimals)}</td>

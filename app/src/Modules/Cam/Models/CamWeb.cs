@@ -25,15 +25,22 @@ public sealed record CamWpRequest(string Cam, string Project, string Wp);
 /// <summary>Wiersz roku formularza: propozycja systemu (null – bez propozycji), wartość CAM.</summary>
 public sealed record CamLineView(int Year, decimal? Proposal, decimal Value);
 
-/// <summary>Wartości formularza: InvalidValues – w tabeli jest wartość, której nie da się odczytać (zapis odmówiony, jak na ekranie WPF).</summary>
+/// <summary>
+/// Wartości formularza: InvalidValues – w tabeli jest wartość, której nie da się odczytać (zapis odmówiony, jak na ekranie WPF); Others – inne
+/// koszty w latach.
+/// </summary>
 public sealed record CamDraft(DateOnly? ForecastStart, DateOnly? ForecastFinish, DateOnly? ActualStart, DateOnly? ActualFinish, string? Justification,
-    IReadOnlyList<CamLineView>? Hours, IReadOnlyList<CamLineView>? Materials, bool InvalidValues);
+    IReadOnlyList<CamLineView>? Hours, IReadOnlyList<CamLineView>? Materials, bool InvalidValues, IReadOnlyList<CamLineView>? Others = null);
 
 public sealed record CamDraftRequest(string Cam, string Project, string Wp, CamDraft Draft);
 
 public sealed record CamSaveRequest(string Cam, string Project, string Wp, CamDraft Draft, bool Submit);
 
-/// <summary>Formularz estymacji WP: nagłówek, status i blokada, uwaga analityka (zwrócona), kontekst, wartości, źródła propozycji, historia, wyliczenia.</summary>
+/// <summary>
+/// Formularz estymacji WP: nagłówek, status i blokada, uwaga analityka (zwrócona), kontekst, wartości, źródła propozycji, historia, wyliczenia;
+/// część CAM-a (estymacja dzielona): Part – opis jego rodzajów kosztu (null – cały WP), Kinds – rodzaje do edycji („hours”, „materials”,
+/// „others”), Main – CAM główny (daty WP).
+/// </summary>
 public sealed record CamEditor(
     string Project,
     string Wp,
@@ -54,7 +61,12 @@ public sealed record CamEditor(
     string MaterialSource,
     string ActualNote,
     IReadOnlyList<string> History,
-    CamEditorCalc Calc);
+    CamEditorCalc Calc,
+    IReadOnlyList<CamLineView>? Others = null,
+    string OtherSource = "",
+    string? Part = null,
+    IReadOnlyList<string>? Kinds = null,
+    bool Main = true);
 
 /// <summary>Wynik zapisu szkicu albo wysyłki: Editor – formularz po zapisie (null – bez zmian).</summary>
 public sealed record CamSaveResult(bool Ok, string Message, CamEditor? Editor);

@@ -28,19 +28,26 @@ public static class StructureEdits
     public const string EtcHours = "EtcHours";
     public const string MaterialEtc = "MaterialEtc";
     public const string Mpk = "Mpk";
+    public const string CamHours = "CamHours";
+    public const string CamMaterials = "CamMaterials";
+    public const string CamOther = "CamOther";
+    public const string OtherEtc = "OtherEtc";
 
     /// <summary>Kolumny, których nie wolno edytować w tabeli (zmiana tylko przez słowniki projektu).</summary>
     public static readonly IReadOnlySet<string> Locked = new HashSet<string>();
 
     /// <summary>Kolumny słownika „WP i CAM” (klucz – kod P1S wiersza).</summary>
-    public static readonly IReadOnlyList<string> WpCamColumns = [Wp, Cam, CostCategory, Mpk];
+    public static readonly IReadOnlyList<string> WpCamColumns = [Wp, Cam, CostCategory, Mpk, CamHours, CamMaterials, CamOther];
+
+    /// <summary>Kolumny CAM-ów rodzajów kosztu (godziny, materiały, inne koszty; puste – CAM WP).</summary>
+    public static readonly IReadOnlyList<string> KindCams = [CamHours, CamMaterials, CamOther];
 
     /// <summary>
     /// Kolumny słownika „Harmonogram i budżet” (klucz – WP wiersza); Actual Start / Finish – nadpisanie dat rzeczywistych
     /// z produkcji (pusta komórka – data z raportu produkcyjnego).
     /// </summary>
     public static readonly IReadOnlyList<string> ScheduleColumns =
-        [BacHours, BacMaterial, Bac, Start, Finish, ActualStart, ActualFinish, ForecastStart, ForecastFinish, EtcHours, MaterialEtc];
+        [BacHours, BacMaterial, Bac, Start, Finish, ActualStart, ActualFinish, ForecastStart, ForecastFinish, EtcHours, MaterialEtc, OtherEtc];
 
     /// <summary>Kolumny z wartością z produkcji, którą wpis w „Harmonogram i budżet” nadpisuje (pusta komórka – produkcja).</summary>
     public static readonly IReadOnlySet<string> ProductionOverrides = new HashSet<string> { ActualStart, ActualFinish, EtcHours, MaterialEtc };
@@ -59,7 +66,7 @@ public static class StructureEdits
         {
             Name => row.Kind == GridRowKind.Objective,
             P1s => row.Kind == GridRowKind.Objective,   // węzeł wirtualny – kod wydzielenia ELEMENT_P1S.NAZWA.CPLGR
-            Wp or Cam or CostCategory or Mpk => CanHaveWp(row),
+            Wp or Cam or CostCategory or Mpk or CamHours or CamMaterials or CamOther => CanHaveWp(row),
             _ when ScheduleColumns.Contains(column) => row.BudgetWp is not null,
             _ => false,
         };
@@ -106,7 +113,11 @@ public static class StructureEdits
         ForecastFinish => "Forecast Koniec",
         EtcHours => "ETC HOURS",
         MaterialEtc => "ETC MATERIAL",
+        OtherEtc => "ETC OTHER",
         Mpk => "MPK",
+        CamHours => ProjectDictionaries.CamHoursColumn,
+        CamMaterials => ProjectDictionaries.CamMaterialsColumn,
+        CamOther => ProjectDictionaries.CamOtherColumn,
         _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
     };
 
@@ -128,6 +139,8 @@ public static class StructureEdits
             values[Cam] = null;
             values[CostCategory] = null;
             values[Mpk] = null;
+            foreach (var column in KindCams)
+                values[column] = null;
         }
         else
         {
@@ -137,6 +150,11 @@ public static class StructureEdits
                 values[CostCategory] = category;
             if (changes.TryGetValue(Mpk, out var mpk))
                 values[Mpk] = mpk;
+            foreach (var column in KindCams)
+            {
+                if (changes.TryGetValue(column, out var kindCam))
+                    values[column] = kindCam;
+            }
             if (IsChecked(flag) || values.Count > 0)
                 values[Wp] = existingWp ?? element;
         }

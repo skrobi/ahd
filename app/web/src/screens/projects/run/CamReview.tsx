@@ -13,6 +13,9 @@ const MIN_NOTE = 10;
 
 type Ask = { item: RunCamItem; decision: 'return' | 'reopen' };
 
+/** Pozycja listy – część WP jednego CAM-a (estymacja dzielona: kilka pozycji tego samego WP). */
+const rowKey = (i: RunCamItem) => `${i.wp}/${i.cam}`;
+
 export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number; stepNo: number }) {
   const { notifyError } = useNotify();
   const q = useBridgeQuery('Runs.Cam', { project: code, pinId, stepNo });
@@ -40,7 +43,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
     q.reload();
   };
   const decide = (item: RunCamItem, decision: 'approve' | 'return' | 'reopen', note: string | null) =>
-    act(item.wp, () => bridge().call('Runs.CamDecision', { project: code, pinId, stepNo, wp: item.wp, decision, note, version: item.version }));
+    act(rowKey(item), () => bridge().call('Runs.CamDecision', { project: code, pinId, stepNo, wp: item.wp, decision, note, version: item.version, cam: item.cam }));
 
   if (!cam && q.loading) return <LoadingIndicator label="Wczytywanie estymacji CAM…" />;
   if (!cam && q.error)
@@ -74,18 +77,19 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
         <table className="rd-table">
           <thead>
             <tr>
-              <th>WP</th><th>CAM</th><th>Status</th><th className="num">ETC godz.</th><th className="num">Materiał</th><th>Koniec</th><th>Wysłał</th><th>Ocenił</th><th>Uzasadnienie / uwaga</th>
+              <th>WP</th><th>CAM</th><th>Status</th><th className="num">ETC godz.</th><th className="num">Materiał</th><th className="num">Inne</th><th>Koniec</th><th>Wysłał</th><th>Ocenił</th><th>Uzasadnienie / uwaga</th>
               {cam.editable && <th>Decyzja</th>}
             </tr>
           </thead>
           <tbody>
             {items.map((i) => (
-              <tr key={i.wp}>
+              <tr key={rowKey(i)}>
                 <td><span className="mono">{i.wp}</span> <span className="muted">{i.name}</span>{!i.required && <span className="muted"> (niewymagana)</span>}</td>
-                <td>{i.cam}</td>
+                <td>{i.cam}{i.part && <div className="muted">{i.part}</div>}</td>
                 <td><StatusBadge tone={TONE[i.tone]} label={i.status} /></td>
                 <td className="num mono">{i.etcHours == null ? '–' : formatNumber(i.etcHours)}</td>
                 <td className="num mono">{i.material == null ? '–' : `${formatNumber(i.material)} ${i.currency ?? ''}`}</td>
+                <td className="num mono">{i.other == null ? '–' : `${formatNumber(i.other)} ${i.currency ?? ''}`}</td>
                 <td className="mono">{i.finish ?? ''}</td>
                 <td className="rd-nowrap">{i.submitted}</td>
                 <td className="rd-nowrap">{i.reviewed}</td>
@@ -94,7 +98,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
                   <td className="rd-nowrap">
                     {i.status === 'Wysłana' && (
                       <>
-                        <Button size="sm" icon="check" busy={busy === i.wp} disabled={busy !== null} onClick={() => void decide(i, 'approve', null)}>Zatwierdź</Button>{' '}
+                        <Button size="sm" icon="check" busy={busy === rowKey(i)} disabled={busy !== null} onClick={() => void decide(i, 'approve', null)}>Zatwierdź</Button>{' '}
                         <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setAsk({ item: i, decision: 'return' })}>Zwróć</Button>
                       </>
                     )}

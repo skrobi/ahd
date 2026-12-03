@@ -238,7 +238,7 @@ export function StructureGrid(props: Props) {
       const col = meta(cell.c);
       if (data && ACWP_COLUMNS.includes(col.key) && !data.candidate) return props.onCellAction(data, col);
       if (props.readOnly) return props.onNotice(READ_ONLY);
-      const blocked = data && ['Wp', 'Cam', 'CostCategory', 'Mpk'].includes(col.key) ? wpBlocked(data.row) : undefined;
+      const blocked = data && ['Wp', 'Cam', 'CostCategory', 'Mpk', 'CamHours', 'CamMaterials', 'CamOther'].includes(col.key) ? wpBlocked(data.row) : undefined;
       props.onNotice(
         data?.candidate ? 'Nowy element z ACTUALS – dodaj go do struktury (PPM → „Dodaj do struktury”).'
         : blocked ?? (col.editor ? 'Tej komórki nie można zmienić w tym wierszu (np. budżet – wiersz z WP).' : 'Kolumna tylko do odczytu – wartość z danych (PZLPROD, ACTUALS) albo wyliczona.'),

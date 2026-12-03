@@ -33,8 +33,8 @@ public sealed class CamApiTests : IDisposable
 
         public IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project) => [CamEstimatesTests.Wp()];
 
-        public string? ApplyEstimate(string project, string wp, decimal etcHours, decimal materialEtc, string? currency, DateOnly? forecastStart,
-            DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null) => null;
+        public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
+            DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null) => null;
     }
 
     private BridgeRouter Router()

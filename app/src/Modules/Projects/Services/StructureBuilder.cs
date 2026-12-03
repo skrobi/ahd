@@ -347,16 +347,18 @@ public static class StructureBuilder
         decimal? EtcHours(string wp) => Dec(budgets.GetValueOrDefault(wp)?["ETC HOURS"]) ?? wpProduction.GetValueOrDefault(wp).Etc;
         decimal? MaterialEtc(string wp) => Dec(budgets.GetValueOrDefault(wp)?["ETC MATERIAL"])
             ?? (wpProduction.GetValueOrDefault(wp) is { Value: { } value } p ? value - (p.Material ?? 0) : null);
+        // Inne koszty do poniesienia: tylko wpis ETC OTHER (bez wartości z produkcji).
+        decimal? OtherEtc(string wp) => Dec(budgets.GetValueOrDefault(wp)?["ETC OTHER"]);
         var mpkOf = wpCam.Where(r => r["WP"] is not null && r["MPK"] is not null).GroupBy(r => r["WP"]!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First()["MPK"]!, StringComparer.OrdinalIgnoreCase);
-        // ETC Cost WP = ETC Hours × stawka MPK (Labor Rate × Overhead, PLN) × przelicznik pracy + Material ETC (już w walucie
-        // projektu) – w walucie projektu; brak MPK, stawki albo kursu (także USD materiałów) – null (powód w brakach wiersza).
+        // ETC Cost WP = ETC Hours × stawka MPK (Labor Rate × Overhead, PLN) × przelicznik pracy + Material ETC + Other ETC (już
+        // w walucie projektu) – w walucie projektu; brak MPK, stawki albo kursu (także USD materiałów) – null (powód w brakach wiersza).
         decimal? EtcCost(string wp)
         {
             if (rates is null || !mpkOf.TryGetValue(wp, out var mpk) || !rates.RateByMpk.TryGetValue(mpk, out var rate) || rates.LaborFactor is not { } laborFactor
                 || rates.MaterialFactor is null || currencyGaps.ContainsKey(wp))
                 return null;
-            return (EtcHours(wp) ?? 0) * rate * laborFactor + (MaterialEtc(wp) ?? 0);
+            return (EtcHours(wp) ?? 0) * rate * laborFactor + (MaterialEtc(wp) ?? 0) + (OtherEtc(wp) ?? 0);
         }
         string? EtcGap(string wp) => rates is null ? null
             : !mpkOf.TryGetValue(wp, out var mpk) ? "WP bez MPK"
@@ -420,7 +422,9 @@ public static class StructureBuilder
                 AcwpLabor: Actual(LaborMeasure), AcwpMaterial: Actual(MaterialMeasure), EtcCost: Sum(shown, EtcCost),
                 ProductionEtcHours: ops.Etc, UndeliveredByYear: ops.Undelivered, ProductionEtcByYear: ops.EtcByYear,
                 PlanStart: Date(ops.PlanStart), PlanFinish: Date(ops.PlanFinish), WpKey: item.WpKey, InheritedWp: inherited,
-                SameCodeAs: sameCodeAs.GetValueOrDefault(item)));
+                SameCodeAs: sameCodeAs.GetValueOrDefault(item),
+                CamHours: assignment?[ProjectDictionaries.CamHoursColumn], CamMaterials: assignment?[ProjectDictionaries.CamMaterialsColumn],
+                CamOther: assignment?[ProjectDictionaries.CamOtherColumn], OtherEtc: shown.Count > 0 ? Sum(shown, OtherEtc) : null));
             foreach (var child in item.Children)
                 Emit(child, item.Id, depth + 1, ownWp ?? inherited);
         }

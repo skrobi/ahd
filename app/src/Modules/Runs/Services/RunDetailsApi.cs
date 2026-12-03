@@ -262,7 +262,7 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
             ? $"Termin cyklu {state.Cycle.Deadline:yyyy-MM-dd} minął – brakujące estymacje można zaakceptować z komentarzem (ETC tych WP jak dotąd)." : "";
         var items = state.Items
             .OrderBy(i => i.Status switch { CamStatuses.Sent => 0, CamStatuses.Returned => 1, CamStatuses.ToDo => 2, CamStatuses.Draft => 3, _ => 4 })
-            .ThenBy(i => i.Wp, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(i => i.Wp, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Cam, StringComparer.OrdinalIgnoreCase)
             .Select(i =>
             {
                 var todo = i.Status == CamStatuses.ToDo;
@@ -271,7 +271,8 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
                     todo ? null : i.EtcHours, todo ? null : i.Material, i.Currency, i.ForecastFinish?.ToString("yyyy-MM-dd"),
                     i.SubmittedAt is { } s ? $"{s.LocalDateTime:yyyy-MM-dd HH:mm} · {i.SubmittedBy}" : "",
                     i.ReviewedAt is { } rv && i.Status is CamStatuses.Approved or CamStatuses.Returned ? $"{rv.LocalDateTime:yyyy-MM-dd HH:mm} · {i.ReviewedBy}" : "",
-                    i.Status == CamStatuses.Returned ? $"uwaga: {i.ReviewNote}" : i.Justification ?? "", i.Version);
+                    i.Status == CamStatuses.Returned ? $"uwaga: {i.ReviewNote}" : i.Justification ?? "", i.Version, i.Part,
+                    todo ? null : i.Other);
             }).ToList();
         return new RunCamView(cycle, state.Summary, editable, state.Required, state.Approved, state.Sent, state.AtCam, state.Missing, message, items,
             step.Notify ? Notifications(review, project, cycle, CanAct(project, pin), null) : null);
@@ -283,8 +284,9 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
         var (project, pin, _, review, editable) = CamStep(request);
         if (!editable)
             throw new BridgeException("Refused", "Decyzje o estymacjach – w ostatnim uruchomieniu, gdy etap „Zatwierdzenie ETC” czeka na akceptację.");
-        var item = review.Program(project, review.CycleOf(data.CamCycle(pin))).Items.FirstOrDefault(i => string.Equals(i.Wp, r.Wp, StringComparison.OrdinalIgnoreCase))
-                   ?? throw new BridgeException("NotFound", $"Nie ma estymacji WP {r.Wp} w tym cyklu.");
+        var item = review.Program(project, review.CycleOf(data.CamCycle(pin))).Items
+                       .FirstOrDefault(i => r.Cam is null ? string.Equals(i.Wp, r.Wp, StringComparison.OrdinalIgnoreCase) : i.Is(r.Wp, r.Cam))
+                   ?? throw new BridgeException("NotFound", $"Nie ma estymacji WP {r.Wp}{(r.Cam is null ? "" : $" (CAM {r.Cam})")} w tym cyklu.");
         if (item.Version != r.Version)
             throw new BridgeException("Stale", $"Estymacja WP {r.Wp} zmieniła się od wczytania – odśwież listę.");
         var decision = r.Decision switch

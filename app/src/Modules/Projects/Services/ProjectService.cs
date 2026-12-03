@@ -595,6 +595,9 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureEdits.Cam => r.Cam,
             StructureEdits.CostCategory => r.CostCategory,
             StructureEdits.Mpk => r.Mpk,
+            StructureEdits.CamHours => r.CamHours,
+            StructureEdits.CamMaterials => r.CamMaterials,
+            StructureEdits.CamOther => r.CamOther,
             StructureEdits.Start => Date(r.Start),
             StructureEdits.Finish => Date(r.Finish),
             StructureEdits.BacHours => budget ? r.BacHours : null,
@@ -618,6 +621,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureColumns.MaterialFee => Round(r.MaterialFee),
             StructureColumns.ActualMaterial => Round(r.ActualMaterial),
             StructureEdits.MaterialEtc => Round(r.MaterialEtc),
+            StructureEdits.OtherEtc => Round(r.OtherEtc),
             StructureColumns.PercentDelivered => Round(r.PercentDelivered),
             StructureColumns.Parts => r.Parts is { } parts ? $"{parts} / {r.PartsDelivered ?? 0}" : null,
             StructureColumns.NextDeliveryYear => r.NextDeliveryYear,
@@ -665,6 +669,11 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
                 Note: "Do uzupełnienia w wierszu z WP; w wierszach bez WP – suma poddrzewa, nie jest wczytywana.", Input: true),
             StructureImport.EtcHoursHeader or StructureImport.MaterialEtcHeader => new(header, ExcelTableWriter.Kind.Number,
                 Note: "Do uzupełnienia w wierszu z WP: wartość do poniesienia nadpisuje wartość z produkcji. Komórka z wartością z produkcji – bez zmiany.", Input: true),
+            StructureImport.OtherEtcHeader => new(header, ExcelTableWriter.Kind.Number,
+                Note: "Do uzupełnienia w wierszu z WP: inne koszty do poniesienia (waluta programu) – część ETC Cost. Pusta komórka – bez zmiany.", Input: true),
+            "CAM Hours" or "CAM Materials" or "CAM Other" => new(header,
+                Note: "Do uzupełnienia: CAM estymujący ten rodzaj kosztu WP (USRID ze słownika Osoby); puste – CAM WP. Pusta komórka – bez zmiany.",
+                Lookup: persons.Select(p => (p.Value, p.Label)).ToList(), Input: true),
             _ when kinds.TryGetValue(header, out var column) && column.Key is StructureColumns.ActualStart or StructureColumns.ActualFinish
                 => new(header, ExcelTableWriter.Kind.Date),
             _ when kinds.TryGetValue(header, out var column) && column.Right && column.Key is not StructureColumns.Parts and not StructureColumns.NextDeliveryYear
@@ -1088,20 +1097,35 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     /// <summary>
     /// Estymacja CAM w wierszach WP struktury (kolumna „Estymacja CAM”, kolor wiersza): wymagany WP – z CAM-em, niezakończony; zatwierdzona –
     /// ok, wysłana – info, zwrócona – crit, brak albo szkic po terminie cyklu – warn (przed terminem bez koloru). WP niewymagający
-    /// (bez CAM, zakończony) – tylko opis zapisanej estymacji.
+    /// (bez CAM, zakończony) – tylko opis zapisanej estymacji. WP z kilkoma CAM-ami rodzajów kosztu (estymacja dzielona) – stan najmniej
+    /// zaawansowanej części (brak części – brak).
     /// </summary>
     public static ProjectStructure WithCamEstimates(ProjectStructure structure, CamCycle cycle, IReadOnlyList<CamReviewItem> saved, DateOnly today)
     {
-        var byWp = saved.GroupBy(i => i.Wp, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        static int Progress(string status) => status switch
+        {
+            CamStatuses.Returned => 0,
+            CamStatuses.ToDo => 1,
+            CamStatuses.Draft => 2,
+            CamStatuses.Sent => 3,
+            _ => 4,
+        };
+        var byWp = saved.GroupBy(i => i.Wp, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         var overdue = cycle.Deadline is { } deadline && today > deadline;
         static string Day(DateTimeOffset? at) => at is { } a ? $" {a.LocalDateTime:yyyy-MM-dd}" : "";
         StructureRow Decorate(StructureRow row)
         {
             if (row.Wp is null)
                 return row;
-            var required = row.Cam is not null && row.Status != "zakończony";
-            var item = byWp.GetValueOrDefault(row.Wp);
-            var status = item?.Status ?? CamStatuses.ToDo;
+            var parts = CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther);
+            var required = parts.Count > 0 && row.Status != "zakończony";
+            var items = byWp.GetValueOrDefault(row.Wp) ?? [];
+            // Część bez zapisanej estymacji – brak (status ToDo); stan WP – najmniej zaawansowana część.
+            var missing = parts.Any(p => !items.Any(i => string.Equals(i.Cam, p.Cam, StringComparison.OrdinalIgnoreCase)));
+            var item = items.OrderBy(i => Progress(i.Status)).FirstOrDefault();
+            var status = required && missing && (item is null || Progress(item.Status) > Progress(CamStatuses.ToDo)) ? CamStatuses.ToDo : item?.Status ?? CamStatuses.ToDo;
+            if (status == CamStatuses.ToDo)
+                item = null;
             if (!required)
                 return item is null ? row : row with { CamEstimate = $"{status}{Day(item.ReviewedAt ?? item.SubmittedAt)} (niewymagana)" };
             var (text, tone) = status switch
@@ -1112,7 +1136,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
                 CamStatuses.Draft => (overdue ? "Szkic – po terminie" : "Szkic CAM-a", overdue ? "warn" : null),
                 _ => (overdue ? "Brak – po terminie" : "Brak estymacji", overdue ? "warn" : null),
             };
-            return row with { CamEstimate = $"{text} · cykl {cycle.Period}", CamTone = tone };
+            return row with { CamEstimate = $"{text} · cykl {cycle.Period}" + (parts.Count > 1 ? $" · {parts.Count} CAM-ów (najmniej zaawansowana część)" : ""), CamTone = tone };
         }
         return structure with { Rows = structure.Rows.Select(Decorate).ToList() };
     }
@@ -1133,28 +1157,32 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
-    /// Zatwierdzona estymacja CAM do „Harmonogram i budżet”: ETC HOURS, ETC MATERIAL (z waluty estymacji na walutę wiersza
-    /// – kolumna Waluta; pusta – waluta programu), Forecast Start / Koniec (null – bez zmiany) – zapis jak edycja tabeli struktury
+    /// Zatwierdzona estymacja CAM do „Harmonogram i budżet”: ETC HOURS, ETC MATERIAL, ETC OTHER (kwoty z waluty estymacji na walutę
+    /// wiersza – kolumna Waluta; pusta – waluta programu; null – bez zmiany: rodzaj kosztu innego CAM-a), Forecast Start / Koniec (null – bez zmiany) – zapis jak edycja tabeli struktury
     /// (walidacja słownika, historia). Zwraca błąd albo null.
     /// </summary>
-    public string? ApplyCamEstimate(string code, string wp, decimal etcHours, decimal materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
-        DateOnly? actualStart = null, DateOnly? actualFinish = null)
+    public string? ApplyCamEstimate(string code, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
+        DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null)
     {
         static string Number(decimal value) => Math.Round(value, 2).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var rows = Rows(ProjectDictionaries.ScheduleBudget, code);
         var rowCurrency = rows.FirstOrDefault(r => string.Equals(r["WP"], wp, StringComparison.OrdinalIgnoreCase))?[ProjectDictionaries.CurrencyColumn];
-        var material = materialEtc;
-        if (currency is not null && rowCurrency is not null && !string.Equals(currency, rowCurrency, StringComparison.OrdinalIgnoreCase))
+        var (material, other) = (materialEtc, otherEtc);
+        if ((material is not null || other is not null) && currency is not null && rowCurrency is not null
+            && !string.Equals(currency, rowCurrency, StringComparison.OrdinalIgnoreCase))
         {
             if (EtcRatesOf([], FxRates(), currency, null, DateOnly.FromDateTime(DateTime.Today)).Factor(rowCurrency) is not { } factor || factor == 0)
-                return $"brak kursu {rowCurrency} w „Kursy walut” – ETC MATERIAL WP {wp} nie przeliczony";
-            material = materialEtc / factor;
+                return $"brak kursu {rowCurrency} w „Kursy walut” – ETC MATERIAL / ETC OTHER WP {wp} nie przeliczone";
+            (material, other) = (material / factor, other / factor);
         }
-        var changes = new Dictionary<string, string?>
-        {
-            [StructureEdits.EtcHours] = Number(etcHours),
-            [StructureEdits.MaterialEtc] = Number(material),
-        };
+        // Rodzaje kosztu tej części estymacji (CAM rodzaju kosztu) – pozostałe kolumny bez zmiany.
+        var changes = new Dictionary<string, string?>();
+        if (etcHours is { } hours)
+            changes[StructureEdits.EtcHours] = Number(hours);
+        if (material is { } m)
+            changes[StructureEdits.MaterialEtc] = Number(m);
+        if (other is { } o)
+            changes[StructureEdits.OtherEtc] = Number(o);
         if (forecastStart is { } start)
             changes[StructureEdits.ForecastStart] = start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         if (forecastFinish is { } finish)

@@ -252,8 +252,16 @@ rozdz. 4.1).
 - Harmonogram: daty rzeczywiste (Actual Start / Koniec) – wpisuje CAM, gdy struktura (wpis albo produkcja) ich nie ma albo są błędne;
   puste – bez zmiany; prognoza: ostatnio wpisana (Forecast Start / Koniec w „Harmonogram i budżet” – zapisuje ją zatwierdzenie ETC),
   bez niej najwcześniejsza i najpóźniejsza `DATA_PLAN` zleceń WP, a bez danych produkcji – baseline. Uzasadnienie – opcjonalne.
+  Inne koszty (usługi, podróże, kooperacja) – wiersz lat „inne koszty”: propozycja – ETC OTHER z „Harmonogram i budżet” rozłożone
+  liniowo, bez niego – brak (wpisuje CAM).
 - Koszt godzin = godziny × stawka MPK roku („Stawki wydziałów”: Labor Rate × Overhead) przeliczona na walutę programu
   (USD – kurs z „Kursy walut”).
+- Estymacja dzielona – CAM per rodzaj kosztu („WP i CAM”: CAM Hours, CAM Materials, CAM Other; puste – CAM WP; `docs/slowniki.md`):
+  WP ma osobną estymację w cyklu dla każdego CAM-a z jego rodzajami kosztu (godziny, materiały, inne koszty); CAM główny (kolumna CAM)
+  podaje też daty WP. Lista zadań i formularz CAM-a pokazują tylko jego część („Twoja część: …”), powiadomienie idzie do każdego
+  CAM-a o jego części, Finanse zatwierdzają i zwracają każdą część osobno, a zatwierdzenie części zapisuje w „Harmonogram i budżet”
+  tylko jej kolumny (ETC HOURS, ETC MATERIAL, ETC OTHER; daty – część CAM-a głównego). EAC w formularzu części – z bieżącym ETC
+  pozostałych rodzajów. Struktura programu – stan najmniej zaawansowanej części WP (część bez estymacji – brak).
 - Cykl estymacji programu – z jego szablonu przebiegu: klocek „Zatwierdzenie ETC” w każdym przebiegu – tygodniowy (tydzień kalendarza
   RRRR-Tnn, termin – koniec tygodnia; nowa estymacja od ostatnio zatwierdzonej: wartości, daty, uzasadnienie), inaczej miesięczny.
   Lista zadań CAM-a łączy WP programów tygodniowych i miesięcznych (nagłówek – oba cykle).
@@ -266,7 +274,7 @@ rozdz. 4.1).
   przez finansistę z komentarzem (min. 10 znaków): wraca do CAM-a jako Zwrócona z komentarzem jako uwagą, „Harmonogram
   i budżet” zostaje z wartościami ostatniego zatwierdzenia do ponownego zatwierdzenia; jedna estymacja WP na cykl,
   zapis z kontrolą równoczesnej zmiany, historia zdarzeń, wpis w dzienniku (obszar „CAM”).
-- Zatwierdzenie zapisuje sumę lat jako ETC HOURS / ETC MATERIAL oraz Forecast Start / Koniec w „Harmonogram i budżet”
+- Zatwierdzenie zapisuje sumę lat jako ETC HOURS / ETC MATERIAL / ETC OTHER (rodzaje kosztu części) oraz Forecast Start / Koniec w „Harmonogram i budżet”
   (`docs/slowniki.md`) – struktura programu i wyniki EV liczą z nich ETC; estymacja zmieniona od wczytania listy (np. zwrócona
   i wysłana ponownie) – odmowa przed zapisem słownika, do odświeżenia listy.
 - Odczyt danych: WP CAM-a – struktura każdego programu (produkcja PZLPROD i koszty ACTUALS czytane równolegle, najwyżej 3 programy

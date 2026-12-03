@@ -87,7 +87,8 @@ public sealed class CamApi(CamService service)
     public CamEditorCalc Calculate(CamDraftRequest request)
     {
         var (wp, estimate) = Opened(request.Project, request.Wp);
-        return CamScreen.Calculate(wp, Apply(estimate, request.Draft), request.Draft.InvalidValues);
+        var current = Apply(estimate, request.Draft);
+        return CamScreen.Calculate(wp, current with { Lines = [.. current.Lines.Where(l => wp.Has(l.Kind))] }, request.Draft.InvalidValues);
     }
 
     /// <summary>Szkic (Submit false) albo wysyłka do zatwierdzenia – CamService.Save (walidacja, blokada po wysłaniu, konflikt wersji, dziennik).</summary>
@@ -125,7 +126,9 @@ public sealed class CamApi(CamService service)
             estimate.Status == CamStatuses.Returned ? estimate.ReviewNote : null, CamScreen.Context(wp, service.LastApproved(estimate)),
             estimate.ForecastStart, estimate.ForecastFinish, estimate.ActualStart, estimate.ActualFinish, estimate.Justification ?? "",
             Lines(estimate, CamLineKinds.Hours), Lines(estimate, CamLineKinds.Material), CamScreen.HoursSource(wp), CamScreen.MaterialSource(wp),
-            CamScreen.ActualNote(wp), CamScreen.History(service.History(estimate)), CamScreen.Calculate(wp, estimate, false));
+            CamScreen.ActualNote(wp), CamScreen.History(service.History(estimate)), CamScreen.Calculate(wp, estimate, false),
+            Lines(estimate, CamLineKinds.Other), CamScreen.OtherSource(wp), CamParts.Text(wp.Kinds),
+            [.. wp.Parts.Select(k => k switch { CamLineKinds.Hours => "hours", CamLineKinds.Material => "materials", _ => "others" })], wp.Main);
     }
 
     /// <summary>Estymacja z wartości formularza .</summary>
@@ -137,7 +140,8 @@ public sealed class CamApi(CamService service)
         ActualFinish = draft.ActualFinish,
         Justification = string.IsNullOrWhiteSpace(draft.Justification) ? null : draft.Justification.Trim(),
         Lines = [.. (draft.Hours ?? []).Select(l => new CamEstimateLine(CamLineKinds.Hours, l.Year, l.Proposal, l.Value)),
-                 .. (draft.Materials ?? []).Select(l => new CamEstimateLine(CamLineKinds.Material, l.Year, l.Proposal, l.Value))],
+                 .. (draft.Materials ?? []).Select(l => new CamEstimateLine(CamLineKinds.Material, l.Year, l.Proposal, l.Value)),
+                 .. (draft.Others ?? []).Select(l => new CamEstimateLine(CamLineKinds.Other, l.Year, l.Proposal, l.Value))],
     };
 
     private static CamWorklist View(Loaded loaded) =>

@@ -21,12 +21,13 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
     {
         StructureEdits.Name or StructureEdits.P1s => "text",
         StructureEdits.Wp => "check",
-        StructureEdits.Cam => "cam",
+        StructureEdits.Cam or StructureEdits.CamHours or StructureEdits.CamMaterials or StructureEdits.CamOther => "cam",
         StructureEdits.CostCategory => "category",
         StructureEdits.Mpk => "mpk",
         StructureEdits.Start or StructureEdits.Finish or StructureEdits.ActualStart or StructureEdits.ActualFinish
             or StructureEdits.ForecastStart or StructureEdits.ForecastFinish => "date",
-        StructureEdits.BacHours or StructureEdits.BacMaterial or StructureEdits.Bac or StructureEdits.EtcHours or StructureEdits.MaterialEtc => "number",
+        StructureEdits.BacHours or StructureEdits.BacMaterial or StructureEdits.Bac or StructureEdits.EtcHours or StructureEdits.MaterialEtc
+            or StructureEdits.OtherEtc => "number",
         _ => null,
     };
 

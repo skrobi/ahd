@@ -77,8 +77,9 @@ public sealed record RunReopenResult(bool Started, string Message);
 public sealed record RunCamRequest(string Project, long PinId, int StepNo);
 
 /// <summary>Estymacja WP: status, wymagana, ETC godzin, materiał (waluta), koniec, kto i kiedy wysłał / ocenił, uwaga; Version – do decyzji.</summary>
+/// <summary>Estymacja części WP CAM-a w panelu etapu: Part – rodzaje kosztu przy estymacji dzielonej (null – cały WP), Other – ETC innych kosztów.</summary>
 public sealed record RunCamItem(string Wp, string Name, string Cam, bool Required, string Status, string Tone, decimal? EtcHours, decimal? Material, string? Currency,
-    string? Finish, string Submitted, string Reviewed, string Note, DateTimeOffset? Version);
+    string? Finish, string Submitted, string Reviewed, string Note, DateTimeOffset? Version, string? Part = null, decimal? Other = null);
 
 public sealed record RunCamNotification(string When, string Cam, string Email, string Result, string Tone, string Wps, string Message);
 
@@ -93,4 +94,5 @@ public sealed record RunCamView(string Cycle, string Summary, bool Editable, int
     IReadOnlyList<RunCamItem> Items, RunCamNotifyView? Notify);
 
 /// <summary>Decyzja o estymacji WP: approve, return (uwaga), reopen (komentarz); Version – wersja widziana na ekranie.</summary>
-public sealed record RunCamDecisionRequest(string Project, long PinId, int StepNo, string Wp, string Decision, string? Note, DateTimeOffset? Version);
+/// <summary>Decyzja o estymacji części WP: Cam – CAM części (estymacja dzielona; null – jedyna część WP).</summary>
+public sealed record RunCamDecisionRequest(string Project, long PinId, int StepNo, string Wp, string Decision, string? Note, DateTimeOffset? Version, string? Cam = null);

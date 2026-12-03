@@ -84,7 +84,11 @@ public sealed record StructureRow(
     string? CamTone = null,
     string? WpKey = null,
     string? InheritedWp = null,
-    string? SameCodeAs = null)
+    string? SameCodeAs = null,
+    string? CamHours = null,
+    string? CamMaterials = null,
+    string? CamOther = null,
+    decimal? OtherEtc = null)
 {
     // Wskaźniki EVM (docs/performance-objectives.md, rozdz. 4.2) – z wartości wiersza; brak danych albo dzielenie przez 0 – null.
 

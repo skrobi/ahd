@@ -1,4 +1,4 @@
-import type { CamCalc, CamDraft, CamEditor, CamLine, CamProgress, CamResults, CamScope, CamWorkRow, CamWorklist, SummaryTile } from '../contracts/cam';
+import type { CamCalc, CamDraft, CamEditor, CamKind, CamLine, CamProgress, CamResults, CamScope, CamWorkRow, CamWorklist, SummaryTile } from '../contracts/cam';
 import { MockError, type MockHandler } from './mockTransport';
 
 // Atrapa ekranu CAM – lista zadań cyklu, formularz estymacji (wyliczenia w skrócie jak CamScreen.Calculate), wyniki EV i postęp.
@@ -7,7 +7,10 @@ const cycleText = 'Cykl: zamknięcie okresu 2026-11 · termin 2026-11-27';
 
 type Wp = { project: string; wp: string; name: string; production: boolean; baselineFinish: string; currency: string; rate: number; bac: number; acwp: number };
 type Est = { status: string; forecastStart: string | null; forecastFinish: string | null; actualStart: string | null; actualFinish: string | null; justification: string;
-  hours: CamLine[]; materials: CamLine[]; reviewNote: string | null; history: string[] };
+  hours: CamLine[]; materials: CamLine[]; others?: CamLine[]; reviewNote: string | null; history: string[] };
+
+// Estymacja dzielona: WP-4 – część CAM-a 0412 tylko z godzinami (materiały i inne koszty – inny CAM, daty – CAM główny).
+const parts: Record<string, { kinds: CamKind[]; main: boolean; part: string }> = { 'PAF/WP-4': { kinds: ['hours'], main: false, part: 'godziny' } };
 
 const wps: Wp[] = [
   { project: 'PAF', wp: 'WP-1', name: 'Montaż kadłuba', production: true, baselineFinish: '2028-01-31', currency: 'PLN', rate: 152, bac: 1_152_800, acwp: 701_360 },
@@ -17,7 +20,8 @@ const wps: Wp[] = [
 const estimates = new Map<string, Est>([
   ['PAF/WP-1', { status: 'Do zrobienia', forecastStart: '2025-03-03', forecastFinish: '2028-03-31', actualStart: null, actualFinish: null, justification: '',
     hours: [{ year: 2026, proposal: 620, value: 620 }, { year: 2027, proposal: 1_900, value: 1_900 }, { year: 2028, proposal: 600, value: 600 }],
-    materials: [{ year: 2026, proposal: 30_000, value: 30_000 }, { year: 2027, proposal: 39_750, value: 39_750 }], reviewNote: null, history: [] }],
+    materials: [{ year: 2026, proposal: 30_000, value: 30_000 }, { year: 2027, proposal: 39_750, value: 39_750 }],
+    others: [{ year: 2026, proposal: 0, value: 0 }, { year: 2027, proposal: 0, value: 0 }, { year: 2028, proposal: 0, value: 0 }], reviewNote: null, history: [] }],
   ['PAF/WP-4', { status: 'Zwrócona', forecastStart: '2025-05-01', forecastFinish: '2027-06-30', actualStart: null, actualFinish: null, justification: 'bez zmian',
     hours: [{ year: 2026, proposal: 300, value: 280 }, { year: 2027, proposal: 120, value: 140 }], materials: [], reviewNote: 'SPI 0,87 – dodaj wyjaśnienie odchylenia',
     history: ['2026-11-20 10:12 · PZL\\anowak · Wysłana: ETC 420 h · materiały 0 PLN – bez zmian', '2026-11-21 08:40 · PZL\\finanse · Zwrócona: zwrócona do CAM-a – SPI 0,87 – dodaj wyjaśnienie odchylenia'] }],
@@ -39,6 +43,7 @@ function row(w: Wp): CamWorkRow {
     state: { 'Zwrócona': `Zwrócona 2026-11-21 (PZL\\finanse): ${e.reviewNote}`, 'Do zrobienia': 'Brak estymacji w tym cyklu – propozycja systemu do potwierdzenia albo zmiany.',
       'Szkic': 'Szkic zapisany 2026-11-24 09:15 – niewysłany.', 'Wysłana': 'Wysłana 2026-11-24 – czeka na analityka.' }[e.status as 'Szkic'] ?? 'Zatwierdzona 2026-11-19 (PZL\\finanse) – w EV.',
     etcHours: `${pl(sum(e.hours))} h`, etcMaterial: e.materials.length ? `${pl(sum(e.materials))} ${w.currency}` : '—',
+    etcOther: e.others?.length ? `${pl(sum(e.others))} ${w.currency}` : '—', part: parts[key(w.project, w.wp)]?.part ?? null,
     action: { 'Zwrócona': 'Popraw', 'Do zrobienia': 'Uzupełnij', 'Szkic': 'Kontynuuj' }[e.status as 'Szkic'] ?? 'Podgląd',
     toDo: editable(e.status),
   };
@@ -50,11 +55,11 @@ function worklist(): CamWorklist {
   return { cam: '0412', cycleText, progressText: `${ready} z ${rows.length} WP gotowe (wysłane albo zatwierdzone)`, status: '', rows, canUseProgramCurrency: true };
 }
 
-function calc(w: Wp, d: { forecastFinish: string | null; hours: CamLine[]; materials: CamLine[]; invalidValues: boolean }): CamCalc {
+function calc(w: Wp, d: { forecastFinish: string | null; hours: CamLine[]; materials: CamLine[]; others?: CamLine[]; invalidValues: boolean }): CamCalc {
   const hours = sum(d.hours);
   const labor = hours * w.rate;
   const material = sum(d.materials);
-  const eac = w.acwp + labor + material;
+  const eac = w.acwp + labor + material + sum(d.others ?? []);
   const shifted = !!d.forecastFinish && d.forecastFinish > w.baselineFinish;
   const errors: string[] = [];
   if (d.invalidValues) errors.push('popraw wartości oznaczone w tabeli');
@@ -90,7 +95,10 @@ function editor(w: Wp): CamEditor {
       { label: 'Plan zleceń AHD (DATA_PLAN)', value: '2025-03-10 → 2028-02-28', tone: '' }, { label: 'Poprzednia zatwierdzona', value: '3 300 h · 72 000 PLN · cykl 2026-10', tone: '' },
     ],
     forecastStart: e.forecastStart, forecastFinish: e.forecastFinish, actualStart: e.actualStart, actualFinish: e.actualFinish, justification: e.justification,
-    hours: e.hours, materials: e.materials,
+    hours: e.hours, materials: e.materials, others: e.others ?? [],
+    otherSource: 'Brak propozycji (ETC OTHER puste) – wpisz inne koszty do poniesienia: poza pracą i materiałami (usługi, podróże, kooperacja).',
+    part: parts[key(w.project, w.wp)]?.part ?? null, kinds: parts[key(w.project, w.wp)]?.kinds ?? ['hours', 'materials', 'others'],
+    main: parts[key(w.project, w.wp)]?.main ?? true,
     hoursSource: w.production
       ? 'Propozycja: ETC z AHD (TECH_DO_PON ÷ produktywność IPT + DJK) według planowanego roku poniesienia (R); rok miniony – rok bieżący, operacje bez roku – rozłożone na dni robocze do prognozowanego końca.'
       : 'Propozycja: BAC godzin − poniesione, rozłożone na dni robocze do prognozowanego końca.',

@@ -61,10 +61,11 @@ const rule = (p: P): RunRule => ({
 });
 
 const camItems = (): RunCamItem[] => [
-  { wp: 'BH-K.2.1', name: 'Montaż wiązek', cam: 'Jan Kowalski', required: true, status: 'Wysłana', tone: 'info', etcHours: 120, material: 18000, currency: 'PLN', finish: '2027-02-28', submitted: '2026-12-01 10:20 · PZL\\jkowalski', reviewed: '', note: 'Opóźnienie dostaw', version: '2026-12-01T10:20:00+00:00' },
-  { wp: 'BH-K.2.4', name: 'Testy funkcjonalne', cam: 'Anna Nowak', required: true, status: 'Do uzupełnienia', tone: 'warn', etcHours: null, material: null, currency: 'PLN', finish: null, submitted: '', reviewed: '', note: '', version: null },
-  { wp: 'BH-K.1.2', name: 'Dokumentacja', cam: 'Piotr Wiśniewski', required: true, status: 'Zatwierdzona', tone: 'ok', etcHours: 16, material: 0, currency: 'PLN', finish: '2026-12-20', submitted: '2026-11-28 09:00 · PZL\\pwisniewski', reviewed: '2026-11-29 12:00 · PZL\\fin', note: '', version: '2026-11-29T12:00:00+00:00' },
-  { wp: 'BH-K.3.0', name: 'Rezerwa', cam: 'Anna Nowak', required: false, status: 'Szkic', tone: 'warn', etcHours: 4, material: 0, currency: 'PLN', finish: null, submitted: '', reviewed: '', note: '', version: '2026-11-30T08:00:00+00:00' },
+  { wp: 'BH-K.2.1', name: 'Montaż wiązek', cam: 'Jan Kowalski', required: true, status: 'Wysłana', tone: 'info', etcHours: 120, material: 18000, currency: 'PLN', finish: '2027-02-28', submitted: '2026-12-01 10:20 · PZL\\jkowalski', reviewed: '', note: 'Opóźnienie dostaw', version: '2026-12-01T10:20:00+00:00', part: 'godziny, inne koszty', other: 2500 },
+  { wp: 'BH-K.2.1', name: 'Montaż wiązek', cam: 'Ewa Zielińska', required: true, status: 'Do uzupełnienia', tone: 'warn', etcHours: null, material: null, currency: 'PLN', finish: null, submitted: '', reviewed: '', note: '', version: null, part: 'materiały', other: null },
+  { wp: 'BH-K.2.4', name: 'Testy funkcjonalne', cam: 'Anna Nowak', required: true, status: 'Do uzupełnienia', tone: 'warn', etcHours: null, material: null, currency: 'PLN', finish: null, submitted: '', reviewed: '', note: '', version: null, part: null, other: null },
+  { wp: 'BH-K.1.2', name: 'Dokumentacja', cam: 'Piotr Wiśniewski', required: true, status: 'Zatwierdzona', tone: 'ok', etcHours: 16, material: 0, currency: 'PLN', finish: '2026-12-20', submitted: '2026-11-28 09:00 · PZL\\pwisniewski', reviewed: '2026-11-29 12:00 · PZL\\fin', note: '', version: '2026-11-29T12:00:00+00:00', part: null, other: null },
+  { wp: 'BH-K.3.0', name: 'Rezerwa', cam: 'Anna Nowak', required: false, status: 'Szkic', tone: 'warn', etcHours: 4, material: 0, currency: 'PLN', finish: null, submitted: '', reviewed: '', note: '', version: '2026-11-30T08:00:00+00:00', part: null, other: null },
 ];
 let cam = camItems();
 
@@ -128,11 +129,11 @@ export const runDetailsMocks: Record<string, MockHandler> = {
   },
   'Runs.Cam': () => camView(),
   'Runs.CamDecision': (params) => {
-    const p = params as P & { wp: string; decision: string; note: string | null };
-    const item = cam.find((i) => i.wp === p.wp);
+    const p = params as P & { wp: string; decision: string; note: string | null; cam: string | null };
+    const item = cam.find((i) => i.wp === p.wp && (p.cam === null || i.cam === p.cam));
     if (!item) throw new MockError('NotFound', `Nie ma estymacji WP ${p.wp}.`);
     const status = p.decision === 'approve' ? 'Zatwierdzona' : p.decision === 'return' ? 'Zwrócona' : 'Zwrócona';
-    cam = cam.map((i) => (i.wp === p.wp ? { ...i, status, tone: status === 'Zatwierdzona' ? 'ok' : 'crit', note: p.note ? `uwaga: ${p.note}` : i.note, reviewed: 'teraz · Ty' } : i));
+    cam = cam.map((i) => (i === item ? { ...i, status, tone: status === 'Zatwierdzona' ? 'ok' : 'crit', note: p.note ? `uwaga: ${p.note}` : i.note, reviewed: 'teraz · Ty' } : i));
     return camView(p.decision === 'approve' ? `Zatwierdzono estymację WP ${p.wp}.` : `Zwrócono estymację WP ${p.wp} do CAM-a.`);
   },
   'Runs.CamResend': () => camView('Wysłano ponownie: 1 z 1.'),

@@ -351,7 +351,7 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
             new(CamCheck, review.Approved == review.Required ? CheckLevel.Pass : CheckLevel.Warning, null, review.Summary),
         };
         issues.AddRange(review.Items.Where(i => i.Required && i.Status != CamStatuses.Approved).Select(i => new RunIssue(CamCheck, CheckLevel.Warning, i.Wp,
-            $"{i.Name} – CAM {i.Cam}: {i.Status.ToLowerInvariant()}" + (overdue && i.Status is CamStatuses.ToDo or CamStatuses.Draft ? " (po terminie cyklu)" : ""))));
+            $"{i.Name} – CAM {i.Cam}{(i.Part is { } part ? $" ({part})" : "")}: {i.Status.ToLowerInvariant()}" + (overdue && i.Status is CamStatuses.ToDo or CamStatuses.Draft ? " (po terminie cyklu)" : ""))));
         return (issues, review);
     }
 
@@ -374,7 +374,7 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
                       + (review.Cycle.Deadline is { } d ? $", termin {d:yyyy-MM-dd}" : "") + ") – sprawdź ponownie albo kontynuuj z komentarzem"),
         };
         issues.AddRange(waiting.Select(i => new RunIssue(CamCheck, CheckLevel.Warning, i.Wp,
-            $"{i.Name} – CAM {i.Cam}: {i.Status.ToLowerInvariant()}" + (overdue ? " (po terminie cyklu)" : ""))));
+            $"{i.Name} – CAM {i.Cam}{(i.Part is { } part ? $" ({part})" : "")}: {i.Status.ToLowerInvariant()}" + (overdue ? " (po terminie cyklu)" : ""))));
         return issues;
     }
 

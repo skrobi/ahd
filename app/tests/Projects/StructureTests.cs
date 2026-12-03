@@ -255,6 +255,12 @@ public sealed class StructureTests
         Assert.Equal(2, added.Count);
         Assert.Equal(("AC-CAB.6.38.07", "AC-CAB.6.38.07", "e123456"), (added[1]["Element P1S"], added[1]["WP"], added[1]["CAM"]));
 
+        // CAM rodzaju kosztu (CAM Materials) – w „WP i CAM”, zaznacza WP; edycja jak CAM.
+        var (kindCam, _) = StructureEdits.WpCam(wpCam, "AC-CAB.6.38.07", new Dictionary<string, string?> { [StructureEdits.CamMaterials] = "e7" });
+        Assert.Equal(("AC-CAB.6.38.07", "e7", null), (kindCam[1]["WP"], kindCam[1][ProjectDictionaries.CamMaterialsColumn], kindCam[1]["CAM"]));
+        Assert.Equal("e7", Of(ProjectService.Structure(Objectives(), Inputs(), kindCam, []), "p1s:AC-CAB.6.38.07").CamMaterials);
+        Assert.Equal(("ETC OTHER", "CAM Hours"), (StructureEdits.DictionaryColumn(StructureEdits.OtherEtc), StructureEdits.DictionaryColumn(StructureEdits.CamHours)));
+
         // Zmiana CAM – dotychczasowy kod WP zostaje.
         var (changed, none) = StructureEdits.WpCam(wpCam, "xyz-1", new Dictionary<string, string?> { [StructureEdits.Cam] = "e123456" });
         Assert.Equal((1L, "WP-1", "e123456"), (changed[0].RowId!.Value, changed[0]["WP"], changed[0]["CAM"]));
@@ -409,6 +415,14 @@ public sealed class StructureTests
         Assert.Equal(("Brak – po terminie · cykl 2026-10", "Zatwierdzona 2026-10-21 (niewymagana)"), (after.Rows[5].CamEstimate, after.Rows[6].CamEstimate));
         Assert.Null(after.Rows[7].CamEstimate);                                                          // WP bez CAM, bez estymacji
         Assert.Same(plain, after.Rows[0]);
+
+        // Estymacja dzielona (CAM Materials innego CAM-a): stan WP – najmniej zaawansowana część; część bez estymacji – brak.
+        var split = new ProjectStructure([WpRow("A") with { CamMaterials = "0577" }], built.Summary);
+        var oneApproved = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved)], new DateOnly(2026, 11, 2)).Rows[0];
+        Assert.Equal(("warn", "Brak – po terminie · cykl 2026-10 · 2 CAM-ów (najmniej zaawansowana część)"), (oneApproved.CamTone, oneApproved.CamEstimate));
+        var both = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved), Item("A", CamStatuses.Sent) with { Cam = "0577" }],
+            new DateOnly(2026, 11, 2)).Rows[0];
+        Assert.Equal("info", both.CamTone);
     }
 
     [Fact]
@@ -423,7 +437,7 @@ public sealed class StructureTests
         DictRow[] schedule =
         [
             Row(("WP", "WP-1"), ("BAC HOURS", "100"), ("BAC", "10000"), ("Baseline Start", "2026-10-05"), ("Baseline Koniec", "2026-10-16"),
-                ("Forecast Koniec", "2026-11-30")),
+                ("Forecast Koniec", "2026-11-30"), ("ETC OTHER", "300")),
             Row(("WP", "WP-2"), ("BAC HOURS", "1"), ("ETC HOURS", "8"), ("ETC MATERIAL", "50")),
         ];
         var production = new ProductionData(new Dictionary<string, ProductionValues>
@@ -446,8 +460,9 @@ public sealed class StructureTests
         // Materiały vAPD w USD przeliczone na walutę projektu (PLN, kurs 4): wartość 400 → 1600, fee 40 → 160, dostarczone 100 → 400.
         Assert.Equal((1600m, 160m, 400m, 1200m, 25m, 5, 2, 2027),
             (wp1.MaterialValue, wp1.MaterialFee, wp1.ActualMaterial, wp1.MaterialEtc, wp1.PercentDelivered, wp1.Parts, wp1.PartsDelivered, wp1.NextDeliveryYear));
-        // ETC Cost: 30 h × 150 PLN + 1200 PLN (300 USD × 4) = 5700; BCWS / BCWP z BAC Cost 10 000 × 0,5.
-        Assert.Equal((5700m, 5000m, 5000m), (wp1.EtcCost, wp1.PvCost, wp1.EvCost));
+        // ETC Cost: 30 h × 150 PLN + 1200 PLN (300 USD × 4) + ETC OTHER 300 = 6000; BCWS / BCWP z BAC Cost 10 000 × 0,5.
+        Assert.Equal((6000m, 5000m, 5000m, 300m), (wp1.EtcCost, wp1.PvCost, wp1.EvCost, wp1.OtherEtc));
+        Assert.Equal(6000m + wp1.Acwp, wp1.Eac);
         Assert.Equal(("2026-11-30", "w toku", "W30"), (wp1.ForecastFinish, wp1.Status, wp1.Mpk));
         Assert.False(wp1.EtcHoursManual);
         // ETC z produkcji po planowanym roku (R) i plan zleceń (DATA_PLAN) – suma poddrzewa WP (101 i 102).
@@ -465,7 +480,7 @@ public sealed class StructureTests
 
         // Wskaźniki kosztowe z wartości wiersza.
         var row = wp1 with { Acwp = 4000m };
-        Assert.Equal((0m, 1000m, 1m, 1.25m, 9700m, 300m, 40m), (row.Sv, row.Cv, row.Spi, row.Cpi, row.Eac, row.Vac, row.PercentSpent));
+        Assert.Equal((0m, 1000m, 1m, 1.25m, 10000m, 0m, 40m), (row.Sv, row.Cv, row.Spi, row.Cpi, row.Eac, row.Vac, row.PercentSpent));   // EAC 4000 + ETC Cost 6000
     }
 
     [Fact]

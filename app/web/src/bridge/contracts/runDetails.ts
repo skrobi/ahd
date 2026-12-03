@@ -98,6 +98,10 @@ export type RunCamItem = {
   reviewed: string;
   note: string;
   version: string | null;
+  /** Estymacja dzielona – rodzaje kosztu części CAM-a (null – cały WP). */
+  part: string | null;
+  /** ETC innych kosztów (null – estymacja bez innych kosztów). */
+  other: number | null;
 };
 
 export type RunCamNotification = { when: string; cam: string; email: string; result: string; tone: 'ok' | 'warn'; wps: string; message: string };
@@ -134,7 +138,7 @@ export type RunDetailsMethods = {
   'Runs.Reopen': { params: Pin & { comment: string }; result: { started: boolean; message: string } };
   'Runs.Cam': { params: Pin & { stepNo: number }; result: RunCam };
   'Runs.CamDecision': {
-    params: Pin & { stepNo: number; wp: string; decision: 'approve' | 'return' | 'reopen'; note: string | null; version: string | null };
+    params: Pin & { stepNo: number; wp: string; decision: 'approve' | 'return' | 'reopen'; note: string | null; version: string | null; cam: string | null };
     result: RunCam;
   };
   'Runs.CamResend': { params: Pin & { stepNo: number }; result: RunCam };
