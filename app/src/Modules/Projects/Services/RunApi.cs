@@ -98,7 +98,9 @@ public sealed class RunApi(Func<IRunLauncher?> runs, Func<Func<Task<string?>>, T
         return new RunScreenView(code, true, running, Progress(code, running), views, Pin(pin, pin.PinId == latest.PinId), steps,
             problems, !running, act && launcher.CanContinue(pin.PinId), issues.Count,
             options.Select(p => Pin(p, p.PinId == latest.PinId)).ToList(),
-            comparison);
+            comparison,
+            // Okno „Uzupełnij parametry” etapu Weryfikacja programu: zestawy walutowe ACTUALS (bez szablonów przebiegu z listy słownika).
+            ProjectService.CurrencySetOptions);
     }
 
     /// <summary>Uruchomienia do porównania: wcześniejsze z ostatnich Pins oraz zamknięcia wcześniejszych okresów (IsPeriodClose; od najnowszego).</summary>

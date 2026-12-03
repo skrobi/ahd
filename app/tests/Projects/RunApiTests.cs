@@ -3,6 +3,7 @@ using PzlEv.Modules.Projects.Models;
 using PzlEv.Modules.Projects.Services;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Models.Db;
+using PzlEv.Shared.Models.Dictionaries;
 using PzlEv.Shared.Models.Pipeline;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Web;
@@ -93,6 +94,8 @@ public class RunApiTests
         Assert.Equal("error", view.Problems[0].Level);
         Assert.Equal((true, true), (view.Steps[1].CanConfirm, view.Steps[1].CanRerun));
         Assert.True(view.CanStart);
+        // Okno „Uzupełnij parametry” (etap Weryfikacja programu): tylko zestawy walutowe ACTUALS, bez szablonów przebiegu.
+        Assert.Equal(ProjectSettings.ActualsSets.Select(s => s.Field), view.CurrencySets!.Select(o => o.Value));
 
         // Starsze uruchomienie – tylko do odczytu.
         var older = api.View("M28", 10);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { bridge } from '../../../bridge/bridge';
 import type { RunComparison, RunProblem, RunScreen, RunStep } from '../../../bridge/contracts/runs';
+import type { LookupOption } from '../../../bridge/contracts/structure';
 import { useBridgeEvent, useBridgeQuery } from '../../../bridge/hooks';
 import { Alert, Button, LoadingIndicator, useNotify } from '../../../ui/components';
 import { formatDateTime, formatNumber } from '../../../ui/format';
@@ -11,10 +12,12 @@ import { setAcwpEntry } from '../acwp/acwp';
 import { ACTION_TEXT, brief, compareLine, confirmLabel, groupProblems, stepState, type Brief } from './runBrief';
 import { CamReview } from './CamReview';
 import { RunDetails } from './RunDetails';
+import { ProgramParamsDialog } from './ProgramParamsDialog';
 import './run.css';
 
 const POLL_MS = 4000;
 const START_ETC = 'Uruchomienie ETC';
+const VERIFY = 'Weryfikacja programu';
 
 /**
  * Zakładka Przebieg ekranu programu (docs/pipeline-fazy.md, rozdz. 4.2): asystent mówi prostymi słowami, jak idzie przebieg, co znalazł
@@ -65,7 +68,7 @@ export function RunTab({ code }: { code: string }) {
   return (
     <div className="run ui-stack">
       <Assistant view={view} brief={b} onPin={setPinId} onReload={query.reload} />
-      {b.next.kind === 'decide' && view.pin && <Decision code={code} pinId={view.pin.pinId} step={b.next.step} onDone={query.reload} />}
+      {b.next.kind === 'decide' && view.pin && <Decision code={code} pinId={view.pin.pinId} step={b.next.step} currencySets={view.currencySets ?? []} onDone={query.reload} />}
       {view.pin && (
         <div className="run-grid">
           <Steps steps={view.steps} />
@@ -186,9 +189,10 @@ function Ring({ done, total, tone }: { done: number; total: number; tone: string
 }
 
 /** Decyzja na etapie: sprawdź ponownie (po poprawie danych) albo akceptacja z komentarzem. */
-function Decision({ code, pinId, step, onDone }: { code: string; pinId: number; step: RunStep; onDone: () => void }) {
+function Decision({ code, pinId, step, currencySets, onDone }: { code: string; pinId: number; step: RunStep; currencySets: LookupOption[]; onDone: () => void }) {
   const { notify, notifyError } = useNotify();
   const [comment, setComment] = useState('');
+  const [params, setParams] = useState(false);
   const [busy, setBusy] = useState<'confirm' | 'rerun' | null>(null);
   const failed = step.status === 'Błąd';
   const run = async (kind: 'confirm' | 'rerun') => {
@@ -214,6 +218,22 @@ function Decision({ code, pinId, step, onDone }: { code: string; pinId: number; 
       </header>
       {(step.action === 'Zatwierdzenie ETC' || step.action === START_ETC) && <CamReview code={code} pinId={pinId} stepNo={step.no} />}
       <div className="run-decision__options">
+        {step.canRerun && failed && step.action === VERIFY && (
+          <div className="run-option">
+            <h3>
+              <Icon name="settings" /> Uzupełnij parametry
+            </h3>
+            <p>Wybierz źródła danych i zestaw walutowy ACTUALS – zapiszę je w słownikach programu i sprawdzę etap jeszcze raz.</p>
+            <Button variant="primary" icon="settings" disabled={busy !== null} onClick={() => setParams(true)}>
+              Uzupełnij parametry…
+            </Button>
+            <ProgramParamsDialog code={code} currencySets={currencySets} open={params} onClose={() => setParams(false)}
+              onSaved={() => {
+                setParams(false);
+                void run('rerun');
+              }} />
+          </div>
+        )}
         {step.canRerun && (failed || step.action === START_ETC) && (
           <div className="run-option">
             <h3>

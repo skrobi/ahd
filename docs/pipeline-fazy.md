@@ -393,6 +393,12 @@ co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuj
   w toku – zdarzenie `Projects.RunProgress`, koniec – `Projects.RunFinished`; w toku odświeżanie co 4 s.
 - **Twoja decyzja** – przy etapie „Błąd” albo „Wymaga akcji”: „Sprawdź ponownie” (po poprawie danych; ponowne wykonanie etapu)
   albo akceptacja z wymaganym komentarzem (np. „Akceptuję błędy – idź dalej”, „Zatwierdzam koszty ACTUALS”, „Akceptuję estymacje”).
+  Błędów etapów Weryfikacja programu i Import źródeł nie można zaakceptować (rozdz. 4.1). Przy błędzie etapu **Weryfikacja programu** –
+  „Uzupełnij parametry…”: okno (`ProgramParamsDialog.tsx`, logika `programParams.ts`) z wyborem źródeł danych (aktywne definicje źródeł
+  z prefiksem; źródła programu bez aktywnej definicji – do odznaczenia) i zestawu walutowego ACTUALS (`RunScreenView.CurrencySets`);
+  zapis do słowników programu „Źródła danych” i „Parametry programu” (`Pole kwoty ACTUALS`; inne parametry, np. Przebieg, bez zmian)
+  tym samym `Dictionaries.Save` co zakładka Konfiguracja (walidacja, ostrzeżenia do potwierdzenia, kontrola wersji, historia),
+  potem etap 1 sprawdzany ponownie.
 - **Etapy** – oś etapów: stan prostym słowem (zrobione, w toku, zatrzymany, czeka na Twoją decyzję, jeszcze nie), co robi etap,
   kto i kiedy, komentarz decyzji.
 - **Co znalazłem** – problemy kontroli (bez „Pass”; najpierw błędy; do 100 pozycji na kontrolę, licznik – wszystkie) pogrupowane

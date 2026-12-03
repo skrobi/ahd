@@ -124,6 +124,7 @@ function view(code: string, pinId?: number | null, comparePinId?: number | null)
     pins: pg.runs.map((r) => ({ ...r.pin, isLatest: r === latest })), pin: run ? { ...run.pin, isLatest: run === latest } : null,
     steps, canStart: !pg.running, problemTotal: run?.problems.length ?? 0,
     compareOptions: earlier.map((r) => ({ ...r.pin, isLatest: false })),
+    currencySets: [{ value: 'ValueObjCrcy', label: 'ObjectCurrency / ValueObjCrcy – waluta obiektu (PLN)' }, { value: 'ValueRepCur', label: 'ReportCurrency / ValueRepCur – waluta raportu' }],
     ...compare(run?.problems ?? [], base, latest),
     canContinue: act && !!first && ['Do wykonania', 'Oczekuje', 'Nieaktualny'].includes(first.status),
   };

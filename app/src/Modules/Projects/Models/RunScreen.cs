@@ -1,3 +1,5 @@
+using PzlEv.Shared.Models.Dictionaries;
+
 namespace PzlEv.Modules.Projects.Models;
 
 /// <summary>
@@ -45,7 +47,7 @@ public sealed record RunComparisonView(RunPinView Base, IReadOnlyList<RunCheckDi
 /// </summary>
 public sealed record RunScreenView(string Code, bool Available, bool Running, string? Progress, IReadOnlyList<RunPinView> Pins, RunPinView? Pin,
     IReadOnlyList<RunStepWebView> Steps, IReadOnlyList<RunProblemView> Problems, bool CanStart, bool CanContinue, int ProblemTotal = 0,
-    IReadOnlyList<RunPinView>? CompareOptions = null, RunComparisonView? Comparison = null);
+    IReadOnlyList<RunPinView>? CompareOptions = null, RunComparisonView? Comparison = null, IReadOnlyList<LookupOption>? CurrencySets = null);
 
 /// <summary>Zdarzenie Projects.RunProgress: postęp przebiegu w tle.</summary>
 public sealed record RunProgressEvent(string Code, string Text);

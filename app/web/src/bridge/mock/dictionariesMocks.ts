@@ -21,7 +21,16 @@ const persons: LookupOption[] = [
   { value: 'e100231', label: 'Anna Nowak' }, { value: 'e100877', label: 'Jan Kowalski' }, { value: 'e101002', label: 'Ewa Wiśniewska' },
   { value: 'e101455', label: 'Piotr Zieliński' }, { value: 'e102310', label: 'Katarzyna Lewandowska' },
 ];
-const lookups: Record<string, LookupOption[]> = { persons, 'cas-burden-groups': [{ value: 'ENG', label: 'Inżynieria' }, { value: 'MFG', label: 'Produkcja' }, { value: 'G&A', label: 'G&A' }] };
+const currencySets: LookupOption[] = [
+  { value: 'ValueObjCrcy', label: 'ObjectCurrency / ValueObjCrcy – waluta obiektu (PLN)' },
+  { value: 'ValueRepCur', label: 'ReportCurrency / ValueRepCur – waluta raportu' },
+];
+const lookups: Record<string, LookupOption[]> = {
+  persons,
+  'project-sources': [{ value: 'ACTUALS_PAF', label: 'ACTUALS_PAF (Actuals_PAF)' }, { value: 'ACTUALS_ZEUS', label: 'ACTUALS_ZEUS (Actuals_zeus)' }],
+  'project-settings': [...currencySets, { value: 'PAF-STD', label: 'PAF-STD (przebieg; domyślny dla: CAS)' }],
+  'cas-burden-groups': [{ value: 'ENG', label: 'Inżynieria' }, { value: 'MFG', label: 'Produkcja' }, { value: 'G&A', label: 'G&A' }],
+};
 
 const global: Dict[] = [
   {
@@ -53,14 +62,14 @@ const project = (code: string): Dict[] => [
     rows: [r(['400100', 'LABOR', 'Wynagrodzenia'], true), r(['400200', 'MATERIAL', 'Materiały bezpośrednie'], true), r(['490010', 'ODC', 'Licencje programu'])],
   },
   {
-    code: 'project-settings', name: 'Ustawienia programu', description: 'Parametry przebiegu programu.', group: 'configuration', actions: [], lastChange: '2026-11-02 08:00 · e101002',
-    columns: [c('Parametr', { key: true, required: true }), c('Wartość')],
-    rows: [r(['Waluta', 'PLN']), r(['Okres od', '2026-01']), r(['Szablon raportu', 'CAS-standard'])],
+    code: 'project-settings', name: 'Parametry programu', description: 'Parametry programu: Pole kwoty ACTUALS, Przebieg.', group: 'configuration', actions: [], lastChange: '2026-11-02 08:00 · e101002',
+    columns: [c('Parametr', { key: true, required: true, type: 'choice', choices: ['Pole kwoty ACTUALS', 'Przebieg'] }), c('Wartość', { required: true, lookup: 'project-settings' }), c('Opis')],
+    rows: [r(['Pole kwoty ACTUALS', 'ValueObjCrcy', null])],
   },
   {
-    code: 'project-sources', name: 'Źródła programu', description: 'Pliki źródłowe programu (prefiksy, typy raportów).', group: 'configuration', actions: [], lastChange: null,
-    columns: [c('Źródło', { key: true, required: true, type: 'choice', choices: ['ACTUALS', 'BUDGET', 'ETC'] }), c('Prefiks', { required: true })],
-    rows: [r(['ACTUALS', `${code}_ACT`]), r(['BUDGET', `${code}_BUD`])],
+    code: 'project-sources', name: 'Źródła danych', description: 'Definicje źródeł (Administracja) importowane dla programu.', group: 'configuration', actions: [], lastChange: null,
+    columns: [c('Definicja źródła', { key: true, lookup: 'project-sources' }), c('Opis')],
+    rows: [r(['ACTUALS_PAF', null])],
   },
 ];
 

@@ -139,7 +139,8 @@ rozdz. 4.1).
 ### F06. Przebieg
 
 - **Nowy przebieg** w zakładce **Przebieg** programu (jedyne miejsce uruchomienia; pierwszy etap – Weryfikacja programu: źródła danych
-  i zestaw walutowy ACTUALS, brak – przebieg odrzucony; dalsze wymagania sprawdzają reguły etapów przebiegu) – przebieg liczy się w tle aplikacji
+  i zestaw walutowy ACTUALS, brak – przebieg odrzucony, a asystent proponuje okno „Uzupełnij parametry…” zapisujące je do słowników
+  programu i sprawdzające etap ponownie; dalsze wymagania sprawdzają reguły etapów przebiegu) – przebieg liczy się w tle aplikacji
   (analityk pracuje dalej; aplikacja musi być otwarta do końca przebiegu) według definicji przebiegu programu (workflow:
   etapy weryfikacja programu, import źródeł (tylko kompletny zestaw plików – błąd jednego pliku wycofuje
   wszystkie pliki importu i odrzuca przebieg), przypięcie danych ACTUALS, etapy kontroli, zatwierdzenie – `docs/pipeline-fazy.md`, rozdz. 4.1);

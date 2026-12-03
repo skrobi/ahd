@@ -1,4 +1,5 @@
 // Zakładka Przebieg ekranu programu – app/src/Modules/Projects (Models/RunScreen.cs, Services/RunApi.cs).
+import type { LookupOption } from './structure';
 
 /** RunPinView – uruchomienie przebiegu. */
 export type RunPin = {
@@ -89,6 +90,8 @@ export type RunScreen = {
   /** Uruchomienia do porównania: wcześniejsze i zamknięcia wcześniejszych okresów. */
   compareOptions: RunPin[] | null;
   comparison: RunComparison | null;
+  /** Zestawy walutowe ACTUALS (Pole kwoty ACTUALS) – okno „Uzupełnij parametry” etapu Weryfikacja programu. */
+  currencySets?: LookupOption[] | null;
 };
 
 export type RunActionResult = { started: boolean; message: string };

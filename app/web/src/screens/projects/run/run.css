@@ -729,3 +729,22 @@
 .cam-review__notify {
   margin-top: 12px;
 }
+/* Okno „Uzupełnij parametry” (etap Weryfikacja programu). */
+.run-params fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.run-params legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.run-params__choice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
