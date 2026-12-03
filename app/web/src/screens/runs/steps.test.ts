@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import type { RunActionNames, RunStepView } from '../../bridge/contracts/runTemplates';
+import { canMove, gateText, insertStep, nextName, rulesWord, summary } from './steps';
+
+const a: RunActionNames = {
+  import: 'Import źródeł', pin: 'Przypięcie stanu', checks: 'Kontrole', approval: 'Zatwierdzenie', approveActuals: 'Zatwierdzenie ACTUALS',
+  approveEtc: 'Zatwierdzenie ETC', reconcile: 'Łączenie źródeł', closePeriod: 'Zamknięcie okresu',
+};
+const step = (action: string, extra: Partial<RunStepView> = {}): RunStepView => ({
+  name: action, action, warningGate: 'Potwierdzenie', approval: false, description: '', condition: 'Każdy przebieg', notify: false, rules: [], fixed: false, ...extra,
+});
+
+describe('kafelki szablonu przebiegu', () => {
+  it('bramka i zawartość jak na ekranie WPF', () => {
+    expect(gateText(step('Kontrole'), a)).toBe('WARNING: potwierdzenie');
+    expect(gateText(step('Kontrole', { approval: true }), a)).toBe('czeka na zatwierdzenie');
+    expect(gateText(step('Zatwierdzenie ETC', { condition: 'Przebieg zamykający' }), a)).toBe('czeka na zatwierdzenie · przebieg zamykający');
+    expect(gateText(step('Zamknięcie okresu'), a)).toBe('czeka na zatwierdzenie · przebieg zamykający');
+    expect(gateText(step('Import źródeł', { fixed: true }), a)).toBe('stały – konfiguracja programu');
+    expect(summary(step('Kontrole'), a)).toBe('brak reguł – zaznacz');
+    expect(summary(step('Kontrole', { rules: ['A', 'B', 'C', 'D'] }), a)).toBe('4 reguły: A, B, C…');
+    expect(summary(step('Zatwierdzenie ETC', { notify: true }), a)).toBe('klocek systemowy – Finanse zatwierdzają ETC CAM-ów; cykl tygodniowy; powiadomienie CAM-ów');
+    expect([1, 2, 5, 12, 22, 25].map(rulesWord)).toEqual(['reguła', 'reguły', 'reguł', 'reguł', 'reguły', 'reguł']);
+  });
+
+  it('nowy etap przed zamknięciem okresu, przesuwanie bez etapów stałych, nazwy', () => {
+    const steps = [step('Import źródeł', { fixed: true }), step('Kontrole'), step('Zamknięcie okresu')];
+    expect(insertStep(steps, step('Zatwierdzenie'), a).index).toBe(2);
+    expect(insertStep(steps.slice(0, 2), step('Zamknięcie okresu'), a).index).toBe(2);
+    expect(canMove(steps, 1, -1)).toBe(false);
+    expect(canMove(steps, 1, 1)).toBe(true);
+    expect(nextName('Walidacja', ['walidacja', 'Walidacja 2'])).toBe('Walidacja 3');
+  });
+});

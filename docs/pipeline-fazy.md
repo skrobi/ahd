@@ -210,9 +210,10 @@ okresy 13–16 liczone jak 12. Wynik przypięcia pokazuje informacyjnie (bez wi�
 programu: plik, data raportu RABIT, import (w tym przebiegu albo wcześniejszy – import programu lub pełny import RABIT) i czy są nowe względem
 poprzedniego uruchomienia programu („bez zmian względem przebiegu … (te same dane)” / „nowe względem przebiegu …: pliki”) – `RunService.PinFiles`.
 
-**Definicja przebiegu (workflow).** Co dzieje się na którym etapie, określa szablon przebiegu – ekran Przebiegi (menu): w jednej
-kolumnie lista szablonów (startowe: „Wewnętrzny” – domyślny dla wszystkich typów, w tym SAC; „CAS” – domyślny dla CAS; „Utwórz
-szablony startowe”) i lista reguł walidacji (bez osobnego okna i zakładek). Etapy szablonu w kafelkach: klocki predefiniowane
+**Definicja przebiegu (workflow).** Co dzieje się na którym etapie, określa szablon przebiegu – ekran Przebiegi (menu; ekran webowy
+`#/runs` – `Modules/Runs/Services/RunTemplatesApi.cs`, metody `RunTemplates.*` i `RunRules.*`): zakładka Szablony – lista szablonów
+(startowe: „Wewnętrzny” – domyślny dla wszystkich typów, w tym SAC; „CAS” – domyślny dla CAS; „Utwórz szablony startowe”), edytor
+szablonu w oknie; zakładka Reguły walidacji (`#/runs/rules`) – lista reguł, edytor reguły w oknie. Etapy szablonu w kafelkach: klocki predefiniowane
 **Import źródeł** i **Przypięcie stanu** korzystają z konfiguracji programu (Źródła danych, Parametry programu) – zawsze etapy 1 i 2,
 bez zmian i przesuwania. Dalej etapy dokładane w edytorze: **etap walidacji** (tylko zaznaczanie reguł walidacji – lista z poziomem
 i użytymi tabelami, szukaj po nazwie albo tabeli; treść i poziom reguły – edytor reguł; bramka WARNING: „Potwierdzenie” – wstrzymuje
@@ -292,8 +293,8 @@ nazwami w nawiasach i komentarzami) – kontrola przy zapisie (słownik) i przed
 30 s, najwyżej 500 wierszy (więcej – WARNING „wynik obcięty”). Błąd zapytania w przebiegu – ERROR „Reguła niepoliczona” z treścią
 błędu SQL Server (linia w zapytaniu reguły); reguła z szablonu, której nie ma w słowniku – WARNING „niesprawdzona”.
 
-**Edytor reguł** (ekran Przebiegi, lista reguł pod szablonami): nazwa, poziom, aktywna, opis, pole SQL z listą tabel i kolumn obok,
-opis wyniku; „+ Nowa”, „Kopiuj”, „Usuń” (reguły zaznaczonej w szablonach nie można usunąć), „Odrzuć zmiany”, „Zapisz regułę” (cały
+**Edytor reguł** (ekran Przebiegi, zakładka Reguły walidacji, okno reguły): nazwa, poziom, aktywna, opis, pole SQL z listą tabel i kolumn obok (kontrola zapytania na bieżąco),
+opis wyniku; „Nowa reguła”, „Kopiuj”, „Usuń” (reguły zaznaczonej w szablonach nie można usunąć), „Anuluj” (odrzuca zmiany), „Zapisz regułę” (cały
 słownik z historią; pusty słownik – reguły startowe aplikacji, pierwszy zapis tworzy wszystkie wiersze). **Testuj na programie** –
 reguła (także niezapisana) na ostatnim uruchomieniu wybranego programu z przypiętymi danymi i poprzednim jak w przebiegu (okresy z dnia
 uruchomienia), bez zapisu wyników: tabela kolumn zwróconych przez SQL i opis wyniku; błąd SQL Server z numerem linii; nieznane kolumny

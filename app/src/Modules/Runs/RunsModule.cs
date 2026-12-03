@@ -8,11 +8,13 @@ using PzlEv.Shared.Models.Pipeline;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Dictionaries;
 using PzlEv.Shared.Utils.Ui.Modularity;
+using PzlEv.Shared.Utils.Ui.Web;
 
 namespace PzlEv.Modules.Runs;
 
 /// <summary>
-/// Przebiegi (F06): ekran Przebiegi – szablony przebiegów (etapy w kafelkach) i reguły walidacji w SQL (RunsView); przebieg programu
+/// Przebiegi (F06): ekran Przebiegi – szablony przebiegów (etapy w kafelkach) i reguły walidacji w SQL – ekran webowy (trasa „runs”,
+/// RunTemplatesApi); pzl-ev.json WebUi.LegacyScreens = [ "runs" ] – dotychczasowy ekran WPF (RunsView). Przebieg programu
 /// uruchamia i analizuje ekran programu – panel przebiegu (IRunPanels), przebieg w tle (IRunLauncher), okno „Zmiany ACWP” (IAcwpChanges).
 /// Kroki i etapy P3–P9, Z – do implementacji (F5–F9).
 /// </summary>
@@ -55,6 +57,8 @@ public sealed class RunsModule : IModule
     {
         var dictionaries = new DictionaryService(_dictionaries!, context.Services.Journal);
         var templates = new RunTemplateService(dictionaries, _store!);
-        return new RunsView { DataContext = new RunsViewModel(templates, _store!) };
+        if (context.Services.Config.Web.UsesLegacy(Key))
+            return new RunsView { DataContext = new RunsViewModel(templates, _store!) };
+        return WebScreen.Create(context, Key, "runs", new RunTemplatesApi(templates, _store!).Register);
     }
 }

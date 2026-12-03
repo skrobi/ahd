@@ -11,6 +11,7 @@ import { ProjectScreen } from './screens/projects/ProjectScreen';
 import { ProjectsScreen } from './screens/projects/ProjectsScreen';
 import { WizardScreen } from './screens/projects/wizard/WizardScreen';
 import { PreviewScreen } from './screens/preview/PreviewScreen';
+import { RunsScreen } from './screens/runs/RunsScreen';
 import { NotFound } from './screens/NotFound';
 import { ErrorBoundary, NotificationProvider } from './ui/components';
 
@@ -38,6 +39,8 @@ const routes: Route[] = [
   { pattern: '/projects/:code/dictionaries', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="dictionaries" /> },
   { pattern: '/projects/:code/configuration', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="configuration" /> },
   { pattern: '/projects/:code/run', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="run" /> },
+  { pattern: '/runs', render: () => <RunsScreen tab="templates" /> },
+  { pattern: '/runs/rules', render: () => <RunsScreen tab="rules" /> },
   { pattern: '/projects/:code/acwp', render: ({ code }) => <AcwpScreen code={code ?? ''} /> },
   { pattern: '/projects/:code/folders', render: ({ code }) => <ProjectScreen code={code ?? ''} tab="folders" /> },
   { pattern: '/preview', render: () => <PreviewScreen view="overview" /> },

@@ -11,7 +11,7 @@ export function SaveMessage({ result }: { result: ConfigSaveResult | string | nu
       {result.issues.length > 0 && (
         <ul className="adm-issues">
           {result.issues.map((i, k) => (
-            <li key={k}>{i.message}</li>
+            <li key={k}>{i.element ? `${i.element}: ` : ''}{i.message}{i.level === 'warning' ? ' (ostrzeżenie)' : ''}</li>
           ))}
         </ul>
       )}
