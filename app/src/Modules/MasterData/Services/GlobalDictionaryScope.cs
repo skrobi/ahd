@@ -6,7 +6,7 @@ using PzlEv.Shared.Utils.Web;
 namespace PzlEv.Modules.MasterData.Services;
 
 /// <summary>
-/// Słowniki globalne ekranu Słowniki (F03) dla ekranu webowego (DictionaryApi) – lista i operacje jak MasterDataViewModel:
+/// Słowniki globalne ekranu Słowniki (F03) dla ekranu webowego (DictionaryApi) – lista i operacje:
 /// słowniki z listy ekranu (bez ukrytych – formuły narzutów CAS, słowniki przebiegów edytuje inny ekran), zapis z walidacją,
 /// wymiana przez Excel. Parametr Project – zawsze pusty (słowniki programu – ekran programu).
 /// </summary>
@@ -51,7 +51,7 @@ public sealed class GlobalDictionaryScope(DictionaryService service, bool costEl
 
     public IReadOnlyList<DictionaryEntryRow> History(long rowId) => service.History(rowId);
 
-    /// <summary>Słowniki listy ekranu Słowniki (jak MasterDataViewModel.Dictionaries).</summary>
+    /// <summary>Słowniki listy ekranu Słowniki.</summary>
     public static IReadOnlyList<DictionarySpec> Specs { get; } = GlobalDictionaries.All.Where(spec => !spec.Hidden).ToList();
 
     /// <summary>Akcje szczególne słownika: hr – „Dodaj z HR”, actuals – „Uzupełnij z ACTUALS”, formulas – „Formuły narzutów”.</summary>

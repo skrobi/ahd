@@ -44,7 +44,6 @@ export function RunTab({ code }: { code: string }) {
     query.reload();
   });
   useBridgeEvent('Projects.RunFinished', (e) => e.code === code && query.reload());
-  useBridgeEvent('Screen.Activated', query.reload);
   // Przebieg trwa (także na innym komputerze) – odświeżanie co kilka sekund.
   useEffect(() => {
     if (!view?.running) return;

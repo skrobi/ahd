@@ -1,4 +1,4 @@
-import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
+import { useBridgeQuery } from '../../bridge/hooks';
 import { useUserSetting } from '../../settings/userSettings';
 import { Alert, Button, LoadingIndicator, PageHeader } from '../../ui/components';
 import { AttentionPanel } from './AttentionPanel';
@@ -7,12 +7,11 @@ import { PhaseCards } from './PhaseCards';
 import './dashboard.css';
 
 /**
- * Pulpit (F07) – ekran webowy modułu Dashboard. Dane: Dashboard.GetOverview (te same co ekran WPF); przejście z karty –
- * Shell.Navigate; „Rozwiązane” – Dashboard.ResolveProblem. Odświeżenie: przycisk i powrót na ekran (Screen.Activated).
+ * Pulpit (F07) – ekran webowy modułu Dashboard. Dane: Dashboard.GetOverview ; przejście z karty –
+ * openModule (powłoka webowa); „Rozwiązane” – Dashboard.ResolveProblem. Odświeżenie: przycisk i powrót na ekran z menu (montowany od nowa).
  */
 export function DashboardScreen() {
   const overview = useBridgeQuery('Dashboard.GetOverview');
-  useBridgeEvent('Screen.Activated', overview.reload);
   const data = overview.data;
   // Zwinięte panele – zapamiętane dla użytkownika (App.SaveSetting).
   const [cardsCollapsed, setCardsCollapsed] = useUserSetting('panels.cards.collapsed', false);

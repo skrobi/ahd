@@ -28,7 +28,7 @@ Każda reguła jest opisana w jednym dokumencie; pozostałe dokumenty do niego o
 | `docs/ev-obliczenia.md` | silnik EVM (kontrakt EVM): dane wejściowe, wskaźniki, poziomy agregacji, kwestie do ustalenia z Finansami |
 | `docs/uprawnienia.md` | konto AD, role, zakres danych (kontrakt RBAC) |
 | `docs/funkcjonalnosc.md` | użytkownicy, ekrany, funkcje, pliki generowane, scenariusze, zakres wersji |
-| `app/` | aplikacja PZL-EV (C#/.NET 10 + WPF): kod w strukturze modułów (`docs/architektura.md`, rozdz. 5.3), testy, budowa `build.cmd`; dane w bazie MS SQL (`app/pzl-ev.json`) |
+| `app/` | aplikacja PZL-EV (C#/.NET 10, WinForms + WebView2, ekrany React): kod w strukturze modułów (`docs/architektura.md`, rozdz. 5.3), testy, budowa `build.cmd`; dane w bazie MS SQL (`app/pzl-ev.json`) |
 | `tasks/` | plan budowy: fazy i zadania (kontrakt implementacyjny – `CLAUDE.md`, rozdz. 8) |
 | `tasks/audyt-2026-10-15.md` | raport audytu 2026-10-15: ustalenia, naprawy, rejestr decyzji do akceptacji (D1–D27) |
 | `sql/mssql/` | migracje bazy MS SQL (`NNN_*.sql`) – wbudowane w aplikację (`docs/architektura.md`, rozdz. 8) |

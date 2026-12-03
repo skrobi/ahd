@@ -10,7 +10,7 @@ using Xunit;
 
 namespace PzlEv.Tests.Projects;
 
-/// <summary>Programy jako ekran webowy: lista, ekran programu (przegląd, raporty, foldery), przejścia do stron WPF, wskaźniki i statusy.</summary>
+/// <summary>Programy jako ekran webowy: lista, ekran programu (przegląd, raporty, foldery), wskaźniki i statusy.</summary>
 public class ProjectsApiTests
 {
     private static readonly DateTimeOffset At = new(2026, 12, 2, 8, 0, 0, TimeSpan.FromHours(1));

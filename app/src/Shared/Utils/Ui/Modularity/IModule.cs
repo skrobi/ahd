@@ -1,6 +1,6 @@
-using System.Windows;
 using PzlEv.Shared.Models.Pipeline;
 using PzlEv.Shared.Utils.Data;
+using PzlEv.Shared.Utils.Web;
 
 namespace PzlEv.Shared.Utils.Ui.Modularity;
 
@@ -14,7 +14,7 @@ public interface IModule
     /// <summary>Klucz z ModuleKeys.</summary>
     string Key { get; }
 
-    /// <summary>Etykieta w menu; null – moduł bez własnego ekranu (jego etapy pokazuje ekran Przebiegu).</summary>
+    /// <summary>Etykieta w menu; null – moduł bez pozycji w menu (jego etapy pokazuje ekran Przebiegu).</summary>
     string? NavLabel { get; }
 
     /// <summary>Licznik przy pozycji menu (opcjonalny).</summary>
@@ -34,6 +34,14 @@ public interface IModule
     {
     }
 
-    /// <summary>Tworzy ekran modułu z ustawionym DataContext. Shell woła raz i przechowuje ekran.</summary>
-    FrameworkElement CreateView(ModuleContext context);
+    /// <summary>Trasa ekranu webowego modułu (app/web/src/App.tsx), np. "import"; null – moduł bez ekranu.</summary>
+    string? Route => null;
+
+    /// <summary>
+    /// Metody mostka ekranu modułu (docs/architektura.md, rozdz. 5.4) – powłoka woła raz, przy pierwszej wiadomości ekranu modułu;
+    /// metody wspólne (App.GetInfo, App.Log, App.GetSettings, App.SaveSetting) dodaje powłoka.
+    /// </summary>
+    void RegisterScreen(BridgeRouter router, ModuleContext context)
+    {
+    }
 }

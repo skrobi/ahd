@@ -6,10 +6,10 @@ using PzlEv.Shared.Utils.Web;
 namespace PzlEv.Modules.Cam.Services;
 
 /// <summary>
-/// Metody mostka ekranu webowego CAM – jak ekran WPF (CamViewModel): Cam.Get (CAM-owie, cykl), Cam.Load (WP CAM-a ze struktur programów
+/// Metody mostka ekranu webowego CAM (dawniej ekran WPF): Cam.Get (CAM-owie, cykl), Cam.Load (WP CAM-a ze struktur programów
 /// i lista zadań cyklu), Cam.Worklist (lista zadań od nowa – tylko estymacje), Cam.Results (wyniki EV w zakresie i walucie), Cam.Open
 /// (formularz WP), Cam.Calculate (wyliczenia formularza), Cam.Save (szkic albo wysyłka do Finansów), Cam.Progress (postęp estymacji
-/// wszystkich programów – raz na cykl, dalej „Odśwież”). WP wczytane dla CAM-a i otwarte estymacje trzyma ekran (jak ViewModel).
+/// wszystkich programów – raz na cykl, dalej „Odśwież”). WP wczytane dla CAM-a i otwarte estymacje trzyma ekran.
 /// Test – bez uprawnień (wybór CAM-a z listy).
 /// </summary>
 public sealed class CamApi(CamService service)
@@ -128,7 +128,7 @@ public sealed class CamApi(CamService service)
             CamScreen.ActualNote(wp), CamScreen.History(service.History(estimate)), CamScreen.Calculate(wp, estimate, false));
     }
 
-    /// <summary>Estymacja z wartości formularza (jak EstimateEditorViewModel.Current).</summary>
+    /// <summary>Estymacja z wartości formularza .</summary>
     public static CamEstimate Apply(CamEstimate estimate, CamDraft draft) => estimate with
     {
         ForecastStart = draft.ForecastStart,

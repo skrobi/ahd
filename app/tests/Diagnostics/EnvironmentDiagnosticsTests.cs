@@ -8,7 +8,7 @@ using Xunit;
 
 namespace PzlEv.Tests.Diagnostics;
 
-/// <summary>Diagnostyka (ekran webowy i WPF): środowisko z serwerem SQL, migracje (jedna naraz), PZLPROD.</summary>
+/// <summary>Diagnostyka (ekran webowy): środowisko z serwerem SQL, migracje (jedna naraz), PZLPROD.</summary>
 public class EnvironmentDiagnosticsTests
 {
     private static readonly SqlMigrations.Script First = new(1, "001_schemat.sql", "");

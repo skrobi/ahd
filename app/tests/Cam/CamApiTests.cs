@@ -10,7 +10,7 @@ using Xunit;
 
 namespace PzlEv.Tests.Cam;
 
-/// <summary>Ekran webowy CAM: teksty i wyliczenia wspólne z ekranem WPF (CamScreen) i metody Cam.* na bazie (lista zadań, formularz, zapis, wyniki, postęp).</summary>
+/// <summary>Ekran webowy CAM: teksty i wyliczenia (CamScreen) i metody Cam.* na bazie (lista zadań, formularz, zapis, wyniki, postęp).</summary>
 public sealed class CamApiTests : IDisposable
 {
     private readonly TestServices _services = new();
@@ -124,7 +124,8 @@ public sealed class CamApiTests : IDisposable
         Assert.Equal(2, results.GetProperty("data").GetProperty("rows").GetArrayLength());
 
         var progress = await Call(router, "Cam.Progress", """{"refresh":false}""");
-        Assert.Equal("Razem", progress.GetProperty("byProgram")[^1].GetProperty("name").GetString());
-        Assert.Equal(1, progress.GetProperty("byProgram")[^1].GetProperty("sent").GetInt32());
+        var total = progress.GetProperty("byProgram").EnumerateArray().Last();
+        Assert.Equal("Razem", total.GetProperty("name").GetString());
+        Assert.Equal(1, total.GetProperty("sent").GetInt32());
     }
 }

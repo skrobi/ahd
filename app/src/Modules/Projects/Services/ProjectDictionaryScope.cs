@@ -10,8 +10,8 @@ namespace PzlEv.Modules.Projects.Services;
 /// <summary>
 /// Słowniki programu dla ekranu webowego programu (DictionaryApi) – zakładki „Słowniki programu” (grupa dictionaries) i
 /// „Konfiguracja” (configuration: Źródła danych, Parametry programu). Odczyt, reguły programu (ProjectDictionaries.For
-/// z kontekstem: zakres nakładki, inne programy, osoby, WP), pozycje dziedziczone Cost Category i Excel – jak
-/// ProjectDetailViewModel.Dictionaries. Po zapisie – saved(kod programu, słownik), np. przebudowa tabeli struktury.
+/// z kontekstem: zakres nakładki, inne programy, osoby, WP), pozycje dziedziczone Cost Category i Excel.
+/// Po zapisie – saved(kod programu, słownik), np. przebudowa tabeli struktury.
 /// </summary>
 public sealed class ProjectDictionaryScope(ProjectService service, Action<string, string>? saved = null) : IDictionaryScope
 {
@@ -104,7 +104,7 @@ public sealed class ProjectDictionaryScope(ProjectService service, Action<string
 
     /// <summary>
     /// „Popraw w aplikacji” (kolumna Slownik wyniku reguły – nazwa, kod albo arkusz): słownik programu (zakładka Słowniki programu albo
-    /// Konfiguracja) albo globalny (ekran Słowniki) – jak ProjectDetailViewModel.OnFixRequested; nieznany – NotFound z podpowiedzią.
+    /// Konfiguracja) albo globalny (ekran Słowniki); nieznany – NotFound z podpowiedzią.
     /// </summary>
     public static FixTargetView FixTarget(string? dictionary)
     {

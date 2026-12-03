@@ -8,7 +8,7 @@ using Serilog;
 namespace PzlEv.Modules.Diagnostics.Services;
 
 /// <summary>
-/// Diagnostyka środowiska (ekran webowy i WPF): opis środowiska z wynikiem testu stosu (runtime, ścieżka uruchomienia, konto,
+/// Diagnostyka środowiska (ekran webowy): opis środowiska z wynikiem testu stosu (runtime, ścieżka uruchomienia, konto,
 /// pakiety), migracje bazy – stan skryptów sql/mssql i „Migracja” (wykonuje brakujące, wykonane pomija; jedna naraz) oraz
 /// sprawdzenie PZLPROD (liczba wierszy LOG.WBS i WBS_DIC, wartości znaczników aktywności Z_ACTIVE i LOEKZ).
 /// </summary>

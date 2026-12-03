@@ -11,7 +11,7 @@ namespace PzlEv.Shared.Utils.Dictionaries;
 /// <summary>
 /// Metody mostka tabeli słownika (docs/architektura.md, rozdz. 5.4; docs/slowniki.md, rozdz. 1) – wspólne dla ekranu Słowniki
 /// (słowniki globalne) i zakładek „Słowniki programu” / „Konfiguracja” ekranu programu; zakres (IDictionaryScope) wskazuje
-/// słowniki i ich reguły. Te same operacje co tabela WPF (DictionaryTableViewModel, MasterDataViewModel):
+/// słowniki i ich reguły. Operacje:
 /// <list type="bullet">
 /// <item>Dictionaries.List, Dictionaries.Get, Dictionaries.TakeOpen – lista i tabela (komórki jako tekst do edycji, problemy komórek, listy wyboru);</item>
 /// <item>Dictionaries.CheckCells – wpis do komórek: opis z listy zamieniony na wartość (np. imię i nazwisko → USRID) i problem
@@ -108,7 +108,7 @@ public sealed class DictionaryApi(IDictionaryScope scope, DictionaryUi? ui = nul
             var outcome = scope.ApplyFile(pending.Dictionary, pending.Project, pending.Preview);
             return Task.FromResult(Result(outcome, pending.Dictionary, pending.Project, pending.Preview.Working.Count));
         });
-        router.Register<DictionaryTokenRequest, bool>("Dictionaries.DiscardFile", (request, _) => Task.FromResult(_previews.TryRemove(request.Token ?? "", out _)));
+        router.Register<DictionaryTokenRequest, bool>("Dictionaries.DiscardFile", (request, _) => Task.FromResult(_previews.TryRemove(request.Token ?? "", out var _)));
     }
 
     /// <summary>
@@ -182,7 +182,7 @@ public sealed class DictionaryApi(IDictionaryScope scope, DictionaryUi? ui = nul
 
     // ---------- odwzorowanie na kontrakty ekranu (bez stanu – testy) ----------
 
-    /// <summary>Tabela jak DictionaryTableViewModel.Load: komórki – ValueFormat.Display, problemy komórek – DictionaryCells.Check.</summary>
+    /// <summary>Tabela: komórki – ValueFormat.Display, problemy komórek – DictionaryCells.Check.</summary>
     public static DictionaryTableView View(DictionaryTableData data, string? project)
     {
         var spec = data.Spec;
@@ -206,7 +206,7 @@ public sealed class DictionaryApi(IDictionaryScope scope, DictionaryUi? ui = nul
         spec.Columns.Select(c => new DictionaryColumnView(c.Name, c.Type, c.Key, c.Required || c.Key && !spec.EmptyKeyPartsAllowed, c.Choices, c.Lookup,
             DictionaryService.ColumnNote(spec, c))).ToList();
 
-    /// <summary>Wpis do komórek jak DictionaryTableViewModel.SetCells: wartość (DictionaryCells.Resolve) i problem komórki.</summary>
+    /// <summary>Wpis do komórek: wartość (DictionaryCells.Resolve) i problem komórki.</summary>
     public static IReadOnlyList<DictionaryCellResult> Check(DictionaryTableData data, IReadOnlyList<DictionaryCellInput> cells)
     {
         var spec = data.Spec;
@@ -240,7 +240,7 @@ public sealed class DictionaryApi(IDictionaryScope scope, DictionaryUi? ui = nul
         return new DictionaryIssueView(Level(issue.Level), issue.Message, issue.Element, row);
     }
 
-    /// <summary>Historia wiersza jak MasterDataViewModel.LoadHistory: od najnowszej wersji, wartości kolumn powiązanych – opis.</summary>
+    /// <summary>Historia wiersza: od najnowszej wersji, wartości kolumn powiązanych – opis.</summary>
     public static IReadOnlyList<DictionaryHistoryItem> History(DictionaryTableData data, IReadOnlyList<DictionaryEntryRow> versions)
     {
         var spec = data.Spec;

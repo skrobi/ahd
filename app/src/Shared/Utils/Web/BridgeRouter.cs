@@ -11,12 +11,13 @@ namespace PzlEv.Shared.Utils.Web;
 /// zarejestrowane tutaj przez moduł (biała lista „Obszar.Operacja”, np. Import.GetHistory) – nie ma dostępu do innych
 /// metod C#, SQL ani plików. Wiadomości to koperty JSON (tekst):
 /// <code>
-/// ekran → C#:  {"kind":"request","id":"r1","method":"Import.GetHistory","params":{…}}   {"kind":"cancel","id":"r1"}
+/// ekran → C#:  {"kind":"request","id":"r1","screen":"import","method":"Import.GetHistory","params":{…}}   {"kind":"cancel","id":"r1","screen":"import"}
 /// C# → ekran:  {"kind":"response","id":"r1","ok":true,"result":…}   {"kind":"response","id":"r1","ok":false,"error":{"code","message"}}
-///              {"kind":"event","event":"Import.Progress","payload":…}
+///              {"kind":"event","event":"Import.Progress","screen":"import","payload":…}
 /// </code>
+/// „screen” – klucz modułu: jedno okno z wieloma ekranami modułów, każdy moduł ma własny router (ScreenDispatcher).
 /// Metody działają poza wątkiem okna (Task.Run); każde wywołanie trafia do logu (metoda, czas, wynik – bez treści parametrów).
-/// Niezależny od WPF i WebView2 – host (Shared/Utils/Ui/Web) tylko przekazuje tekst.
+/// Niezależny od okna i WebView2 – host (Shared/Utils/Ui/Web) tylko przekazuje tekst.
 /// </summary>
 public sealed partial class BridgeRouter(string screen)
 {
@@ -74,7 +75,7 @@ public sealed partial class BridgeRouter(string screen)
             _log.Debug("Bridge {Screen}: zdarzenie {Event} pominięte – ekran niepodłączony", Screen, eventName);
             return;
         }
-        send(JsonSerializer.Serialize(new { kind = "event", @event = eventName, payload }, BridgeJson.Options));
+        send(JsonSerializer.Serialize(new { kind = "event", @event = eventName, screen = Screen, payload }, BridgeJson.Options));
     }
 
     /// <summary>

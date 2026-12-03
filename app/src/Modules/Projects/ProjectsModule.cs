@@ -1,17 +1,15 @@
-using System.Windows;
 using PzlEv.Modules.Projects.Data;
 using PzlEv.Modules.Projects.Models;
 using PzlEv.Modules.Projects.Services;
-using PzlEv.Modules.Projects.ViewModels;
-using PzlEv.Modules.Projects.Views;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Models.Db;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Data.Sql;
 using PzlEv.Shared.Utils.Dictionaries;
+using PzlEv.Shared.Utils.Ui;
 using PzlEv.Shared.Utils.Ui.Dialogs;
 using PzlEv.Shared.Utils.Ui.Modularity;
-using PzlEv.Shared.Utils.Ui.Web;
+using PzlEv.Shared.Utils.Web;
 
 namespace PzlEv.Modules.Projects;
 
@@ -48,15 +46,13 @@ public sealed class ProjectsModule : IModule
 
     /// <summary>
     /// Lista programów i ekran programu (zakładki Wskaźniki, Struktura, Raporty, Słowniki programu, Konfiguracja, Przebieg, Foldery)
-    /// i kreator (/projects/new) – ekran webowy (React, trasy „projects”, „projects/&lt;kod&gt;”). pzl-ev.json WebUi.LegacyScreens =
-    /// [ "projects" ] – całość WPF (do usunięcia razem z ekranami WPF).
+    /// i kreator (/projects/new) – ekran webowy (React, trasy „projects”, „projects/&lt;kod&gt;”).
     /// </summary>
-    public FrameworkElement CreateView(ModuleContext context)
+    public string? Route => "projects";
+
+    public void RegisterScreen(BridgeRouter router, ModuleContext context)
     {
         var service = _service!;
-        if (context.Services.Config.Web.UsesLegacy(Key))
-            return new ProjectsView { DataContext = new ProjectsViewModel(service, new FileDialogs(), context.Navigator) };
-
         var dialogs = new FileDialogs();
         var overview = new ProjectOverviewService(service);
         var api = new ProjectsApi(
@@ -78,11 +74,10 @@ public sealed class ProjectsModule : IModule
                 if (service.Runs is { } runs)
                     runs.Finished += handler;
             });
-        var dispatcher = Application.Current.Dispatcher;
         var structure = new StructureApi(service, new StructureUi(
-            (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
-            title => dispatcher.Invoke(() => dialogs.OpenExcel(title)),
-            import => dispatcher.InvokeAsync(import.SignIn).Task.Unwrap()));
+            (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)),
+            title => UiThread.Invoke(() => dialogs.OpenExcel(title)),
+            import => UiThread.InvokeAsync(import.SignIn)));
         var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe, service.ValidateObjectives, (code, tree) =>
         {
             var saved = service.SaveObjectives(code, tree);
@@ -91,36 +86,32 @@ public sealed class ProjectsModule : IModule
             return saved;
         });
         // Kreator programu (/projects/new).
-        var wizard = new WizardApi(service, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)), title => dispatcher.Invoke(() => dialogs.OpenExcel(title)));
-        var run = new RunApi(() => service.Runs, start => dispatcher.InvokeAsync(start).Task.Unwrap());
+        var wizard = new WizardApi(service, (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)), title => UiThread.Invoke(() => dialogs.OpenExcel(title)));
+        var run = new RunApi(() => service.Runs, start => UiThread.InvokeAsync(start));
         // Zakładki „Słowniki programu” i „Konfiguracja”: tabela słownika (DictionaryApi), po zapisie – przebudowa tabeli struktury.
         var dictionaryScope = new ProjectDictionaryScope(service, (code, _) => structure.Invalidate(code));
         var dictionaries = new DictionaryApi(dictionaryScope, new DictionaryUi(
-            (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)),
-            title => dispatcher.Invoke(() => dialogs.OpenExcel(title))));
-        var web = WebScreen.Create(context, Key, "projects", router =>
-        {
-            api.Register(router);
-            run.Register(router);
-            structure.Register(router);
-            structure.RegisterFiles(router);
-            objectives.Register(router);
-            wizard.Register(router);
-            dictionaries.Register(router);
-            dictionaryScope.Register(router);
-            // „Zmiany ACWP” (/projects/<kod>/acwp) – mostek modułu Przebiegi.
-            service.AcwpChanges?.Register(router, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)));
-            // Szczegóły przebiegu zakładki Przebieg (Runs.*) – mostek modułu Przebiegi.
-            service.RunPanels?.Register(router, (title, file) => dispatcher.Invoke(() => dialogs.SaveExcel(title, file)), start => dispatcher.InvokeAsync(start).Task.Unwrap());
-        });
-        return web;
+            (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)),
+            title => UiThread.Invoke(() => dialogs.OpenExcel(title))));
+        api.Register(router);
+        run.Register(router);
+        structure.Register(router);
+        structure.RegisterFiles(router);
+        objectives.Register(router);
+        wizard.Register(router);
+        dictionaries.Register(router);
+        dictionaryScope.Register(router);
+        // „Zmiany ACWP” (/projects/<kod>/acwp) – mostek modułu Przebiegi.
+        service.AcwpChanges?.Register(router, (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)));
+        // Szczegóły przebiegu zakładki Przebieg (Runs.*) – mostek modułu Przebiegi.
+        service.RunPanels?.Register(router, (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)), start => UiThread.InvokeAsync(start));
     }
 
-    /// <summary>Raport do Excela z ekranu webowego programu: okno zapisu pliku (wątek okna), zapis w tle – jak zakładka Raporty WPF.</summary>
+    /// <summary>Raport do Excela z ekranu webowego programu: okno zapisu pliku (wątek okna), zapis w tle .</summary>
     private static ProjectActionResult ExportReport(ProjectService service, FileDialogs dialogs, string code, string report)
     {
         var cas = report == "casCosts";
-        var path = Application.Current.Dispatcher.Invoke(() =>
+        var path = UiThread.Invoke(() =>
             dialogs.SaveExcel(cas ? "Raport kosztów CES" : "Raport kosztów programu", cas ? $"{code}_koszty_CES.xlsx" : $"{code}_koszty.xlsx"));
         if (path is null)
             return new ProjectActionResult(false, "Anulowano – raport nie został zapisany.");

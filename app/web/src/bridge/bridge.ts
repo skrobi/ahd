@@ -22,17 +22,30 @@ type CallArgs<M extends MethodName> = ParamsOf<M> extends void
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 
+/** Ekran powłoki (menu modułów, metody Shell.*) – ScreenDispatcher.ShellScreen w C#. */
+export const SHELL_SCREEN = 'shell';
+
 /**
  * Klient mostka: wywołania metod C# (biała lista – contracts.ts) i zdarzenia z C#. Każde wywołanie ma identyfikator,
  * limit czasu i może być anulowane. Błędy wywołań trafiają do logu aplikacji (App.Log) – patrz logError.
+ * screen – moduł aktywnego ekranu (powłoka, src/shell/modules.ts): wywołanie trafia do jego metod w C# (Shell.* – do powłoki),
+ * zdarzenie modułu – tylko do ekranu tego modułu. Bez screen (testy) – koperty bez klucza modułu.
  */
 export class Bridge {
   private sequence = 0;
   private readonly pending = new Map<string, Pending>();
   private readonly listeners = new Map<string, Set<(payload: unknown) => void>>();
 
-  constructor(private readonly transport: Transport) {
+  constructor(
+    private readonly transport: Transport,
+    private readonly screen?: () => string,
+  ) {
     transport.subscribe((message) => this.receive(message));
+  }
+
+  private screenFor(method: string): string | undefined {
+    if (!this.screen) return undefined;
+    return method.startsWith('Shell.') ? SHELL_SCREEN : this.screen();
   }
 
   get transportName(): string {
@@ -41,17 +54,18 @@ export class Bridge {
 
   call<M extends MethodName>(method: M, ...[params, options]: CallArgs<M>): Promise<ResultOf<M>> {
     const id = `r${++this.sequence}`;
+    const screen = this.screenFor(method);
     const signal = options?.signal;
     if (signal?.aborted) return Promise.reject(new BridgeError(ErrorCodes.Cancelled, 'Anulowano', method));
 
     return new Promise<ResultOf<M>>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.settle(id)?.reject(new BridgeError(ErrorCodes.Timeout, `Brak odpowiedzi aplikacji (${method})`, method));
-        this.post({ kind: 'cancel', id });
+        this.post(screen ? { kind: 'cancel', id, screen } : { kind: 'cancel', id });
       }, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       const onAbort = () => {
         this.settle(id)?.reject(new BridgeError(ErrorCodes.Cancelled, 'Anulowano', method));
-        this.post({ kind: 'cancel', id });
+        this.post(screen ? { kind: 'cancel', id, screen } : { kind: 'cancel', id });
       };
       signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -65,7 +79,7 @@ export class Bridge {
           signal?.removeEventListener('abort', onAbort);
         },
       });
-      this.post({ kind: 'request', id, method, params: params ?? null });
+      this.post(screen ? { kind: 'request', id, screen, method, params: params ?? null } : { kind: 'request', id, method, params: params ?? null });
     });
   }
 
@@ -104,6 +118,8 @@ export class Bridge {
       return;
     }
     if (message.kind === 'event') {
+      // Zdarzenie innego modułu niż aktywny ekran (np. zakończony przebieg, gdy otwarty jest Pulpit) – ekran odświeży się po wejściu.
+      if (this.screen && message.screen && message.screen !== SHELL_SCREEN && message.screen !== this.screen()) return;
       this.listeners.get(message.event)?.forEach((listener) => {
         try {
           listener(message.payload);

@@ -89,3 +89,30 @@ describe('Bridge', () => {
     void call.catch(() => undefined);
   });
 });
+
+describe('Bridge – moduł ekranu', () => {
+  it('wywołanie i anulowanie niosą klucz aktywnego modułu, Shell.* – powłokę', () => {
+    const { transport, sent } = fakeTransport();
+    let active = 'projects';
+    const bridge = new Bridge(transport, () => active);
+    const controller = new AbortController();
+    void bridge.call('Projects.GetList', undefined, { signal: controller.signal }).catch(() => undefined);
+    active = 'cam';
+    controller.abort();
+    void bridge.call('Shell.GetMenu').catch(() => undefined);
+    expect(sent[0]).toMatchObject({ kind: 'request', screen: 'projects', method: 'Projects.GetList' });
+    expect(sent[1]).toEqual({ kind: 'cancel', id: 'r1', screen: 'projects' });
+    expect(sent[2]).toMatchObject({ kind: 'request', screen: 'shell', method: 'Shell.GetMenu' });
+  });
+
+  it('zdarzenie innego modułu nie trafia do aktywnego ekranu', () => {
+    const { transport, reply } = fakeTransport();
+    const bridge = new Bridge(transport, () => 'dashboard');
+    const seen: string[] = [];
+    bridge.on('Projects.RunFinished', (p) => seen.push(p.code));
+    reply({ kind: 'event', event: 'Projects.RunFinished', screen: 'projects', payload: { code: 'projects' } });
+    reply({ kind: 'event', event: 'Projects.RunFinished', screen: 'dashboard', payload: { code: 'dashboard' } });
+    reply({ kind: 'event', event: 'Projects.RunFinished', payload: { code: 'atrapa' } });
+    expect(seen).toEqual(['dashboard', 'atrapa']);
+  });
+});

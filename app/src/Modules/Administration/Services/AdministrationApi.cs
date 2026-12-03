@@ -9,8 +9,8 @@ using Serilog;
 namespace PzlEv.Modules.Administration.Services;
 
 /// <summary>
-/// Metody mostka ekranu webowego Administracja (F08; docs/zrodla-danych.md, rozdz. 2–3) – jak ekran WPF (AdministrationViewModel,
-/// ParserEditorViewModel): Admin.Get (definicje, lokalizacje, parsery), Admin.DefinitionHistory, Admin.SaveDefinition,
+/// Metody mostka ekranu webowego Administracja (F08; docs/zrodla-danych.md, rozdz. 2–3) –
+/// Admin.Get (definicje, lokalizacje, parsery), Admin.DefinitionHistory, Admin.SaveDefinition,
 /// Admin.DeleteDefinition, Admin.SaveLocation, Admin.DeleteLocation, Admin.ParserHistory, Admin.SaveParser, Admin.DeleteParser, Admin.ColumnsFromFile (okno pliku otwiera C#;
 /// ekran dostaje tylko pola i przykłady). Walidacja, konflikty wersji i dziennik – SourceConfigService.
 /// </summary>
@@ -65,7 +65,7 @@ public sealed class AdministrationApi(SourceConfigService service, Func<string, 
     private static ParserInput Parser(AdminParserRequest r) =>
         new(r.ParserId, r.Version, r.Code ?? "", r.Name ?? "", (r.Fields ?? []).Select(Field).ToList(), r.Active);
 
-    /// <summary>Pole z ekranu (jak ParserFieldRowViewModel.ToField): pusta długość – null, nie-liczba – -1 (błąd walidacji).</summary>
+    /// <summary>Pole z ekranu: pusta długość – null, nie-liczba – -1 (błąd walidacji).</summary>
     public static ParserField Field(ParserFieldInput f)
     {
         var column = f.Column ?? "";

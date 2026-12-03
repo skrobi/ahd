@@ -3,8 +3,8 @@ import { buildHref, matchPath, parseHash } from './match';
 
 /**
  * Nawigacja wewnątrz ekranu webowego: adres w części „#” (bez serwera HTTP – zasoby z exe). Ekran modułu ma trasę
- * główną (np. #/import), widoki ekranu – podtrasy (#/import/history/42). Przejście do innego modułu (także starego
- * ekranu WPF) – Shell.Navigate przez mostek, nie przez router.
+ * główną (np. #/import), widoki ekranu – podtrasy (#/import/history/42). Przejście do innego modułu – powłoka
+ * webowa (shell/modules.ts, openModule): ten sam router, adres pierwszego członu = trasa modułu.
  */
 export type Route = { pattern: string; render: (params: Record<string, string>) => ReactNode };
 

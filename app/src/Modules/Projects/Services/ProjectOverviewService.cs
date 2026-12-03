@@ -8,7 +8,7 @@ namespace PzlEv.Modules.Projects.Services;
 
 /// <summary>
 /// Przegląd programu dla ekranu webowego (Projects.GetOverview) – te same odczyty co ekran WPF przy otwarciu programu
-/// (StructureSession – jak ProjectDetailViewModel.Reload) → podsumowanie struktury i wskaźniki (ProjectIndicators). Błąd kosztów, produkcji albo dat ACTUALS – opis w statusie, przegląd działa dalej (jak ekran WPF).
+/// (StructureSession) → podsumowanie struktury i wskaźniki (ProjectIndicators). Błąd kosztów, produkcji albo dat ACTUALS – opis w statusie, przegląd działa dalej.
 /// </summary>
 public sealed class ProjectOverviewService(ProjectService service)
 {

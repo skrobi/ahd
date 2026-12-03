@@ -1,7 +1,7 @@
 namespace PzlEv.Shared.Models;
 
 /// <summary>
-/// Klucze modułów – jedyny sposób, w jaki moduł wskazuje inny moduł (nawigacja przez INavigator).
+/// Klucze modułów – jedyny sposób, w jaki moduł wskazuje inny moduł (przejście – trasa modułu w powłoce webowej).
 /// Moduły nie odwołują się do swoich typów nawzajem (docs/architektura.md, rozdz. 5.3).
 /// </summary>
 public static class ModuleKeys

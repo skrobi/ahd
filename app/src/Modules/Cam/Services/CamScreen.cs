@@ -43,7 +43,7 @@ public sealed record CamEditorCalc(IReadOnlyList<CamYearCost> HourCosts, IReadOn
     string JustificationLabel, string Errors);
 
 /// <summary>
-/// Teksty i wyliczenia ekranu CAM wspólne dla ekranu webowego (CamApi) i ekranu WPF (CamViewModel): lista zadań, postęp estymacji,
+/// Teksty i wyliczenia ekranu webowego CAM (CamApi): lista zadań, postęp estymacji,
 /// wyniki EV, formularz estymacji WP (docs/funkcjonalnosc.md, moduł CAM).
 /// </summary>
 public static class CamScreen

@@ -17,9 +17,6 @@ public sealed record AcwpChangesRequest(string Project, string? Kind = null, IRe
 /// </summary>
 public interface IAcwpChanges
 {
-    /// <summary>Okno WPF (ekran programu WPF – tylko WebUi.LegacyScreens = [ "projects" ]).</summary>
-    void Show(AcwpChangesRequest request);
-
     /// <summary>Metody Acwp.* ekranu webowego „Zmiany ACWP” (trasa /projects/&lt;kod&gt;/acwp); saveExcel – okno zapisu pliku (tytuł, nazwa).</summary>
     void Register(BridgeRouter router, Func<string, string, string?> saveExcel);
 }

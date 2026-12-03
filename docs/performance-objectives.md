@@ -49,7 +49,7 @@ Powiązane: `docs/funkcjonalnosc.md` (F01 – kreator projektu), `docs/zrodla-da
     (elementy o tym samym `WBS element` zachowują identyfikator i historię; węzły wirtualne i ręczne zmiany nie są
     przenoszone). Zapis „Zapisz Performance Objectives” tworzy nowe wersje zmienionych węzłów, „Anuluj” odrzuca zmiany.
     Tabela edytora na ekranie projektu sięga do dołu okna (jak tabela struktury); w kreatorze – stała wysokość;
-  - w tabeli struktury zmienia się nazwę węzła i `Legacy WBS` (zapis od razu, z historią) – ekran WPF; na ekranie
+  - w tabeli struktury zmienia się nazwę węzła i `Legacy WBS` – na ekranie
     webowym (rozdz. 4.2a) nazwa i P1S węzła są częścią zmian drzewa i zapisują się przyciskiem „Zapisz strukturę”.
 - **Element CES należy do co najwyżej jednej nakładki** (jednego projektu) – element z nakładki innego projektu
   jest odrzucany przy wczytaniu i zapisie (ERROR z kodem projektu, który go ma).
@@ -264,7 +264,7 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
 - **Dane** – `Projects.GetStructure {code, refresh}` (`StructureApi`, `StructureSession` – odczyt słowników, kosztów
   i P1S jak dotąd, pamiętany do zapisu albo „Odśwież P1S i koszty”): wiersze z listą kolumn edytowalnych w wierszu,
   kolumny i grupy, listy CAM / Cost Category / MPK, węzły nakładki.
-- **Komórki zapisują się od razu** (`Projects.SaveStructureCells` – te same reguły i zapis co ekran WPF,
+- **Komórki zapisują się od razu** (`Projects.SaveStructureCells` – reguły i zapis
   `ProjectService.SaveStructureEdits`); po zapisie – przeliczona tabela. Edycja: dwuklik, F2, Enter albo pisanie;
   listy z wyszukiwaniem (CAM, kategoria, MPK); WP – spacja albo klik (odznaczenie WP z budżetem – potwierdzenie);
   zaznaczenie zakresu (Shift, mysz), Ctrl+C / Ctrl+V (TSV – z Excela), Ctrl+D (wypełnij w dół), Delete (wyczyść);

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Bridge, logError, setBridge } from './bridge/bridge';
 import { webViewTransport } from './bridge/transport';
-import { loadUserSettings } from './settings/userSettings';
+import { activeScreen, startTracking } from './shell/modules';
 import './ui/styles.css';
 
 async function start() {
@@ -18,8 +18,8 @@ async function start() {
     root.render(<p style={{ padding: 24 }}>Ten ekran działa tylko w aplikacji PZL-EV.</p>);
     return;
   }
-  setBridge(new Bridge(transport));
-  await loadUserSettings();
+  startTracking();
+  setBridge(new Bridge(transport, activeScreen));
   window.addEventListener('error', (event) => logError('Błąd JavaScript', event.error ?? event.message));
   window.addEventListener('unhandledrejection', (event) => logError('Nieobsłużony błąd', event.reason));
   root.render(

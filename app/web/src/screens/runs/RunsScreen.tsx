@@ -1,4 +1,4 @@
-import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
+import { useBridgeQuery } from '../../bridge/hooks';
 import { Alert, Button, LoadingIndicator, PageHeader, Sidebar, type SidebarItem } from '../../ui/components';
 import { RulesView } from './RulesView';
 import { TemplatesView } from './TemplatesView';
@@ -13,7 +13,6 @@ export type RunsTab = 'templates' | 'rules';
  */
 export function RunsScreen({ tab }: { tab: RunsTab }) {
   const q = useBridgeQuery('RunTemplates.Get');
-  useBridgeEvent('Screen.Activated', q.reload);
   const items: SidebarItem[] = [
     { key: 'templates', label: 'Szablony', to: '/runs', icon: 'layers', badge: q.data?.templates.length },
     { key: 'rules', label: 'Reguły walidacji', to: '/runs/rules', icon: 'check', badge: q.data?.rules.length },

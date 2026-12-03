@@ -22,7 +22,6 @@ export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'dictionaries'
  */
 export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) {
   const overview = useBridgeQuery('Projects.GetOverview', { code });
-  useBridgeEvent('Screen.Activated', overview.reload);
   useBridgeEvent('Projects.RunFinished', (e) => e.code === code && overview.reload());
   const data = overview.data;
   const base = `/projects/${encodeURIComponent(code)}`;

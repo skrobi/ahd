@@ -7,7 +7,7 @@ export type DashboardCard = {
   code: string;
   tag: string;
   subtitle: string;
-  /** Moduł otwierany kliknięciem (Shell.Navigate); null – karta bez przejścia. */
+  /** Moduł otwierany kliknięciem (openModule w powłoce webowej); null – karta bez przejścia. */
   moduleKey: string | null;
   tone: DashboardTone;
   pills: DashboardPill[];

@@ -52,19 +52,19 @@ public static partial class AppConfigLoader
         }
     }
 
-    /// <summary>Sekcja WebUi (ekrany webowe): LegacyScreens, DevServerUrl (tylko http://localhost…), DevTools.</summary>
+    /// <summary>
+    /// Sekcja WebUi (ekrany webowe): DevServerUrl (tylko http://localhost…), DevTools. Dawny klucz LegacyScreens
+    /// (ekrany WPF, usunięte) – pomijany.
+    /// </summary>
     private static WebUiSettings ReadWebUi(JsonElement section, string at)
     {
-        var legacy = section.TryGetProperty("LegacyScreens", out var list) && list.ValueKind == JsonValueKind.Array
-            ? list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Trim()).Where(s => s.Length > 0).ToList()
-            : [];
         var devServer = Text(section, "DevServerUrl");
         // Serwer programisty – wyłącznie lokalny; adres spoza komputera nie może podać ekranów z dostępem do mostka.
         if (devServer is not null && (!Uri.TryCreate(devServer, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttp
                                       || !(uri.IsLoopback || uri.Host == "localhost")))
             throw new InvalidOperationException($"{at}.DevServerUrl = '{devServer}' – dozwolony tylko adres lokalny, np. http://localhost:5173");
         var devTools = section.TryGetProperty("DevTools", out var d) && d.ValueKind == JsonValueKind.True;
-        return new WebUiSettings(legacy, devServer, devTools);
+        return new WebUiSettings(devServer, devTools);
     }
 
     /// <summary>Sekcja połączenia; tablePrefix: false – tabele bez sygnatury (PZLPROD: [LOG].[WBS]).</summary>

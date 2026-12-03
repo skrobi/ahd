@@ -14,7 +14,7 @@ public static class FileDecisions
 
     /// <summary>
     /// Kontrola problemu pliku nierozpoznanego (nazwa nie pasuje do maski żadnej definicji źródła) – meta.Problem.Check.
-    /// Ekran webowy Import i Pulpit (WPF i webowy) takich problemów nie pokazują.
+    /// Ekran webowy Import i Pulpit takich problemów nie pokazują.
     /// </summary>
     public const string UnrecognizedCheck = "plik nierozpoznany";
 }

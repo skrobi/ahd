@@ -15,8 +15,7 @@ public sealed record DictionaryTableData(
 /// <summary>
 /// Zakres słowników ekranu webowego (DictionaryApi): słowniki globalne (ekran Słowniki) albo słowniki programu (ekran
 /// programu – reguły programu, pozycje dziedziczone Cost Category). Zakres sprawdza parametry: nieznany słownik albo
-/// program – BridgeException (InvalidParams / NotFound). Operacje jak dotychczasowe ekrany WPF (MasterDataViewModel,
-/// ProjectDetailViewModel.Dictionaries) – ten sam DictionaryService.
+/// program – BridgeException (InvalidParams / NotFound). Operacje – DictionaryService.
 /// </summary>
 public interface IDictionaryScope
 {

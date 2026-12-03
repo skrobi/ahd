@@ -27,7 +27,7 @@ public sealed record RunRuleResultView(string Name, CheckLevel Level, string Lev
 {
     public string CountText => Problems == 0 ? "" : Problems.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>Kolor poziomu (LevelBrushConverter): crit, warn, info, ok.</summary>
+    /// <summary>Kolor poziomu (pigułka ekranu webowego): crit, warn, info, ok.</summary>
     public string Tone => Level switch { CheckLevel.Error => "crit", CheckLevel.Warning => "warn", _ => LevelText == "INFO" ? "info" : "ok" };
 }
 

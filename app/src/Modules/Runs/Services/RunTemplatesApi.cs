@@ -8,7 +8,7 @@ using PzlEv.Shared.Utils.Web;
 namespace PzlEv.Modules.Runs.Services;
 
 /// <summary>
-/// Metody mostka ekranu webowego Przebiegi (docs/pipeline-fazy.md, rozdz. 4.1) – jak ekran WPF (RunsViewModel): RunTemplates.Get (szablony,
+/// Metody mostka ekranu webowego Przebiegi (docs/pipeline-fazy.md, rozdz. 4.1): RunTemplates.Get (szablony,
 /// reguły, programy do testu, klocki), RunTemplates.Save, RunTemplates.Delete, RunTemplates.CreateStarters, RunRules.Check (kontrola
 /// zapytania przy edycji), RunRules.Save, RunRules.Delete, RunRules.Test. Zapis, historia i walidacja – RunTemplateService.
 /// </summary>
@@ -87,7 +87,7 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
     }
 
     /// <summary>
-    /// Etap z kafelka (jak RunStepTileViewModel.ToStep): bramka WARNING tylko w walidacji (Łączenie źródeł – potwierdzenie, inne – informacja),
+    /// Etap z kafelka: bramka WARNING tylko w walidacji (Łączenie źródeł – potwierdzenie, inne – informacja),
     /// klocki zatwierdzeń zawsze z zatwierdzeniem, reguły tylko w walidacji, warunek – Zatwierdzenie ETC (Zamknięcie okresu – przebieg zamykający).
     /// </summary>
     public static RunStepDefinition Step(RunStepInput s, int no)
@@ -174,11 +174,11 @@ public sealed class RunTemplatesApi(RunTemplateService service, IRunStore store)
     private static RunRule Rule(RunRuleInput r) =>
         new((r.Name ?? "").Trim(), RunRules.LevelOf(r.Level) ?? CheckLevel.Warning, r.IsActive, (r.Sql ?? "").Trim(), Blank(r.ResultTemplate), Blank(r.Description));
 
-    private static RunRuleView View(RunRule r)
+    private static RunRuleEditView View(RunRule r)
     {
         var input = new RunRuleInput(r.Name, RunRules.LevelText(r.Level), r.IsActive, r.Sql, r.ResultTemplate, r.Description);
         var check = Check(input);
-        return new RunRuleView(r.Name, RunRules.LevelText(r.Level), r.IsActive, r.Sql, r.ResultTemplate ?? "", r.Description ?? "", check.Tables, check.Error);
+        return new RunRuleEditView(r.Name, RunRules.LevelText(r.Level), r.IsActive, r.Sql, r.ResultTemplate ?? "", r.Description ?? "", check.Tables, check.Error);
     }
 
     private static RunStepView View(RunStepDefinition s) =>

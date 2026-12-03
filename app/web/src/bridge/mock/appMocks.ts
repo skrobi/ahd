@@ -1,6 +1,6 @@
 import type { MockHandler } from './mockTransport';
 
-// Ustawienia w atrapie – w pamięci przeglądarki (localStorage, gdy dostępny).
+// Ustawienia w atrapie – w pamięci przeglądarki (localStorage, gdy dostępny), wspólne dla modułów.
 const SETTINGS = 'pzl-ev-podglad-ustawienia';
 function loadSettings(): Record<string, unknown> {
   try {
@@ -35,9 +35,22 @@ export const appMocks: Record<string, MockHandler> = {
     }
     return true;
   },
-  'Shell.Navigate': (params) => {
-    const { moduleKey } = params as { moduleKey: string };
-    window.alert(`PZL-EV.exe przeszłoby do ekranu „${moduleKey}” (w przeglądarce – tylko komunikat).`);
-    return true;
-  },
+  // Menu jak Shell/ModuleCatalog.cs (moduły z ekranem).
+  'Shell.GetMenu': () => ({
+    environment: 'TEST',
+    user: 'PZL\\programista',
+    appVersion: '0.66.0-dev',
+    database: 'Baza: atrapa – dane testowe',
+    modules: [
+      { key: 'dashboard', label: 'Pulpit', badge: null, route: 'dashboard' },
+      { key: 'import', label: 'Import RABIT', badge: null, route: 'import' },
+      { key: 'projects', label: 'Programy', badge: null, route: 'projects' },
+      { key: 'cam', label: 'CAM', badge: null, route: 'cam' },
+      { key: 'runs', label: 'Przebiegi', badge: null, route: 'runs' },
+      { key: 'master-data', label: 'Słowniki', badge: null, route: 'dictionaries' },
+      { key: 'administration', label: 'Administracja', badge: null, route: 'administration' },
+      { key: 'diagnostics', label: 'Diagnostyka', badge: null, route: 'diagnostics' },
+      { key: 'web-preview', label: 'Nowy interfejs', badge: null, route: 'preview' },
+    ],
+  }),
 };

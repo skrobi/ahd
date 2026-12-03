@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { bridge } from '../../bridge/bridge';
 import type { AdminView, ConfigSaveResult, DefinitionInput, LocationInput, SourceDefinition, SourceLocation } from '../../bridge/contracts/administration';
-import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
+import { useBridgeQuery } from '../../bridge/hooks';
 import { Alert, Button, DataTable, LoadingIndicator, Modal, PageHeader, Sidebar, type Column, type SidebarItem } from '../../ui/components';
 import { formatDateTime } from '../../ui/format';
 import { ParsersView } from './ParsersView';
@@ -17,7 +17,6 @@ export type AdministrationTab = 'definitions' | 'parsers' | 'locations';
  */
 export function AdministrationScreen({ tab }: { tab: AdministrationTab }) {
   const q = useBridgeQuery('Admin.Get');
-  useBridgeEvent('Screen.Activated', q.reload);
   const items: SidebarItem[] = [
     { key: 'definitions', label: 'Definicje źródeł', to: '/administration', icon: 'file' },
     { key: 'parsers', label: 'Parsery', to: '/administration/parsers', icon: 'layers' },

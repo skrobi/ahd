@@ -7,7 +7,7 @@ using PzlEv.Shared.Utils.Web;
 namespace PzlEv.Modules.MasterData.Services;
 
 /// <summary>
-/// Metody mostka ekranu webowego Słowniki poza tabelą słownika (DictionaryApi) – akcje szczególne jak MasterDataViewModel:
+/// Metody mostka ekranu webowego Słowniki poza tabelą słownika (DictionaryApi) – akcje szczególne:
 /// <list type="bullet">
 /// <item>Dictionaries.SearchPersons / AddPersons – „Dodaj z HR” (słownik Osoby): szukanie pracowników PZLHRPROD, wybrane osoby
 /// trafiają do podglądu jak przy wczytaniu z Excela (same nowe osoby, nic nie jest zmieniane ani usuwane);</item>

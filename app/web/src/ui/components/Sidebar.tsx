@@ -1,11 +1,11 @@
 import { buildHref } from '../../router/match';
 import { Icon, type IconName } from '../icons';
 
-/** to – podtrasa; onSelect – akcja zamiast przejścia (np. otwarcie dotychczasowego ekranu WPF, external – znacznik ↗). */
+/** to – podtrasa; onSelect – akcja zamiast przejścia (np. otwarcie innego modułu, external – znacznik ↗). */
 export type SidebarItem = { key: string; label: string; to?: string; onSelect?: () => void; external?: boolean; title?: string; icon?: IconName; badge?: string | number };
 
 /**
- * Menu widoków ekranu (podtrasy) – menu modułów aplikacji pozostaje w powłoce WPF. horizontal – zakładki nad treścią
+ * Menu widoków ekranu (podtrasy) – menu modułów aplikacji – powłoka webowa (shell/Shell.tsx). horizontal – zakładki nad treścią
  * (mało widoków, treść potrzebuje szerokości), domyślnie – kolumna po lewej.
  */
 export function Sidebar({ items, active, label, horizontal = false }: { items: SidebarItem[]; active: string; label: string; horizontal?: boolean }) {

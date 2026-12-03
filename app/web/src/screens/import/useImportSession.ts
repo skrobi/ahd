@@ -89,7 +89,6 @@ export function useImportSession(): ImportSession {
   }, [version]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  useBridgeEvent('Screen.Activated', reload);
 
   useBridgeEvent('Import.Progress', (p) => {
     setMessage(p.message);

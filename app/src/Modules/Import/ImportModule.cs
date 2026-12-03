@@ -1,19 +1,17 @@
-using System.Windows;
 using PzlEv.Modules.Import.Data;
 using PzlEv.Modules.Import.Services;
-using PzlEv.Modules.Import.ViewModels;
 using PzlEv.Modules.Import.Views;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Models.Pipeline;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Ui.Modularity;
-using PzlEv.Shared.Utils.Ui.Web;
+using PzlEv.Shared.Utils.Web;
 
 namespace PzlEv.Modules.Import;
 
 /// <summary>
 /// Import źródeł (F05, G1): lokalizacje RABIT i folder Do_importu → wersje plików i dane kanoniczne. Ekran webowy
-/// (React, trasa „import”); pzl-ev.json WebUi.LegacyScreens = [ "import" ] – dotychczasowy ekran WPF.
+/// (React, trasa „import”); logowanie SharePoint – okno systemowe (Views/SharePointLoginForm.cs).
 /// </summary>
 public sealed class ImportModule : IModule
 {
@@ -32,14 +30,13 @@ public sealed class ImportModule : IModule
     public void Initialize(AppServices services) =>
         services.Contracts.Register<ISourceImport>(new SourceImport(new ImportService(new SqlImportStore(services.Sql), services), new SharePointLoginDialog()));
 
-    public FrameworkElement CreateView(ModuleContext context)
+    public string? Route => "import";
+
+    public void RegisterScreen(BridgeRouter router, ModuleContext context)
     {
         var store = new SqlImportStore(context.Services.Sql);
         var service = new ImportService(store, context.Services);
-        if (context.Services.Config.Web.UsesLegacy(Key))
-            return new ImportView { DataContext = new ImportViewModel(service, store, new SharePointLoginDialog()) };
-        var login = new DispatcherLoginDialog(new SharePointLoginDialog());
-        var api = new ImportApi(service, store, context.Services.Problems, context.Services.Clock, progress => SharePointSignIn.Run(service, login, progress));
-        return WebScreen.Create(context, Key, "import", api.Register);
+        var login = new SharePointLoginDialog();
+        new ImportApi(service, store, context.Services.Problems, context.Services.Clock, progress => SharePointSignIn.Run(service, login, progress)).Register(router);
     }
 }

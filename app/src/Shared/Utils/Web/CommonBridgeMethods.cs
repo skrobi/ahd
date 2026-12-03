@@ -8,8 +8,7 @@ using Serilog.Events;
 namespace PzlEv.Shared.Utils.Web;
 
 /// <summary>
-/// Metody mostka dostępne na każdym ekranie webowym: App.GetInfo (kontekst aplikacji), App.Log (log z ekranu),
-/// Shell.Navigate (przejście do ekranu innego modułu – starego WPF albo nowego, po kluczu z ModuleKeys),
+/// Metody mostka dostępne na każdym ekranie modułu: App.GetInfo (kontekst aplikacji), App.Log (log z ekranu),
 /// App.GetSettings / App.SaveSetting (ustawienia widoku użytkownika – tylko w zakresie tego ekranu).
 /// </summary>
 public static partial class CommonBridgeMethods
@@ -22,7 +21,7 @@ public static partial class CommonBridgeMethods
 
     public const int MaxSettings = 50;
 
-    public static void Register(BridgeRouter router, AppServices services, string webViewVersion, Action<string> navigate, IUserSettings? settings = null)
+    public static void Register(BridgeRouter router, AppServices services, string webViewVersion, IUserSettings? settings = null)
     {
         var log = Log.ForContext("Module", router.Screen).ForContext("Web", router.Screen);
 
@@ -38,14 +37,6 @@ public static partial class CommonBridgeMethods
                 _ => LogEventLevel.Information,
             };
             log.Write(level, "Web {Screen}: {Message} {Detail}", router.Screen, Clip(entry.Message), Clip(entry.Detail));
-            return Task.FromResult(true);
-        });
-
-        router.Register<NavigateRequest, bool>("Shell.Navigate", (request, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(request.ModuleKey) || !ModuleKey().IsMatch(request.ModuleKey))
-                throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Niepoprawny klucz modułu '{request.ModuleKey}'");
-            navigate(request.ModuleKey);
             return Task.FromResult(true);
         });
 
@@ -78,9 +69,6 @@ public static partial class CommonBridgeMethods
 
     private static string Clip(string? text) =>
         text is null ? "" : text.Length <= MaxLogLength ? text : text[..MaxLogLength] + "…";
-
-    [GeneratedRegex("^[a-z][a-z0-9-]{1,40}$")]
-    private static partial Regex ModuleKey();
 
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9._-]{0,63}$")]
     private static partial Regex SettingKey();

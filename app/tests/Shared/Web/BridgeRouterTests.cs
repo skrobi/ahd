@@ -101,6 +101,7 @@ public class BridgeRouterTests
         var message = Parse(sent);
         Assert.Equal("event", message.GetProperty("kind").GetString());
         Assert.Equal("Import.Progress", message.GetProperty("event").GetString());
+        Assert.Equal("test", message.GetProperty("screen").GetString());
         Assert.Equal(7, message.GetProperty("payload").GetProperty("value").GetInt32());
     }
 
@@ -122,22 +123,17 @@ public class BridgeRouterTests
     }
 
     [Fact]
-    public async Task Common_methods_navigate_only_to_valid_module_keys()
+    public async Task Common_methods_give_screen_info_and_write_log()
     {
         var router = new BridgeRouter("web-preview");
-        var navigated = new List<string>();
         // Usługi bez połączenia z bazą – App.GetInfo czyta tylko opisy.
         var services = new TestServices().App(Path.GetTempPath(), new SqlDatabase(new SqlSettings("s", "d", "FINOP", "PZLEV_"), "test"));
-        CommonBridgeMethods.Register(router, services, "130.0", navigated.Add);
+        CommonBridgeMethods.Register(router, services, "130.0");
 
-        var ok = Parse(await router.HandleAsync("""{"kind":"request","id":"r1","method":"Shell.Navigate","params":{"moduleKey":"import"}}"""));
-        var bad = Parse(await router.HandleAsync("""{"kind":"request","id":"r2","method":"Shell.Navigate","params":{"moduleKey":"../x"}}"""));
         var info = Parse(await router.HandleAsync("""{"kind":"request","id":"r3","method":"App.GetInfo","params":null}"""));
         var log = Parse(await router.HandleAsync("""{"kind":"request","id":"r4","method":"App.Log","params":{"level":"error","message":"błąd ekranu"}}"""));
 
-        Assert.True(ok.GetProperty("ok").GetBoolean());
-        Assert.Equal(["import"], navigated);
-        Assert.Equal(BridgeErrorCodes.InvalidParams, bad.GetProperty("error").GetProperty("code").GetString());
+        Assert.False(router.Methods.Contains("Shell.Navigate"));   // przejścia między modułami – powłoka webowa
         Assert.Equal("web-preview", info.GetProperty("result").GetProperty("screen").GetString());
         Assert.Equal("130.0", info.GetProperty("result").GetProperty("webViewVersion").GetString());
         Assert.True(log.GetProperty("ok").GetBoolean());

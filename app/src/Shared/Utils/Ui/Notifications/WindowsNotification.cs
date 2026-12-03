@@ -1,6 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Interop;
 using Serilog;
 
 namespace PzlEv.Shared.Utils.Ui.Notifications;
@@ -21,13 +19,13 @@ public static class WindowsNotification
     {
         try
         {
-            var window = Application.Current?.MainWindow;
-            if (window is null)
+            // Wątek okna (UiThread.Post) – ikona należy do okna aplikacji, licznik usunięcia działa w jego wątku.
+            if (UiThread.Owner is not { } window)
                 return;
             var data = new NotifyIconData
             {
                 Size = Marshal.SizeOf<NotifyIconData>(),
-                Window = new WindowInteropHelper(window).Handle,
+                Window = window.Handle,
                 Id = 7001,
                 Flags = NifIcon | NifTip | NifInfo,
                 Icon = LoadIcon(IntPtr.Zero, IdiInformation),
@@ -38,10 +36,11 @@ public static class WindowsNotification
             };
             Shell_NotifyIcon(NimAdd, ref data);
             Shell_NotifyIcon(NimModify, ref data);
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            var timer = new System.Windows.Forms.Timer { Interval = 15_000 };
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
+                timer.Dispose();
                 Shell_NotifyIcon(NimDelete, ref data);
             };
             timer.Start();

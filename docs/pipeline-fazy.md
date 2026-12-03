@@ -341,8 +341,8 @@ Wyniki w programie (zakładka Przebieg, O53 – bez wykresów i porównań okres
   (kolumna `ElementWBS`, `RodzajKosztu` albo `CostElement` – dla tej wartości, inaczej cały program);
 - **Popraw w aplikacji** – przy wierszu z kolumną `Slownik` (bez miejsca w tabeli wyniku): słownik do poprawy z filtrem tabeli z kolumny
   `Filtr`. Nazwa albo kod słownika: słownik programu (np. „WP i CAM”, „Harmonogram i budżet”, „Cost Category” – zmiany w programie)
-  – zakładka „Słowniki programu” ekranu programu; słownik globalny (np. „Stawki wydziałów”) – ekran Słowniki (nawigacja z parametrem,
-  `INavigator`); nieznana nazwa – komunikat. Po poprawie – „Wykonaj ponownie” etap. Reguły startowe z kolumnami: „Cost element spoza
+  – zakładka „Słowniki programu” ekranu programu; słownik globalny (np. „Stawki wydziałów”) – ekran Słowniki (przejście w powłoce webowej
+  ze słownikiem i filtrem); nieznana nazwa – komunikat. Po poprawie – „Wykonaj ponownie” etap. Reguły startowe z kolumnami: „Cost element spoza
   słownika Cost Category” i „Cost element bez Cost Category” (Cost Category programu, filtr – cost element), „MPK bez stawki wydziału
   na rok” (Stawki wydziałów, MPK), „WP bez MPK” (WP i CAM, WP), „WP bez budżetu” (Harmonogram i budżet, WP) – migracja 055.
 

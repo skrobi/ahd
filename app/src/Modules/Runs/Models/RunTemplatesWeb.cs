@@ -8,7 +8,7 @@ namespace PzlEv.Modules.Runs.Models;
 // szablony przebiegów z etapami w kafelkach i reguły walidacji w SQL z testem na programie.
 
 /// <summary>Reguła walidacji: pola, użyte tabele danych uruchomienia i błąd zapytania (pusty – zapytanie dopuszczalne).</summary>
-public sealed record RunRuleView(string Name, string Level, bool IsActive, string Sql, string ResultTemplate, string Description, IReadOnlyList<string> Tables, string Error);
+public sealed record RunRuleEditView(string Name, string Level, bool IsActive, string Sql, string ResultTemplate, string Description, IReadOnlyList<string> Tables, string Error);
 
 /// <summary>Etap szablonu: Rules – nazwy zaznaczonych reguł (etap walidacji); Fixed – klocek predefiniowany (import, przypięcie stanu).</summary>
 public sealed record RunStepView(string Name, string Action, string WarningGate, bool Approval, string Description, string Condition, bool Notify,
@@ -24,7 +24,7 @@ public sealed record RunActionNames(string Import, string Pin, string Checks, st
 
 public sealed record RunTemplatesView(
     IReadOnlyList<RunTemplateView> Templates,
-    IReadOnlyList<RunRuleView> Rules,
+    IReadOnlyList<RunRuleEditView> Rules,
     bool RulesAreStarters,
     bool MissingStarters,
     IReadOnlyList<RunProjectRow> Projects,

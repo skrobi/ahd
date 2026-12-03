@@ -52,7 +52,7 @@ public class UserSettingsTests
         settings.Write("import", "secret", Json("1"));
         var router = new BridgeRouter("dashboard");
         var services = new TestServices().App(Path.GetTempPath(), new SqlDatabase(new SqlSettings("s", "d", "FINOP", "PZLEV_"), "test"));
-        CommonBridgeMethods.Register(router, services, "1", _ => { }, settings);
+        CommonBridgeMethods.Register(router, services, "1", settings);
 
         async Task<JsonElement> Call(string method, string parameters) =>
             JsonDocument.Parse((await router.HandleAsync($$"""{"kind":"request","id":"r","method":"{{method}}","params":{{parameters}}}"""))!).RootElement;

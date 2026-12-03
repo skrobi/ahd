@@ -3,7 +3,7 @@ using PzlEv.Modules.Cam.Services;
 namespace PzlEv.Modules.Cam.Models;
 
 // Ekran webowy CAM (Services/CamApi, metody Cam.*) – to, co dotąd ekran WPF (CamView): estymacje WP (lista zadań cyklu i formularz),
-// postęp estymacji, wyniki EV. Teksty i wyliczenia – CamScreen (wspólne z ekranem WPF).
+// postęp estymacji, wyniki EV. Teksty i wyliczenia – CamScreen.
 
 public sealed record CamPersonView(string Code, string Label);
 

@@ -22,7 +22,6 @@ export function DictionariesScreen() {
       .catch(() => undefined);
   useEffect(() => void take(), []);
   useBridgeEvent('Dictionaries.Open', () => void take());
-  useBridgeEvent('Screen.Activated', () => void take());
 
   return (
     <div className="ui-page dictionaries">

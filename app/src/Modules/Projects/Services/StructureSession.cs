@@ -8,7 +8,7 @@ using Serilog;
 namespace PzlEv.Modules.Projects.Services;
 
 /// <summary>
-/// Struktura programu dla ekranów webowych – te same odczyty co ekran WPF (ProjectDetailViewModel.Reload): nakładka,
+/// Struktura programu dla ekranów webowych – odczyty: nakładka,
 /// struktura P1S, „WP i CAM”, „Harmonogram i budżet”, koszty ACTUALS (stan zatwierdzonego przebiegu albo ostatni import),
 /// produkcja PZLPROD, stawki i kursy, estymacje CAM. Koszty i produkcja zapamiętane do Refresh(refreshData: true) – po zapisie
 /// komórek przebudowa struktury czyta tylko nakładkę i słowniki (jak ekran WPF). Błąd kosztów – opis, struktura bez kosztów.

@@ -7,9 +7,9 @@ using PzlEv.Shared.Utils.Web;
 namespace PzlEv.Modules.Dashboard.Services;
 
 /// <summary>
-/// Metody mostka ekranu webowego Pulpitu (docs/architektura.md, rozdz. 5.4) – te same dane i ta sama akcja co ekran WPF
-/// (IDashboardDataSource / SqlDashboardData): Dashboard.GetOverview, Dashboard.ResolveProblem. Przejście z karty do
-/// modułu – metoda wspólna Shell.Navigate.
+/// Metody mostka ekranu webowego Pulpitu (docs/architektura.md, rozdz. 5.4) – dane z IDashboardDataSource
+/// (SqlDashboardData): Dashboard.GetOverview, Dashboard.ResolveProblem. Przejście z karty do
+/// modułu – powłoka webowa (openModule), bez wywołania C#.
 /// </summary>
 public sealed class DashboardApi(IDashboardDataSource data, IClock clock)
 {

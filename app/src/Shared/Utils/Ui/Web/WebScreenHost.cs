@@ -1,10 +1,7 @@
-using System.IO;
 using System.Reflection;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
+using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Web.WebView2.WinForms;
 using PzlEv.Shared.Utils.Config;
 using PzlEv.Shared.Utils.Web;
 using Serilog;
@@ -12,13 +9,13 @@ using Serilog;
 namespace PzlEv.Shared.Utils.Ui.Web;
 
 /// <summary>
-/// Ekran webowy modułu (React w WebView2) w powłoce WPF – docs/architektura.md, rozdz. 5.4. Wysokość = widoczny obszar
-/// strony (przewija się sam ekran webowy). Bezpieczeństwo: wyłącznie zasoby z exe (https://pzl-ev.example/) albo lokalny
-/// serwer programisty; inne adresy i nowe okna blokowane; brak obiektów hosta w JavaScript – tylko mostek z białą listą
-/// metod (BridgeRouter); wiadomości z innego źródła odrzucane. Błąd (brak WebView2 Runtime, brak zasobów, awaria
-/// procesu) – komunikat w miejscu ekranu z „Spróbuj ponownie”; pozostałe ekrany aplikacji działają dalej.
+/// Ekrany webowe (React w WebView2) w oknie aplikacji – docs/architektura.md, rozdz. 5.4. Jeden WebView2 dla całej aplikacji:
+/// powłoka (menu) i ekrany modułów w jednym dokumencie, wiadomości mostka kieruje ScreenDispatcher (klucz modułu w kopercie).
+/// Bezpieczeństwo: wyłącznie zasoby z exe (https://pzl-ev.example/) albo lokalny serwer programisty; inne adresy i nowe okna
+/// blokowane; brak obiektów hosta w JavaScript – tylko mostek z białą listą metod każdego modułu; wiadomości z innego źródła
+/// odrzucane. Błąd (brak WebView2 Runtime, brak zasobów, awaria procesu) – komunikat w oknie z „Spróbuj ponownie”.
 /// </summary>
-public sealed class WebScreenHost : Grid
+public sealed class WebScreenHost : UserControl
 {
     public const string AppOrigin = "https://pzl-ev.example";
 
@@ -29,68 +26,45 @@ public sealed class WebScreenHost : Grid
 
     private static readonly Lazy<WebAssets> Assets = new(() => new WebAssets(Assembly.GetExecutingAssembly()));
 
-    private readonly BridgeRouter _router;
+    private readonly ScreenDispatcher _dispatcher;
     private readonly string _route;
     private readonly WebUiSettings _settings;
-    private readonly ILogger _log;
-    private readonly Border _error;
-    private readonly TextBlock _errorText;
+    private readonly ILogger _log = Log.ForContext("Module", "shell");
+    private readonly Panel _error;
+    private readonly Label _errorText;
     private WebView2? _webView;
     private string _origin = AppOrigin;
 
-    public WebScreenHost(BridgeRouter router, string route, WebUiSettings settings)
+    /// <param name="createRouter">Router ekranu (klucz modułu albo ScreenDispatcher.ShellScreen); null – nieznany ekran.</param>
+    /// <param name="route">Trasa otwierana na starcie, np. "dashboard".</param>
+    public WebScreenHost(Func<string, BridgeRouter?> createRouter, string route, WebUiSettings settings)
     {
-        _router = router;
+        _dispatcher = new ScreenDispatcher(createRouter, Post);
         _route = route;
         _settings = settings;
-        _log = Log.ForContext("Module", router.Screen);
+        Dock = DockStyle.Fill;
+        BackColor = System.Drawing.Color.FromArgb(0xEE, 0xF2, 0xF3);
 
-        // Wysokość = widoczny obszar strony (ScrollViewer PageHost w powłoce) – jak ekran Przebiegi.
-        SetBinding(HeightProperty, new Binding(nameof(ScrollViewer.ViewportHeight))
-        {
-            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ScrollViewer), 1),
-        });
-
-        _errorText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
-        var retry = new Button { Content = "Spróbuj ponownie", HorizontalAlignment = HorizontalAlignment.Left };
-        retry.SetResourceReference(StyleProperty, "Btn");
+        var title = new Label { Text = "Ekran nie mógł zostać wyświetlony", AutoSize = true, Font = new System.Drawing.Font(Font.FontFamily, 12f, System.Drawing.FontStyle.Bold), Margin = new Padding(0, 0, 0, 8) };
+        _errorText = new Label { AutoSize = true, MaximumSize = new System.Drawing.Size(900, 0), Margin = new Padding(0, 0, 0, 12) };
+        var retry = new Button { Text = "Spróbuj ponownie", AutoSize = true };
         retry.Click += async (_, _) => await StartAsync();
-        var title = new TextBlock { Text = "Ekran nie mógł zostać wyświetlony", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) };
-        _error = new Border
-        {
-            Visibility = Visibility.Collapsed,
-            Padding = new Thickness(20),
-            VerticalAlignment = VerticalAlignment.Top,
-            Child = new StackPanel { Children = { title, _errorText, retry } },
-        };
-        _error.SetResourceReference(Border.BackgroundProperty, "CritSoft");
-        Children.Add(_error);
-
-        Loaded += async (_, _) =>
-        {
-            if (_webView is null)
-                await StartAsync();
-            else
-                _router.Publish("Screen.Activated", new { screen = _router.Screen });
-        };
+        var layout = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Padding = new Padding(20), WrapContents = false };
+        layout.Controls.AddRange([title, _errorText, retry]);
+        _error = new Panel { Dock = DockStyle.Fill, Visible = false, BackColor = System.Drawing.Color.FromArgb(0xFB, 0xEA, 0xEA) };
+        _error.Controls.Add(layout);
+        Controls.Add(_error);
     }
 
-    /// <summary>
-    /// Ekran znów widoczny bez ponownego załadowania (np. moduł przełącza strony WPF / webową) – zdarzenie Screen.Activated,
-    /// jak po powrocie z menu.
-    /// </summary>
-    public void NotifyActivated()
-    {
-        if (_webView is not null)
-            _router.Publish("Screen.Activated", new { screen = _router.Screen });
-    }
+    /// <summary>Uruchomienie ekranu (po pokazaniu okna).</summary>
+    public Task StartAsync() => Start();
 
-    private async Task StartAsync()
+    private async Task Start()
     {
-        _error.Visibility = Visibility.Collapsed;
+        _error.Visible = false;
         if (_webView is not null)
         {
-            Children.Remove(_webView);
+            Controls.Remove(_webView);
             _webView.Dispose();
             _webView = null;
         }
@@ -111,21 +85,33 @@ public sealed class WebScreenHost : Grid
         try
         {
             var environment = await WebViewRuntime.Environment();
-            var webView = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(0xEE, 0xF2, 0xF3) };
-            Children.Insert(0, webView);
+            var webView = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0xEE, 0xF2, 0xF3) };
+            Controls.Add(webView);
+            webView.BringToFront();
             _webView = webView;
             await webView.EnsureCoreWebView2Async(environment);
             Configure(webView.CoreWebView2, environment);
 
             _origin = _settings.DevServerUrl is { } dev ? new Uri(dev).GetLeftPart(UriPartial.Authority) : AppOrigin;
             var url = $"{_origin}/index.html#/{_route}";
-            _log.Information("Ekran webowy {Screen}: {Url}, WebView2 {Version}", _router.Screen, url, version);
+            _log.Information("Okno aplikacji: {Url}, WebView2 {Version}", url, version);
             webView.CoreWebView2.Navigate(url);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ShowError($"Nie udało się uruchomić WebView2: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>Anuluje trwające wywołania mostka (zamknięcie okna).</summary>
+    public void CancelAll() => _dispatcher.CancelAll();
+
+    /// <summary>Wiadomość do ekranu (zdarzenie mostka) – z dowolnego wątku.</summary>
+    private void Post(string message)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+        BeginInvoke(() => _webView?.CoreWebView2?.PostWebMessageAsString(message));
     }
 
     private void Configure(CoreWebView2 core, CoreWebView2Environment environment)
@@ -152,12 +138,12 @@ public sealed class WebScreenHost : Grid
             if (IsOwnOrigin(e.Uri))
                 return;
             e.Cancel = true;
-            _log.Warning("Ekran webowy {Screen}: zablokowano przejście do {Uri}", _router.Screen, e.Uri);
+            _log.Warning("Okno aplikacji: zablokowano przejście do {Uri}", e.Uri);
         };
         core.NewWindowRequested += (_, e) =>
         {
             e.Handled = true;
-            _log.Warning("Ekran webowy {Screen}: zablokowano nowe okno {Uri}", _router.Screen, e.Uri);
+            _log.Warning("Okno aplikacji: zablokowano nowe okno {Uri}", e.Uri);
         };
         core.NavigationCompleted += (_, e) =>
         {
@@ -167,16 +153,15 @@ public sealed class WebScreenHost : Grid
         };
         core.ProcessFailed += (_, e) =>
         {
-            _router.CancelAll();
-            ShowError($"Proces przeglądarki ekranu zakończył się błędem ({e.ProcessFailedKind}). Dane nie zostały utracone – spróbuj ponownie.", null);
+            _dispatcher.CancelAll();
+            ShowError($"Proces przeglądarki zakończył się błędem ({e.ProcessFailedKind}). Dane nie zostały utracone – spróbuj ponownie.", null);
         };
 
-        _router.Send = message => Dispatcher.InvokeAsync(() => _webView?.CoreWebView2?.PostWebMessageAsString(message));
         core.WebMessageReceived += async (_, e) =>
         {
             if (!IsOwnOrigin(e.Source))
             {
-                _log.Warning("Ekran webowy {Screen}: odrzucono wiadomość ze źródła {Source}", _router.Screen, e.Source);
+                _log.Warning("Okno aplikacji: odrzucono wiadomość ze źródła {Source}", e.Source);
                 return;
             }
             string message;
@@ -186,10 +171,10 @@ public sealed class WebScreenHost : Grid
             }
             catch (ArgumentException)
             {
-                _log.Warning("Ekran webowy {Screen}: wiadomość mostka nie jest tekstem", _router.Screen);
+                _log.Warning("Okno aplikacji: wiadomość mostka nie jest tekstem");
                 return;
             }
-            var response = await _router.HandleAsync(message);
+            var response = await _dispatcher.HandleAsync(message);
             if (response is not null)
                 _webView?.CoreWebView2?.PostWebMessageAsString(response);
         };
@@ -201,7 +186,7 @@ public sealed class WebScreenHost : Grid
         var stream = Assets.Value.Open(path, out var contentType);
         if (stream is null)
         {
-            _log.Warning("Ekran webowy {Screen}: brak zasobu {Path}", _router.Screen, path);
+            _log.Warning("Okno aplikacji: brak zasobu {Path}", path);
             return environment.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain");
         }
         // Zasoby z exe – kopia w pamięci (strumień zasobu nie może być czytany przez WebView2 z innego wątku).
@@ -219,12 +204,13 @@ public sealed class WebScreenHost : Grid
     private void ShowError(string message, Exception? ex)
     {
         if (ex is null)
-            _log.Error("Ekran webowy {Screen}: {Message}", _router.Screen, message);
+            _log.Error("Okno aplikacji: {Message}", message);
         else
-            _log.Error(ex, "Ekran webowy {Screen}: {Message}", _router.Screen, message);
+            _log.Error(ex, "Okno aplikacji: {Message}", message);
         _errorText.Text = message;
-        _error.Visibility = Visibility.Visible;
+        _error.Visible = true;
+        _error.BringToFront();
         if (_webView is not null)
-            _webView.Visibility = Visibility.Collapsed;
+            _webView.Visible = false;
     }
 }

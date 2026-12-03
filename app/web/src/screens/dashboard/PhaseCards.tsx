@@ -1,15 +1,17 @@
-import { bridge } from '../../bridge/bridge';
 import type { DashboardCard } from '../../bridge/contracts/dashboard';
 import { CollapseToggle, StatusBadge, useNotify } from '../../ui/components';
 import { Icon } from '../../ui/icons';
+import { openModule } from '../../shell/modules';
 import { badgeTone } from './dashboard';
 
 const toneLabel = { error: 'Wymaga działania', warning: 'Do sprawdzenia', ok: 'W porządku', info: 'W toku', neutral: 'Brak danych' } as const;
 
 /** Karty faz globalnych: stan jednym słowem i kolorem, szczegóły w etykietach; klik – ekran modułu. */
 export function PhaseCards({ cards, collapsed, onToggle }: { cards: DashboardCard[]; collapsed: boolean; onToggle: () => void }) {
-  const { notifyError } = useNotify();
-  const open = (key: string) => bridge().call('Shell.Navigate', { moduleKey: key }).catch((error) => notifyError('Przejście nie powiodło się', error));
+  const { notify } = useNotify();
+  const open = (key: string) => {
+    if (!openModule(key)) notify({ tone: 'warning', title: 'Przejście nie powiodło się', message: `Moduł ${key} nie ma ekranu w menu.` });
+  };
 
   const header = (
     <div className="dashboard__section-header">

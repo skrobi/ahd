@@ -89,18 +89,15 @@ public class AppConfigLoaderTests
 
         var none = LoadJson("{" + env + "}");
         Assert.Null(none.WebUi);
-        Assert.False(none.Web.UsesLegacy("import"));
         Assert.Null(none.Web.DevServerUrl);
 
-        var web = LoadJson("{" + env + """, "WebUi": { "LegacyScreens": [ "Import", "" ], "DevServerUrl": "http://localhost:5173", "DevTools": true } }""");
-        Assert.True(web.Web.UsesLegacy("import"));   // bez wielkości liter; puste pominięte
-        Assert.Equal(["Import"], web.Web.LegacyScreens);
+        var web = LoadJson("{" + env + """, "WebUi": { "LegacyScreens": [ "Import" ], "DevServerUrl": "http://localhost:5173", "DevTools": true } }""");
+        // LegacyScreens (ekrany WPF, usunięte) w dawnym pliku – pomijane bez błędu.
         Assert.Equal("http://localhost:5173", web.Web.DevServerUrl);
         Assert.True(web.Web.DevTools);
 
         // Wzór pzl-ev.json: ekrany webowe z exe, bez narzędzi programisty.
         var shipped = AppConfigLoader.Load(AppContext.BaseDirectory).Web;
-        Assert.Empty(shipped.LegacyScreens);
         Assert.Null(shipped.DevServerUrl);
         Assert.False(shipped.DevTools);
     }

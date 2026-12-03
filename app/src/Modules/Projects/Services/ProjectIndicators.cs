@@ -6,7 +6,7 @@ using PzlEv.Shared.Utils.Files;
 namespace PzlEv.Modules.Projects.Services;
 
 /// <summary>
-/// Zakładka Wskaźniki ekranu programu – wspólna dla ekranu WPF (ProjectDetailViewModel) i webowego (ProjectOverviewService):
+/// Zakładka Wskaźniki ekranu programu ekranu webowego (ProjectOverviewService):
 /// kafelki wskaźników w grupach jak w tabeli struktury i opisy statusu danych (waluta, produkcja).
 /// </summary>
 public static class ProjectIndicators

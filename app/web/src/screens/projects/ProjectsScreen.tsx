@@ -27,11 +27,10 @@ import './projects.css';
 
 /**
  * Programy – lista (ekran webowy modułu Projects). „Otwórz” – ekran programu (#/projects/<kod>); „Nowy program” – kreator
- * (#/projects/new); powrót na listę odświeża ją (Screen.Activated). Zakończony przebieg – Projects.RunFinished.
+ * (#/projects/new); powrót na listę (także z menu) odświeża ją – ekran montowany od nowa. Zakończony przebieg – Projects.RunFinished.
  */
 export function ProjectsScreen() {
   const list = useBridgeQuery('Projects.GetList');
-  useBridgeEvent('Screen.Activated', list.reload);
   useBridgeEvent('Projects.RunFinished', list.reload);
   const { notify } = useNotify();
   const [query, setQuery] = useState('');

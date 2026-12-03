@@ -3,7 +3,7 @@
     Granice modułów PZL-EV (docs/architektura.md, rozdz. 5.3) – sprawdzane przy każdej budowie
     (Visual Studio, build.cmd, dotnet build). Naruszenie = błąd budowy PZLARCH z plikiem i linią.
 
-    Reguły (odwołanie = tekst „PzlEv.Shell” albo „PzlEv.Modules.<Moduł>” w pliku .cs lub .xaml):
+    Reguły (odwołanie = tekst „PzlEv.Shell” albo „PzlEv.Modules.<Moduł>” w pliku .cs):
       1. Shared/                nie odwołuje się do Shell ani do modułów.
       2. Modules/<A>/           nie odwołuje się do Shell ani do innego modułu <B>.
       3. Shell/                 odwołuje się do modułów tylko w Shell/ModuleCatalog.cs (lista modułów).
@@ -42,7 +42,7 @@ foreach (var item in Files)
         if (area == "Shared")
             rule = "Shared nie może zależeć od Shell ani od modułów";
         else if (owner != null && target == null)
-            rule = "moduł " + owner + " nie może zależeć od Shell (nawigacja przez INavigator)";
+            rule = "moduł " + owner + " nie może zależeć od Shell";
         else if (owner != null && target != owner)
             rule = "moduł " + owner + " nie może zależeć od modułu " + target + " (komunikacja przez Shared)";
         else if (area == "Shell" && target != null && rel != "Shell/ModuleCatalog.cs")
@@ -58,10 +58,10 @@ foreach (var item in Files)
     </Task>
   </UsingTask>
 
-  <!-- Na początku budowy (przed kompilacją XAML i C#), raz – nie w tymczasowym projekcie XAML WPF. -->
+  <!-- Na początku budowy (przed kompilacją C#), raz. -->
   <Target Name="PzlEvCheckModuleBoundaries" BeforeTargets="BeforeBuild"
-          Condition="'$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectName.EndsWith(`_wpftmp`))' != 'true'">
+          Condition="'$(DesignTimeBuild)' != 'true'">
     <PzlEvCheckModuleBoundaries ProjectDir="$(MSBuildProjectDirectory)"
-                                Files="@(Compile);@(Page);@(ApplicationDefinition)" />
+                                Files="@(Compile)" />
   </Target>
 </Project>

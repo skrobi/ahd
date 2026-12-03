@@ -4,7 +4,7 @@ namespace PzlEv.Shared.Utils.Data;
 
 /// <summary>
 /// Przebiegi projektów w tle – kontrakt modułu Przebiegi dla innych modułów (lista projektów: stan i zakończenie przebiegu;
-/// uruchomienie – zakładka Przebieg ekranu projektu: panel WPF – IRunPanels, ekran webowy – metody niżej). Rejestruje go moduł Przebiegi (AppServices.Contracts).
+/// uruchomienie – zakładka Przebieg ekranu projektu: szczegóły – IRunPanels, uruchomienie – metody niżej). Rejestruje go moduł Przebiegi (AppServices.Contracts).
 /// Wynik zapisuje się w bazie (meta.RunPin, run.Issue); po zakończeniu – powiadomienie Windows.
 /// </summary>
 public interface IRunLauncher
@@ -12,7 +12,7 @@ public interface IRunLauncher
     /// <summary>Przebieg projektu trwa w tej aplikacji.</summary>
     bool IsRunning(string project);
 
-    /// <summary>Zakończenie przebiegu (projekt; wątek UI).</summary>
+    /// <summary>Zakończenie przebiegu (projekt; wątek okna).</summary>
     event Action<string>? Finished;
 
     /// <summary>Ostatnie uruchomienie przebiegu każdego projektu (lista projektów).</summary>

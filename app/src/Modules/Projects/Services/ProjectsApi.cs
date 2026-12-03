@@ -5,7 +5,7 @@ using PzlEv.Shared.Utils.Web;
 namespace PzlEv.Modules.Projects.Services;
 
 /// <summary>
-/// Metody mostka ekranów webowych modułu Programy (docs/architektura.md, rozdz. 5.4). Lista – jak ProjectListViewModel:
+/// Metody mostka ekranów webowych modułu Programy (docs/architektura.md, rozdz. 5.4). Lista:
 /// Projects.GetList (programy z ostatnim przebiegiem), Projects.Delete (ProjectService.Delete); kreator – WizardApi (/projects/new).
 /// Ekran programu (zakładki Wskaźniki, Raporty, Foldery): Projects.GetOverview (ProjectOverviewService), Projects.ExportReport
 /// (raporty Excel – okno zapisu pliku), Projects.CreateFolders; pozostałe zakładki – StructureApi, DictionaryApi, RunApi i Runs.*.

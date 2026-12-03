@@ -74,10 +74,10 @@ public sealed class RunTemplatesApiTests : IDisposable
         var cas = view.GetProperty("templates").EnumerateArray().Single(t => t.GetProperty("code").GetString() == RunDefinitions.CasCode);
         var steps = cas.GetProperty("steps").GetRawText();
 
-        var duplicate = await Call(router, "RunTemplates.Save", $$"""{"isNew":true,"template":{"code":"cas","projectType":"CAS","isActive":false,"description":"","steps":{{steps}}}}""");
+        var duplicate = await Call(router, "RunTemplates.Save", $$$"""{"isNew":true,"template":{"code":"cas","projectType":"CAS","isActive":false,"description":"","steps":{{{steps}}}}}""");
         Assert.False(duplicate.GetProperty("success").GetBoolean());
 
-        var copy = await Call(router, "RunTemplates.Save", $$"""{"isNew":true,"template":{"code":"CAS – kopia","projectType":"CAS","isActive":false,"description":"Kopia","steps":{{steps}}}}""");
+        var copy = await Call(router, "RunTemplates.Save", $$$"""{"isNew":true,"template":{"code":"CAS – kopia","projectType":"CAS","isActive":false,"description":"Kopia","steps":{{{steps}}}}}""");
         Assert.True(copy.GetProperty("success").GetBoolean(), copy.GetRawText());
         view = await Call(router, "RunTemplates.Get");
         var saved = view.GetProperty("templates").EnumerateArray().Single(t => t.GetProperty("code").GetString() == "CAS – kopia");
@@ -85,7 +85,7 @@ public sealed class RunTemplatesApiTests : IDisposable
         Assert.Equal(cas.GetProperty("steps").GetArrayLength(), saved.GetProperty("steps").GetArrayLength());
         Assert.True(saved.GetProperty("steps")[0].GetProperty("fixed").GetBoolean());
 
-        var noImport = await Call(router, "RunTemplates.Save", $$"""{"isNew":false,"template":{"code":"CAS – kopia","projectType":"CAS","isActive":false,"description":"","steps":[]}}""");
+        var noImport = await Call(router, "RunTemplates.Save", """{"isNew":false,"template":{"code":"CAS – kopia","projectType":"CAS","isActive":false,"description":"","steps":[]}}""");
         Assert.False(noImport.GetProperty("success").GetBoolean());
         Assert.NotEqual(0, noImport.GetProperty("issues").GetArrayLength());
 

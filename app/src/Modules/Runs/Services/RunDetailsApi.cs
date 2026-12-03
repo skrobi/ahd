@@ -12,7 +12,7 @@ using Serilog;
 namespace PzlEv.Modules.Runs.Services;
 
 /// <summary>
-/// Dane szczegółów przebiegu programu (jak panel przebiegu WPF – RunPanelViewModel): uruchomienia i wyniki z magazynu przebiegów, opis
+/// Dane szczegółów przebiegu programu: uruchomienia i wyniki z magazynu przebiegów, opis
 /// przebiegu programu, zakres i zmiany po przypięciu, dziennik, linie ACTUALS, „Otwórz zamknięcie” i estymacje CAM (kontrakt ICamReview).
 /// </summary>
 public sealed record RunDetailsData(
@@ -41,7 +41,7 @@ public sealed record RunDetailsData(
         store.Steps,
         store.Issues,
         pinId => RunWorkflowEngine.Deserialize(store.DefinitionOf(pinId)),
-        project => Assigned(store, project),
+        project => AssignedText(store, project),
         store.Rules,
         pin =>
         {
@@ -70,7 +70,7 @@ public sealed record RunDetailsData(
         cams);
 
     /// <summary>Przebieg programu: szablon wybrany w Konfiguracji albo domyślny dla typu (tekst jak panel WPF).</summary>
-    private static string Assigned(IRunStore store, string project)
+    private static string AssignedText(IRunStore store, string project)
     {
         var (headers, steps, elements) = store.DefinitionRows();
         var assigned = store.AssignedDefinition(project);

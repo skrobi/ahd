@@ -14,11 +14,13 @@ import { WizardScreen } from './screens/projects/wizard/WizardScreen';
 import { PreviewScreen } from './screens/preview/PreviewScreen';
 import { RunsScreen } from './screens/runs/RunsScreen';
 import { NotFound } from './screens/NotFound';
+import { Shell } from './shell/Shell';
 import { ErrorBoundary, NotificationProvider } from './ui/components';
 
 /**
- * Trasy ekranów webowych. Moduł C# otwiera swój ekran trasą główną (WebScreen.Create(…, route)), np. #/preview;
- * widoki ekranu to podtrasy. Nowy ekran: folder src/screens/<ekran>/ i wpis tutaj.
+ * Trasy ekranów webowych. Moduł C# podaje trasę główną swojego ekranu (IModule.Route, np. „preview” – #/preview) – pozycja menu
+ * powłoki; widoki ekranu to podtrasy (pierwszy człon adresu wskazuje moduł, do którego idą wywołania mostka – shell/modules.ts).
+ * Nowy ekran: folder src/screens/<ekran>/ i wpis tutaj.
  */
 const routes: Route[] = [
   { pattern: '/administration', render: () => <AdministrationScreen tab="definitions" /> },
@@ -55,11 +57,13 @@ export function App() {
   return (
     <NotificationProvider>
       <RouterProvider>
-        <div style={{ height: '100%', padding: '2px 4px 0', overflow: 'auto' }}>
-          <ErrorBoundary>
-            <Routes routes={routes} fallback={<NotFound />} />
-          </ErrorBoundary>
-        </div>
+        <Shell>
+          <div style={{ height: '100%', padding: '2px 4px 0', overflow: 'auto' }}>
+            <ErrorBoundary>
+              <Routes routes={routes} fallback={<NotFound />} />
+            </ErrorBoundary>
+          </div>
+        </Shell>
       </RouterProvider>
     </NotificationProvider>
   );

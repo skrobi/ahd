@@ -10,11 +10,11 @@ using Serilog;
 namespace PzlEv.Modules.Import.Services;
 
 /// <summary>
-/// Metody mostka ekranu webowego Import RABIT (docs/architektura.md, rozdz. 5.4) – ten sam przebieg co ekran WPF
-/// (ImportViewModel): „Importuj” = czy nikt inny nie importuje → logowanie do SharePoint → sprawdzenie źródeł → import
+/// Metody mostka ekranu webowego Import RABIT (docs/architektura.md, rozdz. 5.4) – przebieg:
+/// „Importuj” = czy nikt inny nie importuje → logowanie do SharePoint → sprawdzenie źródeł → import
 /// (ImportService.Run) z postępem plików; „Sprawdź źródła” – bez importu; „Anuluj” – przerwanie importu.
 /// Import działa w tle: wynik od razu (Import.Run), dalej zdarzenia Import.Progress, Import.Checked, Import.Completed,
-/// Import.Error. Jedna operacja ekranu naraz (Busy). signIn – logowanie do SharePoint (okno WPF, moduł).
+/// Import.Error. Jedna operacja ekranu naraz (Busy). signIn – logowanie do SharePoint (okno WinForms, moduł).
 /// Pliki, których nazwa nie pasuje do maski żadnej definicji źródła (nierozpoznane), ekran nie pokazuje: nie ma ich
 /// w sprawdzeniu, postępie, wyniku ani szczegółach importu (razem z ich problemami); w bazie są zapisane jak dotąd.
 /// </summary>

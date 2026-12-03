@@ -194,7 +194,7 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
         _sessions.TryGetValue(Code(code), out var session) && session.Structure is not null
             ? session : throw new BridgeException("Stale", "Tabela struktury nie jest wczytana – odśwież ekran.");
 
-    /// <summary>Elementy CES wiersza i jego poddrzewa (jak StructureViewModel.WbsElementsOf) – zakres okna „Zmiany ACWP”.</summary>
+    /// <summary>Elementy CES wiersza i jego poddrzewa – zakres okna „Zmiany ACWP”.</summary>
     public static IReadOnlyList<string> WbsElementsOf(IReadOnlyList<StructureRow> rows, StructureRow row)
     {
         var children = rows.Where(r => r.ParentId is not null).ToLookup(r => r.ParentId!);

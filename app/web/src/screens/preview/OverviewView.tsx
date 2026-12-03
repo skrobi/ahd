@@ -1,6 +1,7 @@
 import { bridge } from '../../bridge/bridge';
 import { ModuleKeys } from '../../bridge/contracts/app';
-import { useBridgeEvent, useBridgeQuery } from '../../bridge/hooks';
+import { useBridgeQuery } from '../../bridge/hooks';
+import { openModule } from '../../shell/modules';
 import { Alert, Button, Fields, LoadingIndicator, useNotify } from '../../ui/components';
 
 const targets = [
@@ -11,10 +12,11 @@ const targets = [
 
 export function OverviewView() {
   const info = useBridgeQuery('App.GetInfo');
-  const { notify, notifyError } = useNotify();
-  useBridgeEvent('Screen.Activated', () => notify({ tone: 'info', title: 'Powrót na ekran', message: 'Ekran zachował stan – zdarzenie Screen.Activated z C#.' }));
+  const { notify } = useNotify();
 
-  const go = (key: string) => bridge().call('Shell.Navigate', { moduleKey: key }).catch((error) => notifyError('Przejście nie powiodło się', error));
+  const go = (key: string) => {
+    if (!openModule(key)) notify({ tone: 'warning', title: 'Przejście nie powiodło się', message: `Moduł ${key} nie ma ekranu w menu.` });
+  };
 
   return (
     <div className="ui-stack">
@@ -44,8 +46,8 @@ export function OverviewView() {
       <section className="ui-card ui-card__body">
         <h2>Przejścia między ekranami</h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          Nowe i stare ekrany są w tym samym oknie. Przycisk wywołuje <span className="mono">Shell.Navigate</span> – powłoka WPF przełącza ekran
-          jak po kliknięciu w menu; ten ekran zachowuje stan.
+          Wszystkie ekrany są w jednym oknie. Przycisk przełącza moduł jak kliknięcie w menu powłoki (wywołania mostka idą do metod
+          wybranego modułu); powrót otwiera ostatni widok modułu.
         </p>
         <div className="ui-row">
           {targets.map((target) => (

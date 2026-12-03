@@ -7,7 +7,7 @@ using Serilog;
 namespace PzlEv.Modules.MasterData.Services;
 
 /// <summary>
-/// „Struktura P1S (PZLPROD)” na ekranie webowym Słowniki – jak P1sStructureViewModel (WPF): drzewo LOG.WBS
+/// „Struktura P1S (PZLPROD)” na ekranie webowym Słowniki: drzewo LOG.WBS
 /// Z_KAT_ZBIORCZA → Z_KATEGORIA → Z_OPIS → PROJORG → elementy (P1sTreeBuilder), tylko do odczytu, wczytywane przy pierwszym
 /// otwarciu („Odśwież” – ponowny odczyt); szukanie po kodzie i opisie elementu (od 2 znaków, pierwsze 200 trafień).
 /// <list type="bullet">
@@ -59,7 +59,7 @@ public sealed class P1sApi(IPzlProdSource? source)
         }
     }
 
-    /// <summary>Szukanie jak P1sStructureViewModel.Find: kod albo opis zawiera frazę (bez wielkości liter), wg kodu.</summary>
+    /// <summary>Szukanie: kod albo opis zawiera frazę (bez wielkości liter), wg kodu.</summary>
     public static IReadOnlyList<string> Search(IEnumerable<P1sElement> elements, string text)
     {
         text = text.Trim();

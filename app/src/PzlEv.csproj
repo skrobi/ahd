@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    PZL-EV – aplikacja (C#/.NET 10, WPF). Powstała z aplikacji testowej stosu (proof of concept):
-    Cel: sprawdzić, czy przy założeniach docelowych (C#/.NET 10, WPF, wskazane
-    pakiety NuGet) da się zbudować jeden self-contained single-file PZL-EV.exe,
-    który uruchomi się z dysku sieciowego bez instalacji .NET i bez bazy danych.
+    PZL-EV – aplikacja (C#/.NET 10, okno WinForms z ekranami webowymi React w WebView2). Powstała z aplikacji testowej
+    stosu (proof of concept): jeden self-contained single-file PZL-EV.exe, który uruchomi się z dysku sieciowego
+    bez instalacji .NET.
 
     Aplikacja łączy się z bazą MS SQL (pzl-ev.json).
 
@@ -16,7 +15,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <!-- Okno aplikacji, okna systemowe (pliki, logowanie SharePoint) – WinForms; interfejs – React w WebView2 (docs/architektura.md, rozdz. 5.4). -->
+    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -28,10 +28,10 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <!-- WPF ma natywne biblioteki – muszą trafić do self-extractu single-file. -->
+    <!-- Natywne biblioteki (WebView2Loader, WinForms) – muszą trafić do self-extractu single-file. -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <!-- WPF nie wspiera trimmingu – zostawiamy wyłączony. -->
+    <!-- WinForms nie wspiera trimmingu – zostawiamy wyłączony. -->
     <PublishTrimmed>false</PublishTrimmed>
     <SatelliteResourceLanguages>pl;en</SatelliteResourceLanguages>
     <!-- Bez plików dokumentacji pakietów (np. Microsoft.Web.WebView2.*.xml) obok exe – tylko PZL-EV.exe i pzl-ev.json. -->
@@ -39,6 +39,12 @@
     <!-- Reguły stylu z .editorconfig (m.in. przestrzeń nazw = folder) sprawdzane przy budowie. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Bez globalnych using WinForms (System.Windows.Forms, System.Drawing) – typy okien tylko tam, gdzie są potrzebne. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Migracje schematu MS SQL (sql/mssql/NNN_*.sql) wbudowane w exe – SqlMigrations. -->
@@ -68,9 +74,16 @@
     <PackageReference Include="ClosedXML" Version="0.104.2" />
     <PackageReference Include="Serilog" Version="4.2.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
-    <!-- Ekrany webowe: Microsoft Edge WebView2 (kontrolka WPF); wymaga WebView2 Runtime na stanowisku (docs/architektura.md, rozdz. 5.4). -->
+    <!-- Ekrany webowe: Microsoft Edge WebView2 (kontrolka WinForms); wymaga WebView2 Runtime na stanowisku (docs/architektura.md, rozdz. 5.4). -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
   </ItemGroup>
+
+  <!-- Pakiet WebView2 dodaje zawsze kontrolkę WPF (Microsoft.Web.WebView2.Wpf.dll) – aplikacja jej nie używa (bez WPF). -->
+  <Target Name="PzlEvWithoutWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
 
   <Import Project="..\ArchitectureRules.targets" />
 
