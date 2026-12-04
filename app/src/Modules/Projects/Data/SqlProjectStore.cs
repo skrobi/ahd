@@ -4,6 +4,7 @@ using PzlEv.Modules.Projects.Models;
 using PzlEv.Shared.Models.Db;
 using PzlEv.Shared.Models.Dictionaries;
 using PzlEv.Shared.Models.Pipeline;
+using PzlEv.Shared.Models.Sources;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Data.Sql;
 
@@ -303,6 +304,13 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         if (value is not ("ValueObjCrcy" or "ValueRepCur"))
             throw new ArgumentException($"Nieznane pole kwoty {value}", nameof(value));
         using var connection = db.Open();
+        // Nazwa propozycji – pole CO object name wierszy kanonicznych ACTUALS (brak parsera albo pola – bez nazwy).
+        var parser = SqlCanonical.CurrentParser(connection, db, SourceParsers.Actuals);
+        var (wbsSlot, nameSlot) = parser is null ? ("NULL", "NULL")
+            : (SqlCanonical.SlotOrNull(parser, "WbsElement"), SqlCanonical.SlotOrNull(parser, "CoObjectName"));
+        var name = wbsSlot == "NULL" || nameSlot == "NULL" ? "NULL"
+            : $"LTRIM(RTRIM(CAST(a.{nameSlot} AS NVARCHAR(400))))";
+        var wbs = wbsSlot == "NULL" ? "NULL" : $"a.{wbsSlot}";
         using var grid = connection.QueryMultiple(
             $"""
             SELECT DISTINCT po.WbsElement AS Code INTO #elements FROM {db.Table("meta.PerformanceObjective")} po
@@ -326,6 +334,7 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
             SELECT l.Element AS WbsElement, l.ProjectDefinition,
                    ISNULL(SUM(CASE WHEN c.Counted = 1 THEN l.Amount END), 0) AS Amount,
                    ISNULL(SUM(CASE WHEN c.Counted = 1 THEN l.TotalQuantity END), 0) AS Hours
+            INTO #new
             FROM #latest l
             CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM #settlement s WHERE s.CostElement = l.CostElement)
                                        OR EXISTS (
@@ -337,10 +346,19 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                                      THEN 0 ELSE 1 END AS Counted) c
             WHERE l.ProjectDefinition IN (SELECT k.ProjectDefinition FROM #known k UNION SELECT e.Code FROM #elements e)
               AND NOT EXISTS (SELECT 1 FROM {db.Table("meta.PerformanceObjective")} po WHERE po.SupersededAt IS NULL AND po.WbsElement = l.Element)
-            GROUP BY l.Element, l.ProjectDefinition
+            GROUP BY l.Element, l.ProjectDefinition;
+            -- Nazwa propozycji – „CO object name” wierszy ACTUALS elementu (najczęstsza; remis – późniejszy wiersz pliku).
+            SELECT n.WbsElement, n.ProjectDefinition, n.Amount, n.Hours, nm.Name
+            FROM #new n
+            OUTER APPLY (SELECT TOP (1) {name} AS Name
+                         FROM {db.Table("can.LatestFiles")}('ACTUALS', NULL, @asOf) f
+                         JOIN {db.Table(DbTables.CanonicalRow)} a ON a.FileId = f.FileId AND a.ParserId = @parserId
+                         WHERE {wbs} = n.WbsElement AND NULLIF({name}, N'') IS NOT NULL
+                         GROUP BY {name}
+                         ORDER BY COUNT(*) DESC, MAX(a.RowNumber) DESC) nm
             ORDER BY 1;
             SELECT WbsElement, ProjectDefinition FROM #known ORDER BY 1;
-            """, new { code, asOf }, commandTimeout: 600);
+            """, new { code, asOf, parserId = parser?.ParserId ?? 0 }, commandTimeout: 600);
         var rows = grid.Read<NewElementActuals>().ToList();
         var known = grid.Read<ElementDefinition>().ToList();
         return new NewElementsData(rows, known);

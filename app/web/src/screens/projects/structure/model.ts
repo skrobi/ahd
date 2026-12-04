@@ -35,7 +35,7 @@ function pendingRow(node: PoNode): StructureRow {
 function candidateRow(c: NewElementCandidate): StructureRow {
   return {
     ...pendingRow({ key: 0, isVirtual: false, name: c.wbsElement, wbsElement: c.wbsElement, legacyWbs: null } as PoNode),
-    id: candidateId(c.wbsElement), nodeKey: null, name: `${c.wbsElement} – nowy z ACTUALS`, acwp: c.acwp, acHours: c.hours,
+    id: candidateId(c.wbsElement), nodeKey: null, name: `${c.name?.trim() || c.wbsElement} – nowy z ACTUALS`, acwp: c.acwp, acHours: c.hours,
   };
 }
 

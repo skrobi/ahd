@@ -44,6 +44,9 @@ describe('tabela struktury – tryb edycji i nowe elementy z ACTUALS', () => {
     expect(e.subRows.map((r) => r.id)).toEqual(['new:M-1.5']);
     expect(e.subRows[0]!.candidate).toEqual(candidate);
     expect(e.subRows[0]!.editable).toEqual([]);
+    expect(e.subRows[0]!.row.name).toBe('M-1.5 – nowy z ACTUALS');
+    const named = composeRows(rows, null, tree, true, [{ ...candidate, name: ' Próby statyczne ' }])[0]!.subRows.find((r) => r.row.name === 'E')!;
+    expect(named.subRows[0]!.row.name).toBe('Próby statyczne – nowy z ACTUALS');
   });
 
   it('kandydat już dodany do drzewa roboczego – bez wiersza „nowy”', () => {

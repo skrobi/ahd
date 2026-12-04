@@ -359,6 +359,8 @@ public sealed class LatestImportProcedureTests : IDisposable
         var news = store.NewElements("M28", "ValueObjCrcy");
         Assert.Equal([("2DI473001002", "2DI473", 2830m, 12m), ("2DI473001003", "2DI473", 1m, 0m)],
             news.Rows.OrderBy(r => r.WbsElement).Select(r => (r.WbsElement, r.ProjectDefinition, r.Amount, r.Hours)));
+        // Nazwa – CO object name wierszy elementu: najczęstsza, remis – późniejszy wiersz pliku; 2DI473001003 – „x”.
+        Assert.Equal(["PAF2 - delegacja", "x"], news.Rows.OrderBy(r => r.WbsElement).Select(r => r.Name));
         Assert.Empty(store.NewElements("GZ", "ValueObjCrcy").Rows);
         // Element tylko z kontem rozliczeniowym (jak 4D075D.01 – Sales Billed) – nadal propozycja, kwota bez konta rozliczeniowego (0).
         using (var settlement = _database!.Sql.Open())
@@ -390,7 +392,8 @@ public sealed class LatestImportProcedureTests : IDisposable
         Assert.Equal((6054.51m, -230.40m, 2), (costs["2DI473001001"], costs["4D03GZ000001"], costs.Count));
         Assert.Equal(3, Latest("ACTUALS", project: "ZEUS").Count);
         Assert.Equal(["2DI473", "4D03GZ"], store.CostReport("ZEUS", "ValueObjCrcy").Rows.Select(r => (string)r[1]!).Distinct().Order());
-        Assert.Equal(["2DI473001002", "4D03GZ000041"], store.NewElements("ZEUS", "ValueObjCrcy").Rows.Select(r => r.WbsElement).Order());
+        var zeus = store.NewElements("ZEUS", "ValueObjCrcy").Rows.OrderBy(r => r.WbsElement).ToList();
+        Assert.Equal([("2DI473001002", "PAF2 - delegacja"), ("4D03GZ000041", "CAB - koszty pośrednie")], zeus.Select(r => (r.WbsElement, r.Name)));
     }
 
     /// <summary>Migracja 018: cost elementy całego ostatniego importu ACTUALS i „Uzupełnij z ACTUALS” w Cost Category (same nowe pozycje).</summary>
