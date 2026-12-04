@@ -150,8 +150,8 @@ public sealed class LatestImportProcedureTests : IDisposable
 
         var rows = Latest("ACTUALS", project: "M28");
 
-        Assert.Equal(1, rows.Count);   // migracja 063: tylko elementy struktury – 4D03GZ000041 (spoza nakładki) nie należy do programu
-        Assert.Equal(("4D03GZ", "4D03GZ000001"), (rows[0]["ProjectDefinition"], rows[0]["WbsElement"]));
+        var row = Assert.Single(rows);   // migracja 063: tylko elementy struktury – 4D03GZ000041 (spoza nakładki) nie należy do programu
+        Assert.Equal(("4D03GZ", "4D03GZ000001"), (row["ProjectDefinition"], row["WbsElement"]));
         Assert.Equal(6, Latest("ACTUALS").Count);
         Assert.Equal(50013, Assert.Throws<SqlException>(() => Latest("ACTUALS", project: "BRAK")).Number);
     }
@@ -233,7 +233,7 @@ public sealed class LatestImportProcedureTests : IDisposable
         tree.AddElement(null, "4D03GZ000001", "element dodany ręcznie", null);
         Assert.True(new SqlProjectStore(_database!.Sql, _services.Clock, _services.User).Create("M29", "M29", ProjectTypes.Internal, tree).Success);
 
-        Assert.Equal(1, Latest("ACTUALS", project: "M29").Count);
+        Assert.Single(Latest("ACTUALS", project: "M29"));
         var (columns, rows) = new SqlProjectStore(_database.Sql, _services.Clock, _services.User).CostReport("M29", "ValueObjCrcy");
         Assert.Equal(["0051105550"], rows.Select(r => (string)r[3]!));
         Assert.All(rows, r => Assert.Equal(("element dodany ręcznie", "4D03GZ", (string?)null), ((string)r[0]!, (string)r[1]!, (string?)r[2])));   // brak węzła 4D03GZ – bez opisu
