@@ -1,9 +1,10 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { createPortal } from 'react-dom';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { dependentKey, type DictionaryColumn, type DictionaryIssue } from '../../bridge/contracts/dictionaries';
 import type { LookupOption } from '../../bridge/contracts/structure';
 import { Icon } from '../../ui/icons';
+import { useUserSetting } from '../../settings/userSettings';
 import { normalizeText } from '../../ui/table';
 import { parseTsv, toTsv } from '../projects/structure/model';
 import { displayCell, isModified, isNew, type DraftRow, type Sort } from './model';
@@ -19,6 +20,8 @@ const NUMBER_WIDTH = 64;
 export type CellInput = { key: string | null; append?: number; column: number; text: string | null };
 
 type Props = {
+  /** Nazwa słownika – klucz zapamiętanych szerokości kolumn (ustawienie „dictionaries.widths”). */
+  dictionary: string;
   columns: DictionaryColumn[];
   lookups: Record<string, LookupOption[]>;
   rows: DraftRow[];
@@ -40,6 +43,9 @@ type Props = {
 };
 
 type Cell = { r: number; c: number };
+
+const MIN_WIDTH = 48;
+const MAX_WIDTH = 900;
 
 const widthOf = (column: DictionaryColumn) =>
   column.lookup ? 220 : column.type === 'boolean' ? 90 : column.type === 'date' ? 120 : Math.max(110, Math.min(280, column.name.length * 8 + 48));
@@ -67,7 +73,40 @@ export function DictionaryGrid(props: Props) {
   const [active, setActive] = useState<Cell>({ r: 0, c: 0 });
   const [anchor, setAnchor] = useState<Cell>({ r: 0, c: 0 });
   const [editing, setEditing] = useState<{ cell: Cell; value: string } | null>(null);
-  const widths = useMemo(() => columns.map(widthOf), [columns]);
+  // Szerokości kolumn: przeciągnięcie prawej krawędzi nagłówka (dwuklik – domyślna); zapamiętane dla użytkownika per słownik.
+  const [saved, setSaved] = useUserSetting<Record<string, Record<string, number>>>('dictionaries.widths', {});
+  const own = saved[props.dictionary];
+  const [dragged, setDragged] = useState<{ c: number; width: number } | null>(null);
+  const widths = useMemo(
+    () => columns.map((column, c) => (dragged?.c === c ? dragged.width : own?.[column.name] ?? widthOf(column))),
+    [columns, own, dragged],
+  );
+  const storeWidth = (name: string, width: number | null) => {
+    const next = { ...(own ?? {}) };
+    if (width === null) delete next[name];
+    else next[name] = width;
+    setSaved({ ...saved, [props.dictionary]: next });
+  };
+  const startResize = (e: ReactPointerEvent<HTMLSpanElement>, c: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const name = columns[c]!.name;
+    const startX = e.clientX;
+    const start = widths[c]!;
+    let current = start;
+    const move = (ev: PointerEvent) => {
+      current = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(start + ev.clientX - startX)));
+      setDragged({ c, width: current });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setDragged(null);
+      if (current !== start) storeWidth(name, current);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   // Lewa krawędź kolumny (za kolumną numeru wiersza) – przewijanie do aktywnej komórki.
   const lefts = useMemo(() => widths.map((_, i) => NUMBER_WIDTH + widths.slice(0, i).reduce((s, w) => s + w, 0)), [widths]);
   const totalWidth = NUMBER_WIDTH + widths.reduce((s, w) => s + w, 0);
@@ -279,6 +318,16 @@ export function DictionaryGrid(props: Props) {
                 {column.required && <span className="dg__req" title="Wartość wymagana">*</span>}
                 {props.sort?.column === c && <Icon name={props.sort.desc ? 'down' : 'up'} />}
               </button>
+              <span
+                className="dg__resize"
+                title="Przeciągnij – szerokość kolumny; dwuklik – domyślna"
+                onPointerDown={(e) => startResize(e, c)}
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  storeWidth(column.name, null);
+                }}
+              />
             </div>
           ))}
         </div>
