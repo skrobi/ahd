@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ImportBatch, ImportSeenFile } from '../../bridge/contracts/import';
+import { bridge } from '../../bridge/bridge';
+import type { ImportBatch, ImportSeenFile, ImportStoredFile } from '../../bridge/contracts/import';
 import { useBridgeQuery } from '../../bridge/hooks';
 import { buildHref } from '../../router/match';
-import { Alert, Button, CollapseToggle, EmptyState, LoadingIndicator, PageHeader, ProgressBar, StatusBadge, type Tone } from '../../ui/components';
+import { Alert, Button, CollapseToggle, EmptyState, LoadingIndicator, PageHeader, ProgressBar, StatusBadge, useNotify, type Tone } from '../../ui/components';
 import { formatDuration } from '../../ui/format';
 import { dayLabel } from '../dashboard/dashboard';
 import { batchKind, batchView, Decisions, durationSeconds, fileStage, formatSize, stageView, statusDetail, type FileStage } from './importStatus';
@@ -93,7 +94,61 @@ export function ImportHome({ session }: { session: ImportSession }) {
           />
         </div>
       ))}
+      {!busy && session.loaded && <LatestData version={session.historyVersion} disabled={disabled} />}
     </div>
+  );
+}
+
+/**
+ * Ostatnie dane w bazie: najnowsza wersja każdego pliku (kiedy, kto, ile wierszy, stan danych) i „Usuń” – wersja pliku
+ * z danymi znika z bazy (odczyty biorą poprzednią wersję), plik wraca przy kolejnym imporcie (C#: ImportService.DeleteFile).
+ */
+function LatestData({ version, disabled }: { version: number; disabled: boolean }) {
+  const files = useBridgeQuery('Import.GetLatestFiles', { count: 20 });
+  const { notify, notifyError } = useNotify();
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current === version) return;
+    seen.current = version;
+    files.reload();
+  }, [version, files]);
+
+  const remove = async (f: ImportStoredFile) => {
+    if (!window.confirm(`Usunąć z bazy dane pliku ${f.fileName} (import #${f.batchId}, ${f.rowCount.toLocaleString('pl-PL')} wierszy)?\n\n`
+      + 'Raporty i programy wezmą poprzednią wersję tego pliku (jeśli jest). Plik wróci przy kolejnym imporcie.')) return;
+    setDeleting(f.id);
+    try {
+      const result = await bridge().call('Import.DeleteFile', { fileId: f.id });
+      notify({ tone: result.deleted ? 'ok' : 'warning', title: result.deleted ? `Usunięto ${f.fileName}` : 'Nie usunięto', message: result.message });
+    } catch (error) {
+      notifyError('Usunięcie nie powiodło się', error);
+    } finally {
+      setDeleting(null);
+      files.reload();
+    }
+  };
+
+  if (files.error) return <Alert tone="error" title="Nie udało się odczytać ostatnich danych">{files.error.message}</Alert>;
+  if (!files.data) return null;
+  return (
+    <FileGroup
+      title="Ostatnie dane w bazie"
+      tone="neutral"
+      empty="Brak zaimportowanych danych."
+      items={files.data.map((f) => ({
+        key: String(f.id),
+        name: f.fileName,
+        location: f.location,
+        reason: `${f.sourceCode} · ${when(f.importedAt)} (${f.importedBy}) · import #${f.batchId} · ${f.rowCount.toLocaleString('pl-PL')} wierszy · dane: ${f.canonicalStatus}`,
+        action: (
+          <Button size="sm" variant="danger" icon="x" disabled={disabled || deleting !== null} busy={deleting === f.id} onClick={() => void remove(f)}
+            title="Usuń tę wersję pliku z danymi z bazy">
+            Usuń
+          </Button>
+        ),
+      }))}
+    />
   );
 }
 

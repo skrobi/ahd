@@ -314,7 +314,9 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   (`IProjectStore.NewElements`, `StructureApi.Candidates`, `StructureView.Candidates`). Miejsce propozycji: pod najgłębszym
   węzłem niewirtualnym, od którego elementu z kropką zaczyna się kod; bez niego – węzeł z elementem = Project definition,
   a bez niego obok najpłytszego elementu z tym Project definition (pod jego rodzicem). Do czasu dodania nie liczą się do
-  kosztów programu – wiersze „nowy” (kreskowane tło, ACWP i godziny) pod węzłem.
+  kosztów programu – wiersze „nowy” (kreskowane tło, ACWP i godziny) pod węzłem. Propozycją jest każdy taki element
+  z wierszem ACTUALS – także tylko z kontem rozliczeniowym albo wykluczonym (np. `4D075D.01` z samym 41011001 Sales Billed);
+  ACWP i godziny propozycji – jak koszty programu, bez kont rozliczeniowych i wykluczeń (wtedy 0).
   PPM „Dodaj do struktury” / „Dodaj wszystkie nowe pod …” / „Dodaj wszystkie nowe z ACTUALS” albo „Dodaj” → „Wszystkie
   nowe z ACTUALS” dodaje je do drzewa roboczego jako elementy CES (nazwa = element, do zmiany) – bez ponownego wczytania
   Excela; zapis – „Zapisz strukturę”.

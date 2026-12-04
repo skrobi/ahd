@@ -16,4 +16,7 @@ public interface IImportOperations
 
     /// <summary>Wymuszony import jednego pliku lokalizacji (także bez zmian od ostatniego importu).</summary>
     ImportRunResult RunFile(string location, string fileName, IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default);
+
+    /// <summary>Usunięcie zapisanej wersji pliku z danymi (ekran Import RABIT, „Usuń”) – komunikat wyniku; null – usunięto.</summary>
+    string? DeleteFile(long fileId);
 }

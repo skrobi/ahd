@@ -56,6 +56,14 @@ public class ImportApiTests
             progress?.Report(new ImportProgress("plik", 10, location, fileName, "zaimportowany – 120 wierszy"));
             return new ImportRunResult(10, [new FileResult(location, fileName, FileDecisions.Imported, "ACTUALS", 120, "120 wierszy")], [], false);
         }
+
+        public long? Deleted { get; private set; }
+
+        public string? DeleteFile(long fileId)
+        {
+            Deleted = fileId;
+            return fileId == 404 ? "Nie usunięto – tej wersji pliku nie ma już w bazie." : null;
+        }
     }
 
     private sealed class FakeStore : IImportStore
@@ -82,6 +90,8 @@ public class ImportApiTests
         public StoredFile? StoreFile(SourceFileRow file, CanonicalData? canonical, Action<string>? stage = null) => throw new NotSupportedException();
         public void RecordSeen(SourceFileSeenRow seen) => throw new NotSupportedException();
         public int Withdraw(long batchId, string reason, IReadOnlySet<string>? sources = null) => throw new NotSupportedException();
+        public IReadOnlyList<SourceFileRow> LatestFiles(int count) => throw new NotSupportedException();
+        public bool DeleteFile(long fileId, string reason) => throw new NotSupportedException();
         public void FinishBatch(long batchId, DateTimeOffset at, int files, int imported, int skipped, int duplicates, int unrecognized, int errors, string status) => throw new NotSupportedException();
         public SourceFileRow? File(long fileId) => throw new NotSupportedException();
         public IReadOnlyList<IReadOnlyDictionary<string, object?>> CanonicalRows(ParserRow parser, long fileId) => throw new NotSupportedException();
@@ -215,6 +225,22 @@ public class ImportApiTests
         Assert.Equal(10, completed.GetProperty("batchId").GetInt64());
         Assert.Equal(1, completed.GetProperty("imported").GetInt32());
         Assert.Equal(BridgeErrorCodes.InvalidParams, missing.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Delete_file_removes_stored_version_or_says_why_not()
+    {
+        var (router, _, ops, _) = Create();
+
+        var deleted = await Call(router, "Import.DeleteFile", """{"fileId":7}""");
+        var gone = await Call(router, "Import.DeleteFile", """{"fileId":404}""");
+        var invalid = await Call(router, "Import.DeleteFile", """{"fileId":0}""");
+
+        Assert.True(deleted.GetProperty("result").GetProperty("deleted").GetBoolean());
+        Assert.Equal(404, ops.Deleted);
+        Assert.False(gone.GetProperty("result").GetProperty("deleted").GetBoolean());
+        Assert.StartsWith("Nie usunięto", gone.GetProperty("result").GetProperty("message").GetString());
+        Assert.Equal(BridgeErrorCodes.InvalidParams, invalid.GetProperty("error").GetProperty("code").GetString());
     }
 
     [Fact]

@@ -207,6 +207,27 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     public ImportRunResult RunFile(string location, string fileName, IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default) =>
         Run(progress, cancellation, null, complete: false, forced: (location, fileName));
 
+    /// <summary>
+    /// Usunięcie zapisanej wersji pliku z danymi kanonicznymi i zestawieniem ACTUALS (ekran Import RABIT, „Usuń” przy ostatnich
+    /// danych): pod blokadą importu (nie w trakcie importu), wpis w dzienniku. Plik wraca przy kolejnym imporcie; odczyty
+    /// biorą poprzednią wersję pliku (jeśli jest) – także koszty stanu zatwierdzonego programu; zestawienie przypięte
+    /// w przebiegach jest kopią i się nie zmienia.
+    /// Null – usunięto; inaczej powód odmowy.
+    /// </summary>
+    public string? DeleteFile(long fileId)
+    {
+        using var lease = services.Locks.TryAcquire(LockName, out var holder);
+        if (lease is null)
+            return $"Nie usunięto – trwa import: {holder!.Text}.";
+        if (store.File(fileId) is not { } file)
+            return "Nie usunięto – tej wersji pliku nie ma już w bazie.";
+        store.DeleteFile(fileId, $"usunięty ręcznie ({services.User.Account}, {services.Clock.Now:yyyy-MM-dd HH:mm})");
+        var text = $"Usunięto dane pliku {file.Location} / {file.FileName} (wersja #{fileId} z importu #{file.BatchId}, {file.RowCount} wierszy) – plik wróci przy kolejnym imporcie";
+        services.Journal.Add(Area, text);
+        Logger.Warning("{Text} ({User})", text, services.User.Account);
+        return null;
+    }
+
     private ImportRunResult Run(IProgress<ImportProgress>? progress, CancellationToken cancellation, IReadOnlySet<string>? sources, bool complete,
         (string Location, string FileName)? forced)
     {

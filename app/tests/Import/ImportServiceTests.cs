@@ -132,6 +132,41 @@ public sealed class ImportServiceTests : IDisposable
         Assert.Contains(_app.Journal.Recent(10), e => e.Message.Contains("wymuszony import pliku"));
     }
 
+    /// <summary>
+    /// Ostatnie dane w bazie i „Usuń” (ekran Import RABIT): najnowsza wersja każdego pliku; usunięcie wersji z danymi
+    /// kanonicznymi i zestawieniem ACTUALS – odczyty biorą poprzednią wersję, plik wraca przy kolejnym imporcie; nie w trakcie importu.
+    /// </summary>
+    [SqlFact]
+    public void Deleted_file_version_leaves_database_and_is_imported_again()
+    {
+        Use();
+        var path = CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+        _import.Run();
+        var first = _store.LatestFiles(10).Single(f => f.FileName == "ACTUALS_PAF_01.csv");
+        File.AppendAllText(path, "2DI473;2DI473001003;51105550;x;x;PLN;1,00;PLN;1,00;USD;0,25;0,000;;;;;;;;2026;2026-03-31;3;\r\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        _import.Run();
+
+        var latest = _store.LatestFiles(10);
+        var second = Assert.Single(latest);   // jedna wersja na plik – najnowsza
+        Assert.NotEqual(first.Id, second.Id);
+        var other = _services.App(_root, _database!.Sql);   // import u innej osoby
+        using (other.Locks.TryAcquire(ImportService.LockName, out _))
+            Assert.StartsWith("Nie usunięto – trwa import", _import.DeleteFile(second.Id));
+
+        Assert.Null(_import.DeleteFile(second.Id));
+
+        Assert.Null(_store.File(second.Id));
+        Assert.Empty(Canonical(second.Id));
+        using var connection = _database.Sql.Open();
+        Assert.Equal(0, Dapper.SqlMapper.ExecuteScalar<int>(connection, $"SELECT COUNT(*) FROM {_database.Sql.Table(DbTables.ActualsBalance)} WHERE FileId = @id", new { id = second.Id }));
+        Assert.Equal(first.Id, _store.LatestFiles(10).Single(f => f.FileName == "ACTUALS_PAF_01.csv").Id);   // poprzednia wersja
+        Assert.Contains(_app.Journal.Recent(10), e => e.Message.StartsWith("Usunięto dane pliku") && e.Message.Contains("/ ACTUALS_PAF_01.csv (wersja #"));
+        Assert.StartsWith("Nie usunięto", _import.DeleteFile(second.Id));
+        var again = _import.Run().Files.Single(f => f.FileName == "ACTUALS_PAF_01.csv");
+        Assert.Equal(FileDecisions.Imported, again.Decision);   // bez zmian w pliku – wraca, bo jego wersji nie ma w bazie
+    }
+
     [SqlFact]
     public void Same_content_under_another_name_is_a_duplicate()
     {

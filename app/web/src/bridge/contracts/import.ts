@@ -53,6 +53,22 @@ export type ImportSeenFile = {
   description: string;
 };
 
+/** SourceFileRow.cs – zapisana wersja pliku (Import.GetLatestFiles: najnowsza na lokalizację i nazwę pliku). */
+export type ImportStoredFile = {
+  id: number;
+  location: string;
+  fileName: string;
+  sourceCode: string;
+  size: number;
+  modifiedAt: string;
+  rowCount: number;
+  batchId: number;
+  importedAt: string;
+  importedBy: string;
+  canonicalStatus: string;
+  canonicalRows: number;
+};
+
 export type ImportBatchDetails = { batch: ImportBatch | null; files: ImportSeenFile[]; problems: ImportIssue[] };
 
 export type ImportProgressEvent = { message: string; batchId: number | null; location: string | null; fileName: string | null; status: string | null; at: string };
@@ -79,6 +95,10 @@ export type ImportMethods = {
   /** Wymuszony import jednego pliku ze sprawdzenia (także bez zmian od ostatniego importu) – ImportService.RunFile. */
   'Import.RunFile': { params: { location: string; fileName: string }; result: { startedAt: string } };
   'Import.Cancel': { params: void; result: boolean };
+  /** Ostatnie dane w bazie: najnowsza wersja każdego pliku, od ostatnio zaimportowanej. */
+  'Import.GetLatestFiles': { params: { count: number }; result: ImportStoredFile[] };
+  /** „Usuń” – wersja pliku z danymi (ImportService.DeleteFile); plik wraca przy kolejnym imporcie. */
+  'Import.DeleteFile': { params: { fileId: number }; result: { deleted: boolean; message: string } };
 };
 
 export type ImportEvents = {

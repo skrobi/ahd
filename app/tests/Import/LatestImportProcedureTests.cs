@@ -353,6 +353,11 @@ public sealed class LatestImportProcedureTests : IDisposable
         Assert.Equal([("2DI473001002", "2DI473", 2830m, 12m), ("2DI473001003", "2DI473", 1m, 0m)],
             news.Rows.OrderBy(r => r.WbsElement).Select(r => (r.WbsElement, r.ProjectDefinition, r.Amount, r.Hours)));
         Assert.Empty(store.NewElements("GZ", "ValueObjCrcy").Rows);
+        // Element tylko z kontem rozliczeniowym (jak 4D075D.01 – Sales Billed) – nadal propozycja, kwota bez konta rozliczeniowego (0).
+        using (var settlement = _database!.Sql.Open())
+            Assert.Equal(1, settlement.Execute($"UPDATE {_database.Sql.Table("dict.CostCategory")} SET IsSettlement = 1 " +
+                                               "WHERE Project IS NULL AND SupersededAt IS NULL AND CostElement = '0051105550'"));
+        Assert.Contains(store.NewElements("M28", "ValueObjCrcy").Rows, r => (r.WbsElement, r.Amount) == ("2DI473001003", 0m));
     }
 
     /// <summary>

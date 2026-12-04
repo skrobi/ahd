@@ -1,6 +1,7 @@
 import type {
   ImportBatch,
   ImportBatchDetails,
+  ImportStoredFile,
   ImportCheck,
   ImportFile,
   ImportLocation,
@@ -122,6 +123,14 @@ function check(): ImportCheck {
   };
 }
 
+/** Ostatnie dane w bazie – najnowsza wersja każdego pobranego pliku wzorca. */
+let stored: ImportStoredFile[] = templates
+  .filter((t) => t.outcome === 'imported')
+  .map((t, i) => ({
+    id: 900 + i, location: t.location, fileName: t.file, sourceCode: t.recognition, size: t.size, modifiedAt: hoursAgo(30 + i),
+    rowCount: t.rows ?? 0, batchId: 42, importedAt: hoursAgo(2 + i * 5), importedBy: users[i % users.length]![0], canonicalStatus: 'utworzone', canonicalRows: t.rows ?? 0,
+  }));
+
 export const importMocks: Record<string, MockHandler> = {
   'Import.GetState': (): ImportState => ({
     locations,
@@ -158,6 +167,14 @@ export const importMocks: Record<string, MockHandler> = {
   'Import.Run': (_params, emit) => startRun(emit, null),
   // Wymuszony import jednego pliku – także „bez zmian” (outcome skipped → zaimportowany).
   'Import.RunFile': (params, emit) => startRun(emit, params as { location: string; fileName: string }),
+  'Import.GetLatestFiles': (params) => stored.slice(0, (params as { count: number }).count),
+  'Import.DeleteFile': (params) => {
+    const { fileId } = params as { fileId: number };
+    if (busy) return { deleted: false, message: `Nie usunięto – trwa ${busy}.` };
+    if (!stored.some((f) => f.id === fileId)) return { deleted: false, message: 'Nie usunięto – tej wersji pliku nie ma już w bazie.' };
+    stored = stored.filter((f) => f.id !== fileId);
+    return { deleted: true, message: 'Usunięto dane pliku – wróci przy kolejnym imporcie.' };
+  },
   'Import.Cancel': () => {
     if (!run) return false;
     run.controller.abort();

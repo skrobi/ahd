@@ -13,7 +13,8 @@ namespace PzlEv.Modules.Import.Services;
 /// Metody mostka ekranu webowego Import RABIT (docs/architektura.md, rozdz. 5.4) – przebieg:
 /// „Importuj” = czy nikt inny nie importuje → logowanie do SharePoint → sprawdzenie źródeł → import
 /// (ImportService.Run) z postępem plików; „Pobierz” przy pliku sprawdzenia (Import.RunFile) – ten sam przebieg dla jednego
-/// pliku, wymuszony także gdy plik jest bez zmian (ImportService.RunFile); „Sprawdź źródła” – bez importu; „Anuluj” – przerwanie importu.
+/// pliku, wymuszony także gdy plik jest bez zmian (ImportService.RunFile); „Sprawdź źródła” – bez importu; „Anuluj” – przerwanie importu;
+/// ostatnie dane w bazie (Import.GetLatestFiles) i „Usuń” wersji pliku z danymi (Import.DeleteFile, ImportService.DeleteFile).
 /// Import działa w tle: wynik od razu (Import.Run), dalej zdarzenia Import.Progress, Import.Checked, Import.Completed,
 /// Import.Error. Jedna operacja ekranu naraz (Busy). signIn – logowanie do SharePoint (okno WinForms, moduł).
 /// Pliki, których nazwa nie pasuje do maski żadnej definicji źródła (nierozpoznane), ekran nie pokazuje: nie ma ich
@@ -54,6 +55,21 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
             return Task.FromResult(Start(router, request));
         });
         router.Register("Import.Cancel", _ => Task.FromResult(Cancel()));
+        router.Register<HistoryRequest, IReadOnlyList<SourceFileRow>>("Import.GetLatestFiles", (request, _) =>
+            Task.FromResult(store.LatestFiles(Math.Clamp(request.Count, 1, MaxHistory))));
+        router.Register<StoredFileRequest, StoredFileDeleted>("Import.DeleteFile", (request, _) => Task.FromResult(DeleteFile(request.FileId)));
+    }
+
+    /// <summary>„Usuń” przy ostatnich danych – nie w trakcie operacji ekranu (import, sprawdzanie); blokada importu w ImportService.</summary>
+    public StoredFileDeleted DeleteFile(long fileId)
+    {
+        if (fileId <= 0)
+            throw new BridgeException(BridgeErrorCodes.InvalidParams, "Niepoprawny numer wersji pliku");
+        lock (_gate)
+            if (_busy is not null)
+                return new StoredFileDeleted(false, $"Nie usunięto – trwa {_busy}.");
+        var refused = operations.DeleteFile(fileId);
+        return new StoredFileDeleted(refused is null, refused ?? "Usunięto dane pliku – wróci przy kolejnym imporcie.");
     }
 
     public ImportState State()

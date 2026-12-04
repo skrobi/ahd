@@ -318,17 +318,22 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                   FROM {db.Table("dict.CostCategory")} WHERE SupersededAt IS NULL AND (Project = @code OR Project IS NULL)) c
             WHERE c.rn = 1 AND c.IsSettlement = 1;
 
-            SELECT l.Element AS WbsElement, l.ProjectDefinition, ISNULL(SUM(l.Amount), 0) AS Amount, ISNULL(SUM(l.TotalQuantity), 0) AS Hours
+            -- Propozycja: każdy element z wierszem ACTUALS (także tylko z kontami rozliczeniowymi albo wykluczonymi – decyzja
+            -- analityka); kwota i godziny jak koszty programu – bez kont rozliczeniowych i wykluczeń.
+            SELECT l.Element AS WbsElement, l.ProjectDefinition,
+                   ISNULL(SUM(CASE WHEN c.Counted = 1 THEN l.Amount END), 0) AS Amount,
+                   ISNULL(SUM(CASE WHEN c.Counted = 1 THEN l.TotalQuantity END), 0) AS Hours
             FROM #latest l
+            CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM #settlement s WHERE s.CostElement = l.CostElement)
+                                       OR EXISTS (
+                                           SELECT 1 FROM {db.Table("dict.Exclusion")} x
+                                           WHERE x.Project = @code AND x.SupersededAt IS NULL
+                                             AND (x.CostElement IS NULL OR x.CostElement = l.CostElement)
+                                             AND (x.WbsElement IS NULL OR x.WbsElement = l.WbsElement)
+                                             AND (x.PartnerObject IS NULL OR x.PartnerObject = l.PartnerObject))
+                                     THEN 0 ELSE 1 END AS Counted) c
             WHERE l.ProjectDefinition IN (SELECT k.ProjectDefinition FROM #known k UNION SELECT e.Code FROM #elements e)
               AND NOT EXISTS (SELECT 1 FROM {db.Table("meta.PerformanceObjective")} po WHERE po.SupersededAt IS NULL AND po.WbsElement = l.Element)
-              AND NOT (l.CostElement IN (SELECT s.CostElement FROM #settlement s))
-              AND NOT EXISTS (
-                  SELECT 1 FROM {db.Table("dict.Exclusion")} x
-                  WHERE x.Project = @code AND x.SupersededAt IS NULL
-                    AND (x.CostElement IS NULL OR x.CostElement = l.CostElement)
-                    AND (x.WbsElement IS NULL OR x.WbsElement = l.WbsElement)
-                    AND (x.PartnerObject IS NULL OR x.PartnerObject = l.PartnerObject))
             GROUP BY l.Element, l.ProjectDefinition
             ORDER BY 1;
             SELECT WbsElement, ProjectDefinition FROM #known ORDER BY 1;
