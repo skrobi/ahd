@@ -61,6 +61,13 @@ public interface IProjectStore
     ElementActuals CostsAndHoursByElement(string code, string value, string hours, DateTimeOffset? asOf = null);
 
     /// <summary>
+    /// Nowe elementy PSP (migracja 063): elementy CES z ACTUALS spoza struktury każdego programu, z tym samym Project definition
+    /// co elementy struktury programu (albo Project definition będący elementem struktury); kwota value, godziny Total Quantity,
+    /// bez cost elementów rozliczeniowych i wykluczeń programu. asOf – jak CostsAndHoursByElement.
+    /// </summary>
+    NewElementsData NewElements(string code, string value, DateTimeOffset? asOf = null);
+
+    /// <summary>
     /// Koszt bazowy projektu CAS po elemencie WBS × Cost Element × rok × okres w PLN, z Grouping i opisami raportu kosztów
     /// (procedura REP_ProjectCasCosts, migracja 045) – podstawa kosztu po narzutach (CasCosts). asOf – jak CostsAndHoursByElement.
     /// </summary>
@@ -76,7 +83,7 @@ public interface IProjectStore
     /// <summary>Kody walut z kolumny currencyField (ObjectCurrency, ReportCurrency) w ostatnim imporcie ACTUALS projektu.</summary>
     IReadOnlyList<string> ProjectCurrencies(string code, string currencyField);
 
-    /// <summary>Kody walut z kolumny currencyField w ostatnim imporcie ACTUALS dla kodów Project definition / WBS element (projekt jeszcze niezapisany – kreator).</summary>
+    /// <summary>Kody walut z kolumny currencyField w ostatnim imporcie ACTUALS dla elementów CES (WBS element; wiersz bez niego – Project definition; projekt jeszcze niezapisany – kreator).</summary>
     IReadOnlyList<string> CurrenciesOf(IReadOnlyCollection<string> definitions, string currencyField);
 
     /// <summary>

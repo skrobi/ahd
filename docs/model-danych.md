@@ -547,6 +547,15 @@ zmieniać. Zapisane nazwy zamieniane są na identyfikatory nową wersją wiersza
 `CAM_EstimateLine.Kind` także `O` (inne koszty), `CAM_Estimate` – klucz `(Project, Wp, Cycle, Cam)`: estymacja WP w cyklu osobno
 dla każdego CAM-a. Wymaga aplikacji 0.67.0.
 
+**Migracja `sql/mssql/063_actuals_po_elementach_struktury.sql`:** ACTUALS programu po elementach CES struktury – do programu
+należą tylko wiersze zestawienia, których `ISNULL(WbsElement, ProjectDefinition)` jest elementem (`WBS element`) węzła
+nakładki; Project definition zapisany w węźle nie wybiera już danych (program łączy kilka projektów CES pod węzłami
+wirtualnymi, PSP spoza struktury nie liczy się do programu). `REP_ProjectCostsByElement`, `REP_ProjectCasCosts`,
+`REP_ProjectCosts`, `RUN_PinBalance`, `CAN_LatestImport @Project` – zmieniony tylko zakres wierszy (`#elements`); opis
+Project definition raportów jak dotąd. Indeks `IX_CAN_ActualsBalance_File` także z `WbsElement`. Ten sam zakres w C#:
+waluta programu (`ProjectCurrencies`, `CurrenciesOf`), pliki przypięcia (`PinFiles`); nowe elementy PSP – `NewElements`
+(`docs/performance-objectives.md`, rozdz. 4.2a). Wymaga aplikacji 0.67.0.
+
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód
 braku danych (źródło bez parsera).

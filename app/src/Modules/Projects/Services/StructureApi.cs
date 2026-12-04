@@ -244,24 +244,41 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
         };
         var costs = session.Costs;
         return new StructureView(rows, Columns, StructureColumns.Groups, lookups, session.Tree.Flatten().Select(x => x.Node).ToList(), costs.Currency, costs.Error,
-            session.Mapping.Describe, structure.Summary, DateTimeOffset.Now, Candidates(session.Tree, costs.Costs));
+            session.Mapping.Describe, structure.Summary, DateTimeOffset.Now, Candidates(session.Tree, costs.NewElements));
     }
 
     /// <summary>
-    /// Nowe elementy PSP: elementy CES z kosztami albo godzinami w ACTUALS, których nie ma w nakładce, a których kod leży
-    /// pod elementem nakładki (kod węzła + kropka – najdłuższy pasujący); pozostałe zostają kosztem „spoza nakładki”.
+    /// Nowe elementy PSP (migracja 063): elementy CES z ACTUALS spoza struktury o tym samym Project definition co elementy
+    /// programu – nie liczą się do kosztów, do decyzji analityka. Miejsce propozycji: element nakładki, pod którego kodem
+    /// leży (kod węzła + kropka – najdłuższy pasujący); bez niego – węzeł z elementem = Project definition, a bez niego obok
+    /// najpłytszego elementu z tym Project definition (pod jego rodzicem; element najwyższego poziomu – pod nim).
     /// </summary>
-    public static IReadOnlyList<NewElementCandidate> Candidates(PoTree tree, ElementActuals actuals)
+    public static IReadOnlyList<NewElementCandidate> Candidates(PoTree tree, NewElementsData data)
     {
+        var flat = tree.Flatten();
         var known = tree.Nodes.Select(n => n.WbsElement).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var anchors = tree.Nodes.Where(n => !n.IsVirtual && !string.IsNullOrWhiteSpace(n.WbsElement)).ToList();
-        return actuals.Amounts.Keys.Concat(actuals.Hours.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(e => !string.IsNullOrWhiteSpace(e) && !known.Contains(e))
-            .Select(e => (Element: e, Parent: anchors.Where(n => e.StartsWith(n.WbsElement + ".", StringComparison.OrdinalIgnoreCase))
-                .MaxBy(n => n.WbsElement!.Length)))
+        var anchors = flat.Where(x => !x.Node.IsVirtual && !string.IsNullOrWhiteSpace(x.Node.WbsElement)).ToList();
+        PoNode? ByCode(string element) =>
+            anchors.Where(x => element.StartsWith(x.Node.WbsElement + ".", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(x => x.Node.WbsElement!.Length).Select(x => x.Node).FirstOrDefault();
+        PoNode? ByDefinition(string? definition)
+        {
+            if (string.IsNullOrWhiteSpace(definition))
+                return null;
+            if (anchors.Where(x => string.Equals(x.Node.WbsElement, definition, StringComparison.OrdinalIgnoreCase)).Select(x => x.Node).FirstOrDefault() is { } own)
+                return own;
+            var siblings = data.Known.Where(k => string.Equals(k.ProjectDefinition, definition, StringComparison.OrdinalIgnoreCase))
+                .Select(k => k.WbsElement).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var sibling = anchors.Where(x => siblings.Contains(x.Node.WbsElement!)).OrderBy(x => x.Depth).Select(x => x.Node).FirstOrDefault();
+            return sibling?.ParentKey is { } parent ? tree.Nodes.FirstOrDefault(n => n.Key == parent) ?? sibling : sibling;
+        }
+        return data.Rows
+            .Where(r => !string.IsNullOrWhiteSpace(r.WbsElement) && !known.Contains(r.WbsElement))
+            .GroupBy(r => r.WbsElement, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Element: g.Key, Parent: ByCode(g.Key) ?? ByDefinition(g.First().ProjectDefinition), Amount: g.Sum(r => r.Amount), Hours: g.Sum(r => r.Hours)))
             .Where(x => x.Parent is not null)
             .OrderBy(x => x.Element, StringComparer.OrdinalIgnoreCase)
-            .Select(x => new NewElementCandidate(x.Element, x.Parent!.Key, x.Parent.Name, actuals.Amounts.GetValueOrDefault(x.Element), actuals.Hours.GetValueOrDefault(x.Element)))
+            .Select(x => new NewElementCandidate(x.Element, x.Parent!.Key, x.Parent.Name, x.Amount, x.Hours))
             .ToList();
     }
 

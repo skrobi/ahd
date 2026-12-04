@@ -86,21 +86,27 @@ public class StructureApiTests
         Assert.Equal(StructureColumns.All.Count, StructureApi.Columns.Count);
     }
     [Fact]
-    public void New_psp_elements_from_actuals_go_under_deepest_matching_node()
+    public void New_psp_elements_from_actuals_go_under_deepest_matching_node_or_beside_element_of_their_project_definition()
     {
         var tree = new PoTree();
         tree.Add(new PoNode { Key = 1, NodeId = 1, WbsElement = "M28-01", Name = "Kabina" });
         tree.Add(new PoNode { Key = 2, NodeId = 2, ParentKey = 1, WbsElement = "M28-01.1", Name = "Podłoga" });
         tree.Add(new PoNode { Key = 3, NodeId = 3, ParentKey = 1, IsVirtual = true, Name = "Grupa" });
-        var amounts = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["M28-01.1.5"] = 10m, ["M28-01.2"] = 3m, ["M28-01"] = 1m, ["X-9"] = 7m };
-        var hours = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["M28-01.3"] = 4m };
-        var actuals = new ElementActuals(amounts, hours, new Dictionary<string, decimal>(), new Dictionary<string, decimal>());
+        // ZEUS: PSP bez kropek, Project definition 4D075E (z ACTUALS) – element 4D075E000001 pod węzłem wirtualnym.
+        tree.Add(new PoNode { Key = 4, NodeId = 4, ParentKey = 3, WbsElement = "4D075E000001", ProjectDefinition = "4D075E000001", Name = "Zeus E" });
+        var data = new NewElementsData(
+        [
+            new("M28-01.1.5", "M28-01", 10m, 0m), new("M28-01.2", "M28-01", 3m, 0m), new("M28-01.3", "M28-01", 0m, 4m),
+            new("M28-01", "M28-01", 1m, 0m),          // w strukturze – nie jest propozycją
+            new("4D075E000002", "4D075E", 5m, 2m),    // obok 4D075E000001 – pod jego rodzicem (Grupa)
+            new("X-9", null, 7m, 0m),                 // bez miejsca w strukturze – pomijany
+        ], [new("4D075E000001", "4D075E")]);
 
-        var candidates = StructureApi.Candidates(tree, actuals);
+        var candidates = StructureApi.Candidates(tree, data);
 
-        // Element w nakładce (M28-01) i spoza kodów nakładki (X-9) – nie są propozycją.
-        Assert.Equal(["M28-01.1.5", "M28-01.2", "M28-01.3"], candidates.Select(c => c.WbsElement));
-        Assert.Equal((2L, "Podłoga", 10m), (candidates[0].ParentKey, candidates[0].ParentName, candidates[0].Acwp));
-        Assert.Equal((1L, 4m), (candidates[2].ParentKey, candidates[2].Hours));
+        Assert.Equal(["4D075E000002", "M28-01.1.5", "M28-01.2", "M28-01.3"], candidates.Select(c => c.WbsElement));
+        Assert.Equal((3L, "Grupa", 5m, 2m), (candidates[0].ParentKey, candidates[0].ParentName, candidates[0].Acwp, candidates[0].Hours));
+        Assert.Equal((2L, "Podłoga", 10m), (candidates[1].ParentKey, candidates[1].ParentName, candidates[1].Acwp));
+        Assert.Equal((1L, 4m), (candidates[3].ParentKey, candidates[3].Hours));
     }
 }

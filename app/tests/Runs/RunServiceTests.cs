@@ -39,7 +39,9 @@ public sealed class RunServiceTests : IDisposable
         File.Copy(TestServices.TestData("RABIT", "ACTUALS_PAF_01.csv"), file);
         Assert.Equal(FileDecisions.Imported, Assert.Single(import.Run().Files).Decision);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);   // Project definition danych testowych
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);   // Project definition danych testowych
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var store = new SqlRunStore(_database.Sql);
         var service = new RunService(store, app, imports: () => new TestSourceImport(import));
@@ -190,7 +192,9 @@ public sealed class RunServiceTests : IDisposable
         File.Copy(TestServices.TestData("RABIT", "ACTUALS_PAF_01.csv"), Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_01.csv"));
         Assert.Equal(FileDecisions.Imported, Assert.Single(new ImportService(new SqlImportStore(_database.Sql), app).Run().Files).Decision);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         var projects = new SqlProjectStore(_database.Sql, _services.Clock, _services.User);
         Assert.True(projects.Create("PAF", "PAF", ProjectTypes.Cas, tree).Success);
         var dictionaries = new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql, _services.Clock, _services.User,
@@ -227,7 +231,9 @@ public sealed class RunServiceTests : IDisposable
         _database = new TestDatabase(presets: true);
         var app = _services.App(_root, _database.Sql);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var imports = ProgramReady(app, withFile: false);
         var good = Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_01.csv");
@@ -274,7 +280,9 @@ public sealed class RunServiceTests : IDisposable
         _database = new TestDatabase(presets: true);
         var app = _services.App(_root, _database.Sql);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var imports = ProgramReady(app, withFile: false);
         var store = new SqlRunStore(_database.Sql);
@@ -371,7 +379,9 @@ public sealed class RunServiceTests : IDisposable
         _database = new TestDatabase(presets: true);
         var app = _services.App(_root, _database.Sql);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var store = new SqlRunStore(_database.Sql);
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
@@ -416,7 +426,9 @@ public sealed class RunServiceTests : IDisposable
         _database = new TestDatabase(presets: true);
         var app = _services.App(_root, _database.Sql);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var store = new SqlRunStore(_database.Sql);
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
@@ -455,7 +467,9 @@ public sealed class RunServiceTests : IDisposable
         _database = new TestDatabase(presets: true);
         var app = _services.App(_root, _database.Sql);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var store = new SqlRunStore(_database.Sql);
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
@@ -501,7 +515,9 @@ public sealed class RunServiceTests : IDisposable
         _database = new TestDatabase(presets: true);
         var app = _services.App(_root, _database.Sql);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var store = new SqlRunStore(_database.Sql);
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,
@@ -594,7 +610,9 @@ public sealed class RunServiceTests : IDisposable
         File.Copy(TestServices.TestData("RABIT", "ACTUALS_PAF_01.csv"), Path.Combine(app.Config.ImportFolder, "ACTUALS_PAF_01.csv"));
         Assert.Equal(FileDecisions.Imported, Assert.Single(import.Run().Files).Decision);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002", "2DI473001003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(new SqlProjectStore(_database.Sql, _services.Clock, _services.User).Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var store = new SqlRunStore(_database.Sql);
         var templates = new RunTemplateService(new PzlEv.Shared.Utils.Dictionaries.DictionaryService(new PzlEv.Shared.Utils.Dictionaries.SqlDictionaryStore(_database.Sql,

@@ -189,8 +189,11 @@ i budżetem (`StructureBuilder`).
   brak kursu CAS – ACWP pusty z błędem (`docs/slowniki.md`, rozdz. 6.1). Bez oznaczenia cost elementów rozliczeniowych element WBS rozliczany co miesiąc ma ACWP 0. Koszt elementu CES trafia
   do WP jego węzła (kod P1S albo numer wirtualny), a bez niego – do WP przodka, a bez niego – do jedynego WP pod węzłem. Brak WP („koszt bez WP”) albo kilka WP pod
   węzłem („koszt niejednoznaczny” – reguła rozdziału to O45) – koszt bez przypisania, w kolumnie Braki. Wiersz węzła
-  pokazuje koszt elementów CES swojego poddrzewa, wiersz elementu P1S – koszt przypisany do WP poddrzewa. Koszt
-  elementu CES projektu, którego nie ma w nakładce – „spoza nakładki”. Kafelki ACWP i „Koszt bez WP” w zakładce
+  pokazuje koszt elementów CES swojego poddrzewa, wiersz elementu P1S – koszt przypisany do WP poddrzewa. **Do programu
+  należą tylko wiersze ACTUALS elementów CES struktury** (WBS element węzła; wiersz bez WBS elementu – jego Project
+  definition; migracja 063) – Project definition zapisany w węźle nie wybiera danych, więc program może łączyć kilka
+  projektów CES pod węzłami wirtualnymi. PSP spoza struktury nie liczy się do programu (ACWP, raporty, przebieg) – edycja
+  struktury pokazuje go jako nowy element do decyzji. Kafelki ACWP i „Koszt bez WP” w zakładce
   Wskaźniki. Koszty są czytane przy pierwszym otwarciu projektu w sesji aplikacji, na „Odśwież” i po zakończonym przebiegu (nie po każdym zapisie wiersza ani przy przejściu między zakładkami – rozdz. 4.2a).
   **Z kiedy są dane** – w statusie zakładki Wskaźniki (pierwszy wiersz): „Dane RABIT z … · import … · sprawdzone …” – data raportu w RABIT
   (modyfikacja pliku ACTUALS), data importu i ostatniego pobrania z RABIT; podpowiedź – każdy plik osobno. Ponowne
@@ -306,9 +309,12 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   działają na zaznaczonych wierszach. Upuszczenie pod ostatnim wierszem (strefa w trakcie przeciągania) – najwyższy
   poziom, na koniec. Esc – odznacz zakres. W trybie edycji element CES węzła niewirtualnego zmienia się w komórce (drzewo
   robocze; duplikat w nakładce – odrzucony). Nowy węzeł / grupa – od razu edycja nazwy.
-- **Nowe elementy PSP z ACTUALS** (tryb edycji): elementy z kosztami lub godzinami ACTUALS, których nie ma w bieżącej
-  nakładce, a zaczynają się od elementu CES węzła z kropką (pod najgłębszym takim węzłem niewirtualnym;
-  `StructureApi.Candidates`, `StructureView.Candidates`) – wiersze „nowy” (kreskowane tło, ACWP i godziny) pod węzłem.
+- **Nowe elementy PSP z ACTUALS** (tryb edycji): elementy z ACTUALS spoza struktury każdego programu, z tym samym Project
+  definition (z danych ACTUALS) co elementy struktury programu – np. `4D075E000002` obok `4D075E000001`
+  (`IProjectStore.NewElements`, `StructureApi.Candidates`, `StructureView.Candidates`). Miejsce propozycji: pod najgłębszym
+  węzłem niewirtualnym, od którego elementu z kropką zaczyna się kod; bez niego – węzeł z elementem = Project definition,
+  a bez niego obok najpłytszego elementu z tym Project definition (pod jego rodzicem). Do czasu dodania nie liczą się do
+  kosztów programu – wiersze „nowy” (kreskowane tło, ACWP i godziny) pod węzłem.
   PPM „Dodaj do struktury” / „Dodaj wszystkie nowe pod …” / „Dodaj wszystkie nowe z ACTUALS” albo „Dodaj” → „Wszystkie
   nowe z ACTUALS” dodaje je do drzewa roboczego jako elementy CES (nazwa = element, do zmiany) – bez ponownego wczytania
   Excela; zapis – „Zapisz strukturę”.

@@ -295,6 +295,49 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
             Of(r => r.Hours), Of(r => r.Labor), Of(r => r.Material));
     }
 
+    public NewElementsData NewElements(string code, string value, DateTimeOffset? asOf = null)
+    {
+        if (value is not ("ValueObjCrcy" or "ValueRepCur"))
+            throw new ArgumentException($"Nieznane pole kwoty {value}", nameof(value));
+        using var connection = db.Open();
+        using var grid = connection.QueryMultiple(
+            $"""
+            SELECT DISTINCT po.WbsElement AS Code INTO #elements FROM {db.Table("meta.PerformanceObjective")} po
+            WHERE po.Project = @code AND po.SupersededAt IS NULL AND po.WbsElement IS NOT NULL;
+            SELECT b.ProjectDefinition, ISNULL(b.WbsElement, b.ProjectDefinition) AS Element, b.CostElement, b.PartnerObject, b.WbsElement,
+                   b.{value} AS Amount, b.TotalQuantity
+            INTO #latest
+            FROM {db.Table("can.LatestFiles")}('ACTUALS', NULL, @asOf) f
+            JOIN {db.Table(DbTables.ActualsBalance)} b ON b.FileId = f.FileId;
+            SELECT DISTINCT l.Element AS WbsElement, l.ProjectDefinition INTO #known
+            FROM #latest l JOIN #elements e ON e.Code = l.Element WHERE l.ProjectDefinition IS NOT NULL;
+            -- Cost elementy rozliczeniowe – słownik efektywny programu (jak REP_ProjectCostsByElement).
+            SELECT c.CostElement INTO #settlement
+            FROM (SELECT CostElement, IsSettlement,
+                         ROW_NUMBER() OVER (PARTITION BY CostElement ORDER BY CASE WHEN Project IS NULL THEN 1 ELSE 0 END) AS rn
+                  FROM {db.Table("dict.CostCategory")} WHERE SupersededAt IS NULL AND (Project = @code OR Project IS NULL)) c
+            WHERE c.rn = 1 AND c.IsSettlement = 1;
+
+            SELECT l.Element AS WbsElement, l.ProjectDefinition, ISNULL(SUM(l.Amount), 0) AS Amount, ISNULL(SUM(l.TotalQuantity), 0) AS Hours
+            FROM #latest l
+            WHERE l.ProjectDefinition IN (SELECT k.ProjectDefinition FROM #known k UNION SELECT e.Code FROM #elements e)
+              AND NOT EXISTS (SELECT 1 FROM {db.Table("meta.PerformanceObjective")} po WHERE po.SupersededAt IS NULL AND po.WbsElement = l.Element)
+              AND NOT (l.CostElement IN (SELECT s.CostElement FROM #settlement s))
+              AND NOT EXISTS (
+                  SELECT 1 FROM {db.Table("dict.Exclusion")} x
+                  WHERE x.Project = @code AND x.SupersededAt IS NULL
+                    AND (x.CostElement IS NULL OR x.CostElement = l.CostElement)
+                    AND (x.WbsElement IS NULL OR x.WbsElement = l.WbsElement)
+                    AND (x.PartnerObject IS NULL OR x.PartnerObject = l.PartnerObject))
+            GROUP BY l.Element, l.ProjectDefinition
+            ORDER BY 1;
+            SELECT WbsElement, ProjectDefinition FROM #known ORDER BY 1;
+            """, new { code, asOf }, commandTimeout: 600);
+        var rows = grid.Read<NewElementActuals>().ToList();
+        var known = grid.Read<ElementDefinition>().ToList();
+        return new NewElementsData(rows, known);
+    }
+
     public IReadOnlyList<CasCostRow> CasCosts(string code, DateTimeOffset? asOf = null)
     {
         using var connection = db.Open();
@@ -332,7 +375,7 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
             $"""
             SELECT DISTINCT b.{column}
             FROM (SELECT DISTINCT LTRIM(RTRIM(value)) AS Code FROM STRING_SPLIT(@codes, '|') WHERE LTRIM(RTRIM(value)) <> N'') d
-            JOIN {db.Table("can.ActualsBalance")} b ON b.ProjectDefinition = d.Code
+            JOIN {db.Table("can.ActualsBalance")} b ON ISNULL(b.WbsElement, b.ProjectDefinition) = d.Code
             JOIN {db.Table("can.LatestFiles")}('ACTUALS', NULL, NULL) f ON f.FileId = b.FileId
             WHERE b.{column} IS NOT NULL AND b.{column} <> N''
             ORDER BY 1
@@ -346,10 +389,9 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         return connection.Query<string>(
             $"""
             SELECT DISTINCT b.{column}
-            FROM (SELECT DISTINCT v.Code FROM {db.Table("meta.PerformanceObjective")} po
-                  CROSS APPLY (VALUES (po.ProjectDefinition), (po.WbsElement)) v(Code)
-                  WHERE po.Project = @code AND po.SupersededAt IS NULL AND v.Code IS NOT NULL) d
-            JOIN {db.Table("can.ActualsBalance")} b ON b.ProjectDefinition = d.Code
+            FROM (SELECT DISTINCT po.WbsElement AS Code FROM {db.Table("meta.PerformanceObjective")} po
+                  WHERE po.Project = @code AND po.SupersededAt IS NULL AND po.WbsElement IS NOT NULL) d
+            JOIN {db.Table("can.ActualsBalance")} b ON ISNULL(b.WbsElement, b.ProjectDefinition) = d.Code
             JOIN {db.Table("can.LatestFiles")}('ACTUALS', NULL, NULL) f ON f.FileId = b.FileId
             WHERE b.{column} IS NOT NULL AND b.{column} <> N''
             ORDER BY 1

@@ -82,12 +82,11 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
         return connection.Query<RunPinFile>(
             $"""
             WITH defs AS (
-                SELECT DISTINCT v.Code FROM {db.Table("meta.PerformanceObjective")} po
-                CROSS APPLY (VALUES (po.ProjectDefinition), (po.WbsElement)) v(Code)
-                WHERE po.Project = @project AND po.SupersededAt IS NULL AND v.Code IS NOT NULL)
+                SELECT DISTINCT po.WbsElement AS Code FROM {db.Table("meta.PerformanceObjective")} po
+                WHERE po.Project = @project AND po.SupersededAt IS NULL AND po.WbsElement IS NOT NULL)
             SELECT f.FileId, f.FileName, f.ModifiedAt AS ReportAt, f.ImportedAt, f.BatchId
             FROM {db.Table("can.LatestFiles")}('ACTUALS', NULL, @asOf) f
-            WHERE EXISTS (SELECT 1 FROM {db.Table(DbTables.ActualsBalance)} b JOIN defs d ON d.Code = b.ProjectDefinition WHERE b.FileId = f.FileId)
+            WHERE EXISTS (SELECT 1 FROM {db.Table(DbTables.ActualsBalance)} b JOIN defs d ON d.Code = ISNULL(b.WbsElement, b.ProjectDefinition) WHERE b.FileId = f.FileId)
             ORDER BY f.FileName
             """, new { project, asOf }, commandTimeout: LongTimeout).ToList();
     }

@@ -26,7 +26,11 @@ public sealed class StructureSession(ProjectService service, string code)
     private bool _stale;
 
     /// <summary>Koszty projektu w pamięci: pole kwoty, zatwierdzony przebieg, koszty po elemencie, waluta, błąd odczytu.</summary>
-    public sealed record CostInputs(string Field, ApprovedActuals? Approved, ElementActuals Costs, string? Currency, string? CurrencyProblem, string? Error);
+    public sealed record CostInputs(string Field, ApprovedActuals? Approved, ElementActuals Costs, string? Currency, string? CurrencyProblem, string? Error)
+    {
+        /// <summary>Nowe elementy PSP z ACTUALS (spoza struktury) – propozycje edycji struktury.</summary>
+        public NewElementsData NewElements { get; init; } = NewElementsData.Empty;
+    }
 
     public string Code { get; } = code;
 
@@ -140,7 +144,16 @@ public sealed class StructureSession(ProjectService service, string code)
             }
             var costs = service.CostsAndHoursByElement(Code, field, approved?.AsOf);
             var (currency, problem) = service.ProjectCurrency(Code, field);
-            return new CostInputs(field, approved, costs, currency, problem, null);
+            var news = NewElementsData.Empty;
+            try
+            {
+                news = service.NewElements(Code, field, approved?.AsOf);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Logger.Warning(ex, "Nowe elementy PSP programu {Code}", Code);
+            }
+            return new CostInputs(field, approved, costs, currency, problem, null) { NewElements = news };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

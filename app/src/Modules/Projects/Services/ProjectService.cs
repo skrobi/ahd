@@ -713,6 +713,10 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     /// REP_ProjectCostsByElement (migracja 036; wcześniej dwa odczyty dużego zrzutu ACTUALS). asOf – stan danych zatwierdzonego
     /// przebiegu (ApprovedActuals, migracja 054); null – ostatni import.
     /// </summary>
+    /// <summary>Nowe elementy PSP z ACTUALS do decyzji w edycji struktury (IProjectStore.NewElements) – pole kwoty programu (bez procesu CAS).</summary>
+    public NewElementsData NewElements(string code, string field, DateTimeOffset? asOf = null) =>
+        store.NewElements(code, Process(code, field).AmountField(field), asOf);
+
     public ElementActuals CostsAndHoursByElement(string code, string field, DateTimeOffset? asOf = null)
     {
         var process = Process(code, field);
@@ -1273,13 +1277,13 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
-    /// Waluta projektu niezapisanego (kreator): kody z kolumny waluty zestawu w ostatnim imporcie ACTUALS dla Project
-    /// definition i WBS element nakładki – jak ProjectCurrency.
+    /// Waluta projektu niezapisanego (kreator): kody z kolumny waluty zestawu w ostatnim imporcie ACTUALS dla elementów CES
+    /// nakładki (WBS element; wiersz bez niego – Project definition, migracja 063) – jak ProjectCurrency.
     /// </summary>
     public (string? Currency, string? Problem) ProjectCurrency(PoTree tree, string field)
     {
         var set = ProjectSettings.SetOf(field);
-        var codes = tree.Nodes.SelectMany(n => new[] { n.ProjectDefinition, n.WbsElement }).OfType<string>()
+        var codes = tree.Nodes.Select(n => n.WbsElement).OfType<string>()
             .Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return CurrencyOf(store.CurrenciesOf(codes, set.CurrencyField), set);
     }

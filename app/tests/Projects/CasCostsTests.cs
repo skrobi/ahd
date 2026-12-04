@@ -137,7 +137,9 @@ public sealed partial class CasCostReportTests
         var dictionaryStore = new SqlDictionaryStore(database.Sql, services.Clock, services.User, [.. GlobalDictionaries.Tables, .. ProjectDictionaries.Tables]);
         var service = new ProjectService(store, dictionaryStore, app.Journal, new ProjectFolders(Path.Combine(_folder, "Projekty")), null);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(store.Create("PAF", "PAF", ProjectTypes.Cas, tree).Success);
 
         // PLN: ACWP po narzutach = TOTAL COST raportu (2026 – jedyny rok danych); ACWP Hours / Materials według rodzaju kosztu.

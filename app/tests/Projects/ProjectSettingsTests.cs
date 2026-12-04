@@ -72,7 +72,9 @@ public sealed class ProjectSettingsTests : IDisposable
         var service = new ProjectService(store, new SqlDictionaryStore(_database.Sql, _services.Clock, _services.User, [.. GlobalDictionaries.Tables, .. ProjectDictionaries.Tables]),
             app.Journal, new ProjectFolders(Path.Combine(_root, "Projekty")), null);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(store.Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var runs = new SqlRunStore(_database.Sql);
         var run = new RunService(runs, app, () => new TestSourceImport(new ImportService(new SqlImportStore(_database.Sql), app)));

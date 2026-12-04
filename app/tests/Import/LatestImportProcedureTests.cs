@@ -150,8 +150,8 @@ public sealed class LatestImportProcedureTests : IDisposable
 
         var rows = Latest("ACTUALS", project: "M28");
 
-        Assert.Equal(2, rows.Count);   // oba wiersze 4D03GZ (także element spoza nakładki – filtr po Project definition)
-        Assert.All(rows, r => Assert.Equal("4D03GZ", r["ProjectDefinition"]));
+        Assert.Equal(1, rows.Count);   // migracja 063: tylko elementy struktury – 4D03GZ000041 (spoza nakładki) nie należy do programu
+        Assert.Equal(("4D03GZ", "4D03GZ000001"), (rows[0]["ProjectDefinition"], rows[0]["WbsElement"]));
         Assert.Equal(6, Latest("ACTUALS").Count);
         Assert.Equal(50013, Assert.Throws<SqlException>(() => Latest("ACTUALS", project: "BRAK")).Number);
     }
@@ -230,13 +230,13 @@ public sealed class LatestImportProcedureTests : IDisposable
         Write("ACTUALS_PAF_01.csv", 0, new DateTime(2026, 10, 6, 23, 0, 0, DateTimeKind.Utc));
         _import.Run();
         var tree = new PoTree();
-        tree.AddElement(null, "4D03GZ", "projekt dodany ręcznie", null);
+        tree.AddElement(null, "4D03GZ000001", "element dodany ręcznie", null);
         Assert.True(new SqlProjectStore(_database!.Sql, _services.Clock, _services.User).Create("M29", "M29", ProjectTypes.Internal, tree).Success);
 
-        Assert.Equal(2, Latest("ACTUALS", project: "M29").Count);
+        Assert.Equal(1, Latest("ACTUALS", project: "M29").Count);
         var (columns, rows) = new SqlProjectStore(_database.Sql, _services.Clock, _services.User).CostReport("M29", "ValueObjCrcy");
-        Assert.Equal(["0051105550", "9221X550"], rows.Select(r => (string)r[3]!));
-        Assert.All(rows, r => Assert.Equal(("projekt dodany ręcznie", "4D03GZ", "projekt dodany ręcznie"), ((string)r[0]!, (string)r[1]!, (string)r[2]!)));
+        Assert.Equal(["0051105550"], rows.Select(r => (string)r[3]!));
+        Assert.All(rows, r => Assert.Equal(("element dodany ręcznie", "4D03GZ", (string?)null), ((string)r[0]!, (string)r[1]!, (string?)r[2])));   // brak węzła 4D03GZ – bez opisu
         Assert.Equal(-230.40m, rows[0][columns.ToList().IndexOf("2026")]);
     }
 
@@ -250,6 +250,7 @@ public sealed class LatestImportProcedureTests : IDisposable
         var tree = new PoTree();
         var project = tree.Add(new PoNode { Key = tree.NewKey(), WbsElement = "2DI473", Name = "Projekt 2DI473", ProjectDefinition = "2DI473" });
         tree.Add(new PoNode { Key = tree.NewKey(), ParentKey = project.Key, WbsElement = "2DI473001001", Name = "element", ProjectDefinition = "2DI473" });
+        tree.Add(new PoNode { Key = tree.NewKey(), ParentKey = project.Key, WbsElement = "2DI473001002", Name = "element 2", ProjectDefinition = "2DI473" });
         var store = new SqlProjectStore(_database!.Sql, _services.Clock, _services.User);
         Assert.True(store.Create("M28", "M28", ProjectTypes.Internal, tree).Success);
         using var connection = _database.Sql.Open();
@@ -258,7 +259,7 @@ public sealed class LatestImportProcedureTests : IDisposable
 
         var costs = store.CostsByElement("M28", "ValueObjCrcy");
 
-        // 2DI473001001: 1 254,51 + 4 800; 2DI473001002 (spoza nakładki, ale projektu): 2 400 bez wykluczonej delegacji (430); 4D03GZ – inny projekt.
+        // 2DI473001001: 1 254,51 + 4 800; 2DI473001002: 2 400 bez wykluczonej delegacji (430); 4D03GZ – inny projekt.
         Assert.Equal(2, costs.Count);
         Assert.Equal(6054.51m, costs["2DI473001001"]);
         Assert.Equal(2400m, costs["2di473001002"]);
@@ -308,15 +309,16 @@ public sealed class LatestImportProcedureTests : IDisposable
         Write("ACTUALS_PAF_01.csv", 0, new DateTime(2026, 10, 6, 23, 0, 0, DateTimeKind.Utc));
         _import.Run();
         var store = new SqlProjectStore(_database!.Sql, _services.Clock, _services.User);
-        PoTree Tree(string definition, string element)
+        PoTree Tree(string definition, params string[] elements)
         {
             var tree = new PoTree();
             var root = tree.Add(new PoNode { Key = tree.NewKey(), WbsElement = definition, Name = definition, ProjectDefinition = definition });
-            tree.Add(new PoNode { Key = tree.NewKey(), ParentKey = root.Key, WbsElement = element, Name = "element", ProjectDefinition = definition });
+            foreach (var element in elements)
+                tree.Add(new PoNode { Key = tree.NewKey(), ParentKey = root.Key, WbsElement = element, Name = "element", ProjectDefinition = definition });
             return tree;
         }
         Assert.True(store.Create("M28", "M28", ProjectTypes.Internal, Tree("2DI473", "2DI473001001")).Success);
-        Assert.True(store.Create("GZ", "GZ", ProjectTypes.Internal, Tree("4D03GZ", "4D03GZ000001")).Success);
+        Assert.True(store.Create("GZ", "GZ", ProjectTypes.Internal, Tree("4D03GZ", "4D03GZ000001", "4D03GZ000041")).Success);
 
         using var connection = _database.Sql.Open();
         var balance = connection.QuerySingle<(int Rows, decimal Amount, decimal Hours)>(
@@ -342,7 +344,41 @@ public sealed class LatestImportProcedureTests : IDisposable
         _import.Run();
         Assert.Equal(2, connection.ExecuteScalar<int>($"SELECT COUNT(DISTINCT FileId) FROM {_database.Sql.Table("can.ActualsBalance")}"));
         var latest = store.CostsAndHoursByElement("M28", "ValueObjCrcy", ProjectService.ActualsHours).Amounts;
-        Assert.Equal((m28.Count + 1, 1m, 6054.51m), (latest.Count, latest["2DI473001003"], latest["2DI473001001"]));   // wiersz dopisany w nowej wersji, bez podwójnego liczenia
+        Assert.Equal((m28.Count, 6054.51m), (latest.Count, latest["2DI473001001"]));   // bez podwójnego liczenia
+        Assert.DoesNotContain("2DI473001003", latest.Keys);   // migracja 063: element dopisany w nowej wersji spoza struktury – tylko propozycja
+
+        // Nowe elementy PSP do decyzji w edycji struktury: ten sam Project definition co elementy programu, spoza struktur
+        // programów; elementy 4D03GZ należą do struktury GZ – nie są propozycją ani dla GZ, ani dla M28 (inny Project definition).
+        var news = store.NewElements("M28", "ValueObjCrcy");
+        Assert.Equal([("2DI473001002", "2DI473", 2830m, 12m), ("2DI473001003", "2DI473", 1m, 0m)],
+            news.Rows.OrderBy(r => r.WbsElement).Select(r => (r.WbsElement, r.ProjectDefinition, r.Amount, r.Hours)));
+        Assert.Empty(store.NewElements("GZ", "ValueObjCrcy").Rows);
+    }
+
+    /// <summary>
+    /// Migracja 063 (przypadek ZEUS): program złożony z dwóch projektów CES pod węzłami wirtualnymi, elementy PSP bez kropek –
+    /// Project definition węzła (wyprowadzony z kodu elementu) nie ma znaczenia; koszty z elementów struktury, pozostałe
+    /// elementy tych Project definition – propozycje.
+    /// </summary>
+    [SqlFact]
+    public void Program_of_two_ces_projects_under_virtual_nodes_gets_costs_of_its_elements()
+    {
+        Use();
+        Write("ACTUALS_PAF_01.csv", 0, new DateTime(2026, 10, 6, 23, 0, 0, DateTimeKind.Utc));
+        _import.Run();
+        var tree = new PoTree();
+        var a = tree.AddVirtual(null, "Część A");
+        tree.Add(new PoNode { Key = tree.NewKey(), ParentKey = a.Key, WbsElement = "2DI473001001", Name = "A", ProjectDefinition = "2DI473001001" });
+        var b = tree.AddVirtual(null, "Część B");
+        tree.Add(new PoNode { Key = tree.NewKey(), ParentKey = b.Key, WbsElement = "4D03GZ000001", Name = "B", ProjectDefinition = "4D03GZ000001" });
+        var store = new SqlProjectStore(_database!.Sql, _services.Clock, _services.User);
+        Assert.True(store.Create("ZEUS", "ZEUS", ProjectTypes.Internal, tree).Success);
+
+        var costs = store.CostsByElement("ZEUS", "ValueObjCrcy");
+        Assert.Equal((6054.51m, -230.40m, 2), (costs["2DI473001001"], costs["4D03GZ000001"], costs.Count));
+        Assert.Equal(3, Latest("ACTUALS", project: "ZEUS").Count);
+        Assert.Equal(["2DI473", "4D03GZ"], store.CostReport("ZEUS", "ValueObjCrcy").Rows.Select(r => (string)r[1]!).Distinct().Order());
+        Assert.Equal(["2DI473001002", "4D03GZ000041"], store.NewElements("ZEUS", "ValueObjCrcy").Rows.Select(r => r.WbsElement).Order());
     }
 
     /// <summary>Migracja 018: cost elementy całego ostatniego importu ACTUALS i „Uzupełnij z ACTUALS” w Cost Category (same nowe pozycje).</summary>

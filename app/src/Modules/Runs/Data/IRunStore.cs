@@ -59,7 +59,7 @@ public interface IRunStore
     /// <summary>Dane ACTUALS projektu w chwili przypięcia (procedura RUN_PinBalance); amountField – pole kwoty parsera ACTUALS.</summary>
     IReadOnlyList<RunBalanceRow> PinBalance(string project, long pinId, string amountField);
 
-    /// <summary>Pliki ACTUALS z wierszami programu (Project definition nakładki) – najnowsze wersje zaimportowane do asOf (informacja przypięcia).</summary>
+    /// <summary>Pliki ACTUALS z wierszami programu (elementy CES struktury, migracja 063) – najnowsze wersje zaimportowane do asOf (informacja przypięcia).</summary>
     IReadOnlyList<RunPinFile> PinFiles(string project, DateTimeOffset asOf);
 
     /// <summary>Słowniki używane w przebiegu zmienione po chwili since (wiersze programu i globalne): słownik, liczba wierszy, ostatnia zmiana.</summary>
