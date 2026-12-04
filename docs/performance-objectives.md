@@ -318,7 +318,7 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   z wierszem ACTUALS – także tylko z kontem rozliczeniowym albo wykluczonym (np. `4D075D.01` z samym 41011001 Sales Billed);
   ACWP i godziny propozycji – jak koszty programu, bez kont rozliczeniowych i wykluczeń (wtedy 0).
   PPM „Dodaj do struktury” / „Dodaj wszystkie nowe pod …” / „Dodaj wszystkie nowe z ACTUALS” albo „Dodaj” → „Wszystkie
-  nowe z ACTUALS” dodaje je do drzewa roboczego jako elementy CES (nazwa = element, do zmiany) – bez ponownego wczytania
+  nowe z ACTUALS” dodaje je do drzewa roboczego jako elementy CES (nazwa – „CO object name” wierszy ACTUALS elementu: najczęstsza, remis – późniejszy wiersz pliku; bez niej – kod elementu; do zmiany) – bez ponownego wczytania
   Excela; zapis – „Zapisz strukturę”.
 - **Excel, import źródeł, „Zmiany ACWP”** – metody mostka; okna plików, logowania i „Zmiany ACWP” otwiera C# (frontend nie
   dotyka plików): `Projects.ExportStructure` (pobierz – też w podglądzie), `Projects.ReadStructureFile` → podsumowanie

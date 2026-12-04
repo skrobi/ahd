@@ -277,10 +277,11 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
         return data.Rows
             .Where(r => !string.IsNullOrWhiteSpace(r.WbsElement) && !known.Contains(r.WbsElement))
             .GroupBy(r => r.WbsElement, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (Element: g.Key, Parent: ByCode(g.Key) ?? ByDefinition(g.First().ProjectDefinition), Amount: g.Sum(r => r.Amount), Hours: g.Sum(r => r.Hours)))
+            .Select(g => (Element: g.Key, Parent: ByCode(g.Key) ?? ByDefinition(g.First().ProjectDefinition), Amount: g.Sum(r => r.Amount), Hours: g.Sum(r => r.Hours),
+                Name: g.Select(r => r.Name).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))))
             .Where(x => x.Parent is not null)
             .OrderBy(x => x.Element, StringComparer.OrdinalIgnoreCase)
-            .Select(x => new NewElementCandidate(x.Element, x.Parent!.Key, x.Parent.Name, x.Amount, x.Hours))
+            .Select(x => new NewElementCandidate(x.Element, x.Parent!.Key, x.Parent.Name, x.Amount, x.Hours, x.Name))
             .ToList();
     }
 

@@ -367,6 +367,7 @@ export function DictionaryEditor({ project, dictionary, actions, initialFilter, 
         }}
       >
         <DictionaryGrid
+          dictionary={dictionary}
           columns={columns}
           lookups={lookups}
           rows={rows}

@@ -91,7 +91,7 @@ const numeric = ['bacHours', 'bacMaterial', 'bac', 'opsBacHours', 'evHours', 'ma
 
 /** WP węzła nakładki (zapis w atrapie): numer wirtualny / kod P1S → pola WP. */
 const nodeWps = new Map<string, Record<string, unknown>>();
-const candidatesOf = new Map<string, Array<[string, string, number]>>();
+const candidatesOf = new Map<string, Array<[string, string, number, string | null]>>();
 
 function nodeValues(id: string, wpKey: string | null, preset: boolean): Record<string, unknown> {
   if (!nodeWps.has(id)) nodeWps.set(id, preset ? { wp: wpKey, cam: '1002', costCategory: 'Labor', mpk: 'W-301', start: '2025-02-01', finish: '2027-06-30', bacHours: 6400, bacMaterial: 180000, bac: 1_350_000 } : { wp: null });
@@ -137,11 +137,11 @@ function view(code: string): StructureView {
   };
   for (const root of nodes.filter((n) => n.parentKey == null).sort((a, b) => a.sortOrder - b.sortOrder)) emit(root, null, 0, null);
   const all = rows.map((r) => r.row).filter((r) => r.wp);
-  if (!candidatesOf.has(code)) candidatesOf.set(code, [['M28-0101', 'M28-0101.5', 12_400], ['M28-0201', 'M28-0201.5', 48_250], ['M28-0201', 'M28-0201.6', 3_100]]);
+  if (!candidatesOf.has(code)) candidatesOf.set(code, [['M28-0101', 'M28-0101.5', 12_400, 'Kabina – oprzyrządowanie'], ['M28-0201', 'M28-0201.5', 48_250, 'Skrzydło – próby'], ['M28-0201', 'M28-0201.6', 3_100, null]]);
   const known = new Set(nodes.map((n) => n.wbsElement?.toUpperCase()));
-  const candidates: NewElementCandidate[] = candidatesOf.get(code)!.filter(([, wbs]) => !known.has(wbs)).flatMap(([parent, wbs, acwp]) => {
+  const candidates: NewElementCandidate[] = candidatesOf.get(code)!.filter(([, wbs]) => !known.has(wbs)).flatMap(([parent, wbs, acwp, name]) => {
     const node = nodes.find((n) => n.wbsElement === parent);
-    return node ? [{ wbsElement: wbs, parentKey: node.key, parentName: node.name, acwp, hours: Math.round(acwp / 180) }] : [];
+    return node ? [{ wbsElement: wbs, parentKey: node.key, parentName: node.name, acwp, hours: Math.round(acwp / 180), name }] : [];
   });
   return {
     rows, columns, groups, lookups: { cam: people, category: categories, mpk: mpks }, nodes: nodes.map((n) => ({ ...n })), currency: 'PLN', costsError: null, mappingInfo: '',

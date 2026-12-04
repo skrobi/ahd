@@ -40,7 +40,7 @@ export type StructureGroup = { name: string; collapsed: boolean; description: st
 export type LookupOption = { value: string; label: string };
 
 /** NewElementCandidate.cs – element PSP z ACTUALS spoza nakładki, pod najgłębszym pasującym węzłem. */
-export type NewElementCandidate = { wbsElement: string; parentKey: number; parentName: string; acwp: number; hours: number };
+export type NewElementCandidate = { wbsElement: string; parentKey: number; parentName: string; acwp: number; hours: number; name?: string | null };
 
 export type StructureView = {
   rows: StructureGridRow[];

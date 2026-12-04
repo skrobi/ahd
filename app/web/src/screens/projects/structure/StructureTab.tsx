@@ -283,13 +283,13 @@ export function StructureTab({ code }: { code: string }) {
     setEditRequest({ rowId: `po:${key}`, column: 'Name', seq: Date.now() });
     setNotice('Dodano węzeł wirtualny – wpisz nazwę.');
   };
-  /** Nowe elementy PSP z ACTUALS → elementy CES pod węzłem rodzica (nazwa = element; do zmiany), zapis – „Zapisz strukturę”. */
+  /** Nowe elementy PSP z ACTUALS → elementy CES pod węzłem rodzica (nazwa = CO object name z ACTUALS, bez niej – element; do zmiany), zapis – „Zapisz strukturę”. */
   const addCandidates = (list: NewElementCandidate[]) => {
     if (!tree || list.length === 0) return;
     let next: Tree = tree;
     for (const c of list) {
       if (next.some((n) => n.wbsElement?.toUpperCase() === c.wbsElement.toUpperCase())) continue;
-      next = addNode(next, { ...virtualNode(newKey(next), c.parentKey, c.wbsElement), isVirtual: false, wbsElement: c.wbsElement, projectDefinition: c.wbsElement.split('.')[0] ?? null, legacyWbs: null }, Number.MAX_SAFE_INTEGER);
+      next = addNode(next, { ...virtualNode(newKey(next), c.parentKey, c.name?.trim() || c.wbsElement), isVirtual: false, wbsElement: c.wbsElement, projectDefinition: c.wbsElement.split('.')[0] ?? null, legacyWbs: null }, Number.MAX_SAFE_INTEGER);
     }
     applyTree(next);
     setNotice(`Dodano ${plural(list.length, 'nowy element', 'nowe elementy', 'nowych elementów')} z ACTUALS – zmień nazwy, zapisz strukturę.`);

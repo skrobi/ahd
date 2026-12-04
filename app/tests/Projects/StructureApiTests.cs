@@ -96,7 +96,7 @@ public class StructureApiTests
         tree.Add(new PoNode { Key = 4, NodeId = 4, ParentKey = 3, WbsElement = "4D075E000001", ProjectDefinition = "4D075E000001", Name = "Zeus E" });
         var data = new NewElementsData(
         [
-            new("M28-01.1.5", "M28-01", 10m, 0m), new("M28-01.2", "M28-01", 3m, 0m), new("M28-01.3", "M28-01", 0m, 4m),
+            new("M28-01.1.5", "M28-01", 10m, 0m, "Podłoga – wzmocnienie"), new("M28-01.2", "M28-01", 3m, 0m, "  "), new("M28-01.3", "M28-01", 0m, 4m),
             new("M28-01", "M28-01", 1m, 0m),          // w strukturze – nie jest propozycją
             new("4D075E000002", "4D075E", 5m, 2m),    // obok 4D075E000001 – pod jego rodzicem (Grupa)
             new("X-9", null, 7m, 0m),                 // bez miejsca w strukturze – pomijany
@@ -108,5 +108,7 @@ public class StructureApiTests
         Assert.Equal((3L, "Grupa", 5m, 2m), (candidates[0].ParentKey, candidates[0].ParentName, candidates[0].Acwp, candidates[0].Hours));
         Assert.Equal((2L, "Podłoga", 10m), (candidates[1].ParentKey, candidates[1].ParentName, candidates[1].Acwp));
         Assert.Equal((1L, 4m), (candidates[3].ParentKey, candidates[3].Hours));
+        // Nazwa – CO object name z ACTUALS; pusta – brak (web: nazwa = kod elementu).
+        Assert.Equal(["Podłoga – wzmocnienie", null], candidates.Skip(1).Take(2).Select(c => c.Name));
     }
 }
