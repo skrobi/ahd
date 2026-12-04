@@ -117,6 +117,7 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
         var conflict = _store.SaveObjectives("M28", stale);
         Assert.False(conflict.Success);
         Assert.Contains("odśwież", conflict.Conflict);
+        Assert.Contains("zapisano już z Twojego konta", conflict.Conflict);   // ten sam użytkownik – starsza wersja robocza, nie „ktoś inny”
     }
 
     [SqlFact]

@@ -125,7 +125,10 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                     if (!current.TryGetValue(node.NodeId!.Value, out var existing))
                         return StoreResult.Rejected($"Węzeł „{node.Name}” został w międzyczasie usunięty – odśwież nakładkę.");
                     if (existing.Version != node.Version)
-                        return StoreResult.Rejected($"Węzeł „{node.Name}” zmienił {existing.RecordedBy} ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – odśwież nakładkę.");
+                        return StoreResult.Rejected(string.Equals(existing.RecordedBy, user.Account, StringComparison.OrdinalIgnoreCase)
+                            // Ten sam użytkownik – wcześniejszy zapis tej nakładki (np. drugie okno aplikacji, zapis z innego ekranu).
+                            ? $"Węzeł „{node.Name}” zapisano już z Twojego konta ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – ta wersja robocza jest starsza (np. drugie okno aplikacji); odśwież nakładkę."
+                            : $"Węzeł „{node.Name}” zmienił {existing.RecordedBy} ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – odśwież nakładkę.");
                 }
                 if (OwnerConflict(connection, transaction, code, objectives) is { } conflict)
                     return StoreResult.Rejected(conflict);

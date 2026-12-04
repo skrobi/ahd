@@ -415,6 +415,7 @@ export function StructureTab({ code }: { code: string }) {
     setFuture([]);
     setPending(new Map());
     setCellErrors(new Map());
+    setConflict(null);
     void draft.reset();
   };
   const changesLabel = [
@@ -603,7 +604,11 @@ export function StructureTab({ code }: { code: string }) {
       </div>
 
       {conflict && (
-        <Alert tone="error" title="Nie zapisano – strukturę zmienił w międzyczasie ktoś inny" action={<Button onClick={() => void draft.reset().then(() => load())}>Wczytaj aktualną</Button>}>
+        <Alert
+          tone="error"
+          title="Nie zapisano – struktura została w międzyczasie zapisana"
+          action={<Button onClick={() => void draft.reset().then(() => { setConflict(null); setHistory((h) => h.filter((x) => x.kind !== 'tree')); setFuture([]); return load(); })}>Wczytaj aktualną</Button>}
+        >
           {conflict} Wczytanie aktualnej wersji odrzuci niezapisane zmiany struktury.
         </Alert>
       )}
