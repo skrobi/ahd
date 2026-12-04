@@ -50,4 +50,10 @@ public interface IRunLauncher
 
     /// <summary>Ponowne wykonanie etapu, potem dalsze etapy.</summary>
     Task<string?> Rerun(string project, long pinId, int stepNo);
+
+    /// <summary>
+    /// Cykl estymacji CAM programu (RRRR-MM albo RRRR-Tnn) zamknięty: najnowsze uruchomienie przebiegu w tym cyklu ma zatwierdzone
+    /// „Zamknięcie okresu” (zamrożone) albo przeszło do końca (zakończone) – struktura bez kolorów estymacji.
+    /// </summary>
+    bool CamCycleClosed(string project, string cycle) => false;
 }

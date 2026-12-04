@@ -107,12 +107,15 @@ public sealed class StructureSession(ProjectService service, string code)
         var rates = ProjectService.EtcRatesOf(departmentRates, service.FxRates(), costs.Currency, costs.CurrencyProblem, today);
         var structure = steps.Time("budowa struktury", () => ProjectService.Structure(tree, Mapping, wpCam, schedule, costs.Costs.Amounts, _production,
             costs.Costs.Hours, costs.Costs.Labor, costs.Costs.Material, rates));
-        if (steps.Time("estymacje CAM", () => service.CamEstimates(Code, today)) is { } cam)
-            structure = ProjectService.WithCamEstimates(structure, cam.Cycle, cam.Saved, today);
         var persons = Persons.Count > 0 && !refreshData ? null : steps.Time("osoby", service.PersonLookups);
         if (persons is not null)
             _personLookups = persons;
         Persons = ProjectService.PersonOptions(_personLookups, wpCam);
+        if (steps.Time("estymacje CAM", () => service.CamEstimates(Code, today)) is { } cam)
+        {
+            var names = Persons.GroupBy(p => p.Value, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Label, StringComparer.OrdinalIgnoreCase);
+            structure = ProjectService.WithCamEstimates(structure, cam.Cycle, cam.Saved, today, cam.Closed, c => names.GetValueOrDefault(c, c));
+        }
         Categories = ProjectService.CategoryOptions(ProjectService.CategoryLookups(categories), wpCam);
         Mpks = GlobalDictionaries.LookupOptions(GlobalDictionaries.DepartmentRates, departmentRates);
         Logger.Information("Program {Code}: struktura (ekran webowy) {Steps}", Code, steps.Summary);

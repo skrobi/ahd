@@ -72,7 +72,7 @@ function p1sValues(id: string, index: number, inherited: boolean): Record<string
       opsBacHours: hours * 0.92, evHours: hours * ((s % 70) / 100), percentComplete: s % 70,
       materialValue: wp ? (s % 40) * 1200 : null, actualMaterial: wp ? (s % 20) * 900 : null,
       pvCost: bac * 0.45, evCost: bac * ((s % 70) / 100), acwp: bac * ((s % 80) / 100), cpi: (s % 70) / Math.max(1, s % 80) || null,
-      camTone: wp ? ['ok', 'info', null, 'warn', null][s % 5] : null, camEstimate: null,
+      camTone: wp ? ['ok', 'crit'][s % 2] : null, camEstimate: null,
     });
   }
   return values.get(id)!;

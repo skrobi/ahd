@@ -322,10 +322,28 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
     /// Cykl estymacji CAM programu w tygodniu uruchomienia: program tygodniowy (klocek Zatwierdzenie ETC z warunkiem „Każdy przebieg” –
     /// RunDefinitions.CamWeekly) – tydzień RRRR-Tnn, inaczej okres tygodnia RRRR-MM.
     /// </summary>
-    public CamCycle CamCycleOf(RunPinRow pin, RunDefinition definition, ICamReview source)
+    public CamCycle CamCycleOf(RunPinRow pin, RunDefinition definition, ICamReview source) => source.CycleOf(CamCycleCode(pin, definition));
+
+    /// <summary>Kod cyklu estymacji CAM uruchomienia (jak CamCycleOf, bez terminu); definicja – zapisana w uruchomieniu.</summary>
+    public string CamCycleCode(RunPinRow pin, RunDefinition? definition = null)
     {
         var week = store.RunWeek(pin.RunId);
-        return source.CycleOf(RunDefinitions.CamWeekly(definition) ? CamCycles.Week(week.Year, week.Week) : week.Period);
+        return RunDefinitions.CamWeekly(definition ?? DefinitionOf(pin)) ? CamCycles.Week(week.Year, week.Week) : week.Period;
+    }
+
+    /// <summary>
+    /// Cykl estymacji zamknięty: najnowsze uruchomienie programu w tym cyklu zamrożone („Zamknięcie okresu”) albo zakończone
+    /// (zakończony, z ostrzeżeniami, z błędami); otwarcie zamknięcia albo nowe uruchomienie w cyklu – znów otwarty.
+    /// </summary>
+    public bool CamCycleClosed(string project, string cycle)
+    {
+        foreach (var pin in store.Pins(project, 30))
+        {
+            if (!string.Equals(CamCycleCode(pin), cycle, StringComparison.OrdinalIgnoreCase))
+                continue;
+            return pin.IsFrozen || pin.Status is RunStatuses.Ok or RunStatuses.Warnings or RunStatuses.Errors;
+        }
+        return false;
     }
 
     /// <summary>Definicja zapisana w uruchomieniu (bez niej – wbudowana).</summary>

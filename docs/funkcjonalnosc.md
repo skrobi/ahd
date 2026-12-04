@@ -267,15 +267,17 @@ rozdz. 4.1).
   podaje też daty WP. Lista zadań i formularz CAM-a pokazują tylko jego część („Twoja część: …”), powiadomienie idzie do każdego
   CAM-a o jego części, Finanse zatwierdzają i zwracają każdą część osobno, a zatwierdzenie części zapisuje w „Harmonogram i budżet”
   tylko jej kolumny (ETC HOURS, ETC MATERIAL, ETC OTHER; daty – część CAM-a głównego). EAC w formularzu części – z bieżącym ETC
-  pozostałych rodzajów. Struktura programu – stan najmniej zaawansowanej części WP (część bez estymacji – brak).
+  pozostałych rodzajów. Struktura programu – stan każdej części WP (część bez estymacji – brak).
 - Cykl estymacji programu – z jego szablonu przebiegu: klocek „Zatwierdzenie ETC” w każdym przebiegu – tygodniowy (tydzień kalendarza
   RRRR-Tnn, termin – koniec tygodnia; nowa estymacja od ostatnio zatwierdzonej: wartości, daty, uzasadnienie), inaczej miesięczny.
   Lista zadań CAM-a łączy WP programów tygodniowych i miesięcznych (nagłówek – oba cykle).
 - Zatwierdzenie ETC przez Finanse – etap przebiegu „Zatwierdzenie ETC” programu (`docs/pipeline-fazy.md`, rozdz. 4.1): powiadomienie
   CAM-ów z zaległościami (e-mail z Outlooka, raz w cyklu, „Wyślij ponownie”), zatwierdź (ETC, prognoza i daty rzeczywiste do
   „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie z komentarzem; moduł CAM decyzji nie ma (zakładka „Postęp estymacji” – monitoring).
-- Struktura programu: kolumna „Estymacja CAM” i kolor wiersza WP w bieżącym cyklu – zielony zatwierdzona, niebieski wysłana,
-  czerwony zwrócona, żółty brak albo szkic po terminie cyklu (`docs/performance-objectives.md`, rozdz. 4.2).
+- Struktura programu: kolumna „Estymacja CAM” (stan części każdego CAM-a WP) i kolor wiersza WP w bieżącym cyklu – czerwony:
+  któryś CAM nie wysłał swojej części (brak, szkic, zwrócona), zielony: komplet (wszystkie części wysłane albo zatwierdzone); kolory
+  znikają, gdy w przebiegu cyklu finansista zatwierdzi „Zamknięcie okresu” albo przebieg dojdzie do końca – najnowsze uruchomienie
+  cyklu zamrożone albo zakończone; „Otwórz zamknięcie” albo nowe uruchomienie w cyklu – kolory wracają (`docs/performance-objectives.md`, rozdz. 4.2).
 - Statusy: Do uzupełnienia → Szkic → Wysłana → Zatwierdzona / Zwrócona (z uwagą) → Szkic; zatwierdzona – ponowne otwarcie
   przez finansistę z komentarzem (min. 10 znaków): wraca do CAM-a jako Zwrócona z komentarzem jako uwagą, „Harmonogram
   i budżet” zostaje z wartościami ostatniego zatwierdzenia do ponownego zatwierdzenia; jedna estymacja WP na cykl,

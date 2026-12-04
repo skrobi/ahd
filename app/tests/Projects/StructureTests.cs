@@ -387,11 +387,12 @@ public sealed class StructureTests
 
     /// <summary>Wskaźniki EVM wiersza WP: godziny i koszty z produkcji, ACTUALS i budżetu; ETC z produkcji albo wpisane; ETC Cost ze stawki MPK.</summary>
     /// <summary>
-    /// Estymacja CAM na strukturze (ProjectService.WithCamEstimates): wymagany WP (z CAM-em, niezakończony) – kolor statusu, brak i szkic żółte
-    /// dopiero po terminie cyklu; WP bez CAM albo zakończony – tylko opis zapisanej estymacji, bez koloru; wiersz bez WP – bez zmian.
+    /// Estymacja CAM na strukturze (ProjectService.WithCamEstimates): wymagany WP (z CAM-em, niezakończony) – zielony, gdy każda część
+    /// wysłana albo zatwierdzona, inaczej czerwony; cykl zamknięty (Zamknięcie okresu albo przebieg zakończony) – bez koloru; WP bez CAM
+    /// albo zakończony – tylko opis zapisanej estymacji; wiersz bez WP – bez zmian.
     /// </summary>
     [Fact]
-    public void Cam_estimates_color_work_package_rows_by_status_and_deadline()
+    public void Cam_estimates_color_work_package_rows_red_until_every_part_is_sent()
     {
         var built = StructureBuilder.Build(Objectives(), Inputs().P1s, [Wp("AC-CAB.6.38.07", "WP-1")], []);
         var template = Of(built, "p1s:AC-CAB.6.38.07") with { Status = "w toku" };
@@ -405,24 +406,27 @@ public sealed class StructureTests
             Item("F", CamStatuses.Approved)];
         var cycle = new CamCycle("2026-10", new DateOnly(2026, 10, 30));
 
-        var before = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 10, 25));
-        var after = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 11, 2));
+        var open = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 11, 2));
+        var closed = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 11, 2), closed: true);
 
         static string Tones(ProjectStructure s) => string.Join(" ", s.Rows.Select(r => r.CamTone ?? "-"));
-        Assert.Equal("- ok info crit - - - -", Tones(before));            // przed terminem: szkic i brak bez koloru
-        Assert.Equal("- ok info crit warn warn - -", Tones(after));       // po terminie – żółte
-        Assert.Equal("Zatwierdzona 2026-10-21 · cykl 2026-10", before.Rows[1].CamEstimate);            // WP bez względu na wielkość liter
-        Assert.Equal(("Brak – po terminie · cykl 2026-10", "Zatwierdzona 2026-10-21 (niewymagana)"), (after.Rows[5].CamEstimate, after.Rows[6].CamEstimate));
-        Assert.Null(after.Rows[7].CamEstimate);                                                          // WP bez CAM, bez estymacji
-        Assert.Same(plain, after.Rows[0]);
+        Assert.Equal("- ok ok crit crit crit - -", Tones(open));             // wysłana i zatwierdzona – zielone; zwrócona, szkic, brak – czerwone
+        Assert.Equal("- - - - - - - -", Tones(closed));                        // cykl zamknięty – bez kolorów
+        Assert.Equal("Zatwierdzona 2026-10-21 · cykl 2026-10", open.Rows[1].CamEstimate);             // WP bez względu na wielkość liter
+        Assert.Equal(("Brak – po terminie · cykl 2026-10", "Zatwierdzona 2026-10-21 (niewymagana)"), (open.Rows[5].CamEstimate, open.Rows[6].CamEstimate));
+        Assert.Null(open.Rows[7].CamEstimate);                                                          // WP bez CAM, bez estymacji
+        Assert.Same(plain, open.Rows[0]);
 
-        // Estymacja dzielona (CAM Materials innego CAM-a): stan WP – najmniej zaawansowana część; część bez estymacji – brak.
+        // Estymacja dzielona (CAM Materials innego CAM-a): czerwony, dopóki każdy CAM nie wyśle swojej części; opis – stan każdej części.
         var split = new ProjectStructure([WpRow("A") with { CamMaterials = "0577" }], built.Summary);
-        var oneApproved = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved)], new DateOnly(2026, 11, 2)).Rows[0];
-        Assert.Equal(("warn", "Brak – po terminie · cykl 2026-10 · 2 CAM-ów (najmniej zaawansowana część)"), (oneApproved.CamTone, oneApproved.CamEstimate));
+        string Name(string cam) => cam == "0577" ? "Ewa Nowak" : cam;
+        var oneApproved = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved)], new DateOnly(2026, 10, 25), name: Name).Rows[0];
+        Assert.Equal(("crit", "Brakuje 1 z 2 · cykl 2026-10 · 0412 (godziny, inne koszty, daty): Zatwierdzona 2026-10-21; Ewa Nowak (materiały): Brak estymacji"),
+            (oneApproved.CamTone, oneApproved.CamEstimate));
         var both = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved), Item("A", CamStatuses.Sent) with { Cam = "0577" }],
             new DateOnly(2026, 11, 2)).Rows[0];
-        Assert.Equal("info", both.CamTone);
+        Assert.Equal("ok", both.CamTone);
+        Assert.StartsWith("Komplet · cykl 2026-10", both.CamEstimate);
     }
 
     [Fact]

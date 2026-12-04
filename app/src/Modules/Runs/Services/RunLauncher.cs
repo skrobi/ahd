@@ -28,6 +28,8 @@ public sealed class RunLauncher(RunService service, IRunStore store, Func<ISourc
 
     public IReadOnlyList<RunPinRow> Pins(string project, int count) => store.Pins(project, count);
 
+    public bool CamCycleClosed(string project, string cycle) => service.CamCycleClosed(project, cycle);
+
     public IReadOnlyList<RunIssueRow> Issues(long pinId) => store.Issues(pinId);
 
     public IReadOnlyList<RunStepRow> Steps(long pinId) => store.Steps(pinId);

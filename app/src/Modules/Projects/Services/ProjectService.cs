@@ -1084,7 +1084,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>Estymacje CAM programu w bieżącym cyklu (kolory struktury); null – moduł CAM niedostępny albo błąd odczytu (struktura bez kolorów).</summary>
-    public (CamCycle Cycle, IReadOnlyList<CamReviewItem> Saved)? CamEstimates(string code, DateOnly today)
+    public (CamCycle Cycle, IReadOnlyList<CamReviewItem> Saved, bool Closed)? CamEstimates(string code, DateOnly today)
     {
         if (camReview?.Invoke() is not { } review)
             return null;
@@ -1092,7 +1092,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         {
             // Cykl programu z jego przebiegu: tygodniowy (klocek Zatwierdzenie ETC w każdym przebiegu) albo miesięczny.
             var cycle = review.Cycle(today, RunDefinitions.CamWeekly(RunDefinitionOf(code)));
-            return (cycle, review.Saved(code, cycle.Period));
+            return (cycle, review.Saved(code, cycle.Period), Runs?.CamCycleClosed(code, cycle.Period) == true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1102,12 +1102,13 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
-    /// Estymacja CAM w wierszach WP struktury (kolumna „Estymacja CAM”, kolor wiersza): wymagany WP – z CAM-em, niezakończony; zatwierdzona –
-    /// ok, wysłana – info, zwrócona – crit, brak albo szkic po terminie cyklu – warn (przed terminem bez koloru). WP niewymagający
-    /// (bez CAM, zakończony) – tylko opis zapisanej estymacji. WP z kilkoma CAM-ami rodzajów kosztu (estymacja dzielona) – stan najmniej
-    /// zaawansowanej części (brak części – brak).
+    /// Estymacja CAM w wierszach WP struktury (kolumna „Estymacja CAM”, kolor wiersza). Wymagany WP (z CAM-em, niezakończony) ma część
+    /// na każdego CAM-a (estymacja dzielona – CAM per rodzaj kosztu): komplet (każda część wysłana albo zatwierdzona) – ok (zielony),
+    /// inaczej crit (czerwony); opis – stan każdej części. Cykl zamknięty (przebieg cyklu: „Zamknięcie okresu” zatwierdzone albo przebieg
+    /// zakończony) – bez koloru. WP niewymagający (bez CAM, zakończony) – tylko opis zapisanej estymacji.
     /// </summary>
-    public static ProjectStructure WithCamEstimates(ProjectStructure structure, CamCycle cycle, IReadOnlyList<CamReviewItem> saved, DateOnly today)
+    public static ProjectStructure WithCamEstimates(ProjectStructure structure, CamCycle cycle, IReadOnlyList<CamReviewItem> saved, DateOnly today,
+        bool closed = false, Func<string, string>? name = null)
     {
         static int Progress(string status) => status switch
         {
@@ -1117,9 +1118,18 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             CamStatuses.Sent => 3,
             _ => 4,
         };
+        static bool Done(string status) => status is CamStatuses.Sent or CamStatuses.Approved;
         var byWp = saved.GroupBy(i => i.Wp, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         var overdue = cycle.Deadline is { } deadline && today > deadline;
         static string Day(DateTimeOffset? at) => at is { } a ? $" {a.LocalDateTime:yyyy-MM-dd}" : "";
+        string Text(CamReviewItem? item) => item?.Status switch
+        {
+            CamStatuses.Approved => $"Zatwierdzona{Day(item.ReviewedAt)}",
+            CamStatuses.Sent => $"Wysłana{Day(item.SubmittedAt)} – do decyzji",
+            CamStatuses.Returned => $"Zwrócona{Day(item.ReviewedAt)} – u CAM-a",
+            CamStatuses.Draft => overdue ? "Szkic – po terminie" : "Szkic CAM-a",
+            _ => overdue ? "Brak – po terminie" : "Brak estymacji",
+        };
         StructureRow Decorate(StructureRow row)
         {
             if (row.Wp is null)
@@ -1127,23 +1137,28 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             var parts = CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther);
             var required = parts.Count > 0 && row.Status != "zakończony";
             var items = byWp.GetValueOrDefault(row.Wp) ?? [];
-            // Część bez zapisanej estymacji – brak (status ToDo); stan WP – najmniej zaawansowana część.
-            var missing = parts.Any(p => !items.Any(i => string.Equals(i.Cam, p.Cam, StringComparison.OrdinalIgnoreCase)));
-            var item = items.OrderBy(i => Progress(i.Status)).FirstOrDefault();
-            var status = required && missing && (item is null || Progress(item.Status) > Progress(CamStatuses.ToDo)) ? CamStatuses.ToDo : item?.Status ?? CamStatuses.ToDo;
-            if (status == CamStatuses.ToDo)
-                item = null;
             if (!required)
-                return item is null ? row : row with { CamEstimate = $"{status}{Day(item.ReviewedAt ?? item.SubmittedAt)} (niewymagana)" };
-            var (text, tone) = status switch
             {
-                CamStatuses.Approved => ($"Zatwierdzona{Day(item!.ReviewedAt)}", "ok"),
-                CamStatuses.Sent => ($"Wysłana{Day(item!.SubmittedAt)} – do decyzji", "info"),
-                CamStatuses.Returned => ($"Zwrócona{Day(item!.ReviewedAt)} – u CAM-a", "crit"),
-                CamStatuses.Draft => (overdue ? "Szkic – po terminie" : "Szkic CAM-a", overdue ? "warn" : null),
-                _ => (overdue ? "Brak – po terminie" : "Brak estymacji", overdue ? "warn" : null),
+                var item = items.OrderBy(i => Progress(i.Status)).FirstOrDefault();
+                return item is null ? row : row with { CamEstimate = $"{item.Status}{Day(item.ReviewedAt ?? item.SubmittedAt)} (niewymagana)" };
+            }
+            // Część bez zapisanej estymacji – brak; komplet – każda część wysłana albo zatwierdzona.
+            var states = parts.Select(p => (Part: p, Item: items.FirstOrDefault(i => string.Equals(i.Cam, p.Cam, StringComparison.OrdinalIgnoreCase)))).ToList();
+            var complete = states.All(s => s.Item is { } i && Done(i.Status));
+            var tone = closed ? null : complete ? "ok" : "crit";
+            if (states.Count == 1)
+                return row with { CamEstimate = $"{Text(states[0].Item)} · cykl {cycle.Period}", CamTone = tone };
+            var missing = states.Count(s => s.Item is not { } i || !Done(i.Status));
+            var each = states.Select(s =>
+            {
+                var kinds = CamParts.Text(s.Part.Kinds) ?? "całość";
+                return $"{name?.Invoke(s.Part.Cam) ?? s.Part.Cam} ({kinds}{(s.Part.Main && s.Part.Kinds is { Count: > 0 } ? ", daty" : "")}): {Text(s.Item)}";
+            });
+            return row with
+            {
+                CamEstimate = $"{(complete ? "Komplet" : $"Brakuje {missing} z {states.Count}")} · cykl {cycle.Period} · {string.Join("; ", each)}",
+                CamTone = tone,
             };
-            return row with { CamEstimate = $"{text} · cykl {cycle.Period}" + (parts.Count > 1 ? $" · {parts.Count} CAM-ów (najmniej zaawansowana część)" : ""), CamTone = tone };
         }
         return structure with { Rows = structure.Rows.Select(Decorate).ToList() };
     }

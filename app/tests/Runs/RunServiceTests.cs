@@ -538,6 +538,9 @@ public sealed class RunServiceTests : IDisposable
         var pin = store.Pins("PAF", 1)[0];
         Assert.Equal((RunStepStatuses.NeedsAction, RunStatuses.NeedsAction), (store.Steps(pin.PinId)[3].Status, store.Pin(pin.PinId)!.Status));
         Assert.Equal(@"PZL\analityk", pin.StartedBy);
+        var cycle = service.CamCycleCode(pin);                                                     // przebieg miesięczny – okres RRRR-MM
+        Assert.Equal(store.RunWeek(pin.RunId).Period, cycle);
+        Assert.False(service.CamCycleClosed("PAF", cycle));                                       // czeka na zamknięcie – estymacje z kolorami
 
         // Kontynuacja przez inną osobę: zatwierdzenie zamknięcia zamraża uruchomienie.
         _services.User.Account = @"PZL\kierownik";
@@ -550,6 +553,8 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal((RunStepStatuses.Done, @"PZL\kierownik"), (close.Status, close.ActedBy));
         Assert.Contains($"okres {frozen.Period} zamknięty – uruchomienie zamrożone: Okres zamknięty po przeglądzie", close.Comment);
         Assert.EndsWith(" · zamrożone", frozen.Label);
+        Assert.True(service.CamCycleClosed("PAF", cycle));                                        // okres zamknięty – struktura bez kolorów
+        Assert.False(service.CamCycleClosed("PAF", "2001-01"));
         Assert.StartsWith("Nie wykonano – Okres", service.Rerun(pin.PinId, 3).Summary);
         Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[2].Status);
         var refused = service.Execute("PAF");
@@ -566,6 +571,7 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(RunStepStatuses.NeedsAction, store.Steps(pin.PinId)[3].Status);
         Assert.EndsWith(@"PZL\kierownik – zamknięcie otwarte ponownie: Korekta kosztów po zamknięciu", store.Steps(pin.PinId)[3].Comment);
         Assert.Equal("Uruchomienie nie jest zamrożone.", service.Reopen(pin.PinId, "ponownie").Summary);
+        Assert.False(service.CamCycleClosed("PAF", cycle));                                       // otwarte – znów kolory
         service.Execute("PAF");
         Assert.Equal(2, store.Pins("PAF", 1)[0].PinNo);
 
