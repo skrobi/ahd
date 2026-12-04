@@ -272,3 +272,37 @@ export function camSummary(main: string, kinds: string[], label: (value: string)
   const values = [main, ...kinds].filter((v, i, all) => v !== '' && all.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
   return values.map(label).join(', ');
 }
+
+/** Rola węzła w drzewie tabeli (ikona kolumny nazwy): WP, wiersz wchodzący do WP (pod WP), węzeł sumujący (ma węzły dzieci), liść. */
+export type NodeRole = { icon: 'sparkle' | 'package' | 'sigma' | 'layers' | 'file'; tone: 'candidate' | 'wp' | 'in-wp' | 'virtual' | 'p1s' | 'plain'; title: string };
+
+export function nodeRole(row: StructureRow, isWp: boolean, sums: boolean, candidate: boolean): NodeRole {
+  if (candidate) return { icon: 'sparkle', tone: 'candidate', title: 'Nowy element WBS – kandydat do struktury' };
+  if (isWp) return { icon: 'package', tone: 'wp', title: 'WP – pakiet pracy (obejmuje poddrzewo)' };
+  const icon = sums ? 'sigma' : row.kind === 'p1s' ? 'layers' : 'file';
+  if (row.inheritedWp) return { icon, tone: 'in-wp', title: `Wchodzi do WP ${row.inheritedWp}` };
+  if (sums) return { icon, tone: row.isVirtual ? 'virtual' : 'plain', title: row.isVirtual ? 'Węzeł wirtualny – suma węzłów podrzędnych' : 'Węzeł sumujący – suma węzłów podrzędnych' };
+  return { icon, tone: row.kind === 'p1s' ? 'p1s' : row.isVirtual ? 'virtual' : 'plain', title: row.kind === 'p1s' ? 'Element P1S' : 'Element WBS' };
+}
+
+/**
+ * Linie drzewa dla płaskiej listy widocznych wierszy (głębokości w kolejności wyświetlania):
+ * last – wiersz jest ostatnim dzieckiem rodzica; through[k] – pionowa linia poziomu k biegnie przez wiersz (przodek głębokości k+1 ma dalsze rodzeństwo).
+ */
+export function treeGuides(depths: number[]): { last: boolean; through: boolean[] }[] {
+  const last: boolean[] = new Array(depths.length);
+  const later: boolean[] = [];
+  for (let i = depths.length - 1; i >= 0; i--) {
+    const d = depths[i]!;
+    last[i] = !later[d];
+    later[d] = true;
+    later.length = d + 1;
+  }
+  const open: boolean[] = [];
+  return depths.map((d, i) => {
+    const through = open.slice(0, Math.max(0, d - 1));
+    open[d] = !last[i];
+    open.length = d + 1;
+    return { last: last[i]!, through };
+  });
+}

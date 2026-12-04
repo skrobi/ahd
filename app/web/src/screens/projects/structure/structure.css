@@ -289,12 +289,34 @@
 }
 
 .sg__name {
+  position: relative;
+  align-self: stretch;
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
   width: 100%;
 }
+
+/* Linie drzewa: pionowe – poziomy przodków, łokieć – połączenie z rodzicem. */
+.sg__guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid #c3cfd4;
+  pointer-events: none;
+}
+.sg__guide.is-end { bottom: 50%; }
+.sg__guide.is-start { top: calc(50% + 8px); }
+.sg__guide-elbow {
+  position: absolute;
+  top: 50%;
+  height: 0;
+  border-top: 1px solid #c3cfd4;
+  pointer-events: none;
+}
+.sg__name > :not(.sg__guide):not(.sg__guide-elbow) { position: relative; }
 
 .sg__grip {
   width: 14px;
@@ -340,6 +362,13 @@
 .sg__kind.is-p1s {
   color: var(--stale);
 }
+
+/* WP – wyróżniony; wiersze wchodzące do WP – wyciszone. */
+.sg__kind.is-wp { color: #7c4dbd; }
+.sg__name.is-wp .sg__label { font-weight: 700; color: #5b3596; }
+.sg__kind.is-in-wp { color: #b39ddb; }
+.sg__name.is-in-wp .sg__label { color: var(--muted); }
+.sg__badge.is-wp { background: #efe7fa; color: #5b3596; }
 
 .sg__kind .ui-icon {
   width: 14px;

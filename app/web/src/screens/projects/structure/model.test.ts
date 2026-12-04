@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
 import { moveNodes, virtualNode, addNode } from '../objectives/tree';
-import { camSummary, composeRows, wpBlocked, wpConflict, display, parseCheck, parseDate, parseNumber, parseTsv, pendingEdits, rawValue, stageCells, toTsv, type GridRow } from './model';
+import { camSummary, composeRows, nodeRole, treeGuides, wpBlocked, wpConflict, display, parseCheck, parseDate, parseNumber, parseTsv, pendingEdits, rawValue, stageCells, toTsv, type GridRow } from './model';
 
 const row = (id: string, parentId: string | null, kind: 'objective' | 'p1s', name: string, extra: Partial<StructureRow> = {}): StructureGridRow => ({
   row: {
@@ -130,5 +130,23 @@ describe('camSummary', () => {
     expect(camSummary('e1', ['e2', '', 'E1'], label)).toBe('Anna Nowak, Jan Kowalski');
     expect(camSummary('', ['e2', '', ''], label)).toBe('Jan Kowalski');
     expect(camSummary('', ['', '', ''], label)).toBe('');
+  });
+});
+
+describe('drzewo – linie i role węzłów', () => {
+  it('linie: ostatnie dziecko i pionowe linie przodków', () => {
+    // A ( B ( C ), D ), E
+    const g = treeGuides([0, 1, 2, 1, 0]);
+    expect(g.map((x) => x.last)).toEqual([false, false, true, true, true]);
+    expect(g[2]!.through).toEqual([true]); // C: linia poziomu 0 biegnie dalej do D
+    expect(g[3]!.through).toEqual([]);
+  });
+  it('ikony: WP, pod WP, suma, liść', () => {
+    const base = row('po:1', null, 'objective', 'A').row;
+    expect(nodeRole(base, true, true, false).icon).toBe('package');
+    expect(nodeRole({ ...base, inheritedWp: 'V-1' }, false, false, false)).toMatchObject({ tone: 'in-wp', title: 'Wchodzi do WP V-1' });
+    expect(nodeRole({ ...base, isVirtual: true }, false, true, false)).toMatchObject({ icon: 'sigma', tone: 'virtual' });
+    expect(nodeRole(base, false, false, false).icon).toBe('file');
+    expect(nodeRole(base, false, false, true).icon).toBe('sparkle');
   });
 });

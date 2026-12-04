@@ -16,7 +16,7 @@ import { Icon } from '../../../ui/icons';
 import { normalizeText } from '../../../ui/table';
 import type { DropPosition } from '../objectives/tree';
 import { CamDialog } from './dialogs';
-import { ACWP_COLUMNS, camSummary, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, wpBlocked, type GridRow } from './model';
+import { ACWP_COLUMNS, camSummary, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, treeGuides, nodeRole, wpBlocked, type GridRow } from './model';
 
 export const ROW_HEIGHT = 30;
 const HEADER_HEIGHT = 60;
@@ -136,6 +136,7 @@ export function StructureGrid(props: Props) {
   }, [resizing]);
 
   const visibleRows = table.getRowModel().rows;
+  const guides = useMemo(() => treeGuides(visibleRows.map((r) => r.depth)), [visibleRows]);
   const leaves = table.getVisibleLeafColumns();
   const meta = (i: number) => leaves[i]!.columnDef.meta as StructureColumn;
   const totalWidth = leaves.reduce((s, c) => s + c.getSize(), 0);
@@ -207,6 +208,7 @@ export function StructureGrid(props: Props) {
   /** Wartość komórki z uwzględnieniem zmiany niezapisanej (tryb edycji). */
   const current = (row: GridRow, col: StructureColumn) => cellStates.get(cellKey(row.id, col.key))?.value ?? rawValue(row.row, col);
   const camColumn = columns.find((c) => c.key === 'Cam');
+  const wpColumn = columns.find((c) => c.key === 'Wp');
   const camLabel = (value: string) => lookups.cam.find((o) => o.value === value)?.label ?? value;
   /** Komórka CAM: CAM główny i CAM-owie rodzajów kosztu po przecinku. */
   const camCell = (row: GridRow) =>
@@ -633,7 +635,14 @@ export function StructureGrid(props: Props) {
                         }}
                       />
                     ) : c === 0 ? (
-                      <NameCell row={row} data={data} readOnly={props.readOnly} onDragStart={(e) => startDrag(e, r)} />
+                      <NameCell
+                        row={row}
+                        data={data}
+                        guide={guides[r]!}
+                        isWp={wpColumn ? current(data, wpColumn) === 'true' : !!data.row.wp}
+                        readOnly={props.readOnly}
+                        onDragStart={(e) => startDrag(e, r)}
+                      />
                     ) : col.editor === 'check' ? (
                       <span className={`sg__check${current(data, col) === 'true' ? ' is-on' : ''}`}>
                         {current(data, col) === 'true' ? <Icon name="check" /> : editable ? <span className="sg__check-box" /> : blocked && data.row.inheritedWp ? <span className="sg__check-inherited">↑</span> : null}
@@ -689,10 +698,26 @@ export function StructureGrid(props: Props) {
   );
 }
 
-function NameCell({ row, data, readOnly, onDragStart }: { row: Row<GridRow>; data: GridRow; readOnly: boolean; onDragStart: (e: ReactPointerEvent) => void }) {
+/** Położenie (px od lewej kolumny nazwy) linii drzewa poziomu k – środek przycisku rozwijania węzła głębokości k (uchwyt 14 + odstęp 4 + pół przycisku 10). */
+const guideX = (k: number) => k * 18 + 28;
+
+function NameCell({ row, data, guide, isWp, readOnly, onDragStart }: {
+  row: Row<GridRow>; data: GridRow; guide: { last: boolean; through: boolean[] }; isWp: boolean; readOnly: boolean; onDragStart: (e: ReactPointerEvent) => void;
+}) {
   const canExpand = row.getCanExpand();
+  const d = row.depth;
+  const sums = row.subRows.some((s) => s.original.row.kind === 'objective');
+  const role = nodeRole(data.row, isWp, sums, !!data.candidate);
   return (
-    <span className="sg__name" style={{ paddingLeft: row.depth * 18 }}>
+    <span className={`sg__name is-${role.tone}`} style={{ paddingLeft: d * 18 }}>
+      {guide.through.map((on, k) => on && <span key={k} className="sg__guide" style={{ left: guideX(k) }} />)}
+      {d > 0 && (
+        <>
+          <span className={`sg__guide${guide.last ? ' is-end' : ''}`} style={{ left: guideX(d - 1) }} />
+          <span className="sg__guide-elbow" style={{ left: guideX(d - 1), width: canExpand ? 8 : 26 }} />
+        </>
+      )}
+      {canExpand && row.getIsExpanded() && <span className="sg__guide is-start" style={{ left: guideX(d) }} />}
       {data.node && !readOnly ? (
         <span className="sg__grip" onPointerDown={onDragStart} title="Przeciągnij, aby przenieść węzeł (z zaznaczonymi)" aria-hidden="true">
           ⋮⋮
@@ -714,10 +739,11 @@ function NameCell({ row, data, readOnly, onDragStart }: { row: Row<GridRow>; dat
       >
         <Icon name={row.getIsExpanded() ? 'down' : 'next'} />
       </button>
-      <span className={`sg__kind${data.candidate ? ' is-candidate' : data.row.isVirtual ? ' is-virtual' : data.row.kind === 'p1s' ? ' is-p1s' : ''}`}>
-        <Icon name={data.candidate ? 'sparkle' : data.row.isVirtual ? 'folder' : data.row.kind === 'p1s' ? 'layers' : 'file'} />
+      <span className={`sg__kind is-${role.tone}`} title={role.title}>
+        <Icon name={role.icon} />
       </span>
       <span className="sg__label">{data.row.name}</span>
+      {isWp && <span className="sg__badge is-wp">WP</span>}
       {data.candidate && <span className="sg__badge">nowy</span>}
       {data.pending && <span className="sg__flag is-new" title="Nowy węzeł – sumy po zapisie struktury" />}
       {data.moved && <span className="sg__flag is-moved" title="Zmieniony w strukturze – niezapisany" />}
