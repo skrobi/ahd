@@ -277,4 +277,42 @@ public sealed class SourceConfigServiceTests : IDisposable
         Assert.True(_service.SaveDefinition(Definition("ACTUALS_PAF", "ACTUALS_PAF")).Success);   // kod i prefiks wolne
         Assert.False(_service.DeleteDefinition(v1.DefinitionId, v1.Version).Success);              // już usunięta
     }
+
+    [SqlFact]
+    public void Parser_used_by_definition_or_actuals_cannot_be_deleted_others_are_closed_with_history()
+    {
+        Use();
+        Assert.True(_service.SaveParser(new ParserInput(null, null, "FORECAST", "Prognoza", [new("Wbs", "WBS", FieldTypes.Text, 100)], true)).Success);
+        var parser = _service.Parsers().Single(p => p.Code == "FORECAST");
+        Assert.True(_service.SaveDefinition(Definition("FCST", "FCST_", parser: "FORECAST")).Success);
+
+        var used = _service.DeleteParser(parser.ParserId, parser.Version);
+        Assert.False(used.Success);
+        Assert.Contains("FCST", used.Message);
+        var actuals = _service.Parsers().Single(p => p.Code == ActualsLayout.Parser);
+        Assert.False(_service.DeleteParser(actuals.ParserId, actuals.Version).Success);
+
+        var definition = _service.Definitions().Single(d => d.Code == "FCST");
+        Assert.True(_service.DeleteDefinition(definition.DefinitionId, definition.Version).Success);
+        Assert.False(_service.DeleteParser(parser.ParserId, 9).Success);                       // zmieniony w międzyczasie
+        Assert.True(_service.DeleteParser(parser.ParserId, parser.Version).Success);
+        Assert.DoesNotContain(_service.Parsers(), p => p.Code == "FORECAST");
+        Assert.NotNull(Assert.Single(_service.ParserHistory(parser.ParserId)).SupersededAt);
+        Assert.Contains(_journal.Recent(5), e => e.Message == "Parser FORECAST usunięty");
+        Assert.True(_service.SaveParser(new ParserInput(null, null, "FORECAST", "Prognoza", [new("Wbs", "WBS", FieldTypes.Text, 100)], true)).Success);   // kod wolny
+    }
+
+    [SqlFact]
+    public void Deleted_location_disappears_and_frees_name()
+    {
+        Use();
+        Assert.True(_service.SaveLocation(new LocationInput(null, null, "RABIT", @"\\srv\RABIT", true)).Success);
+        var location = Assert.Single(_service.Locations());
+
+        Assert.False(_service.DeleteLocation(location.LocationId, 5).Success);
+        Assert.True(_service.DeleteLocation(location.LocationId, location.Version).Success);
+        Assert.Empty(_service.Locations());
+        Assert.Contains(_journal.Recent(5), e => e.Message.StartsWith("Lokalizacja RABIT RABIT", StringComparison.Ordinal) && e.Message.EndsWith("usunięta", StringComparison.Ordinal));
+        Assert.True(_service.SaveLocation(new LocationInput(null, null, "RABIT", @"\\srv\RABIT", true)).Success);
+    }
 }

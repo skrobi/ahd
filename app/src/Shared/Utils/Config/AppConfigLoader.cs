@@ -47,8 +47,24 @@ public static partial class AppConfigLoader
 
             var pzlProd = section.TryGetProperty("PzlProd", out var prod) ? ReadSql(prod, $"{path}: {at}.PzlProd", tablePrefix: false) : null;
             var hrProd = section.TryGetProperty("PzlHrProd", out var hr) ? ReadSql(hr, $"{path}: {at}.PzlHrProd", tablePrefix: false) : null;
-            return new AppConfig(env, System.Environment.ExpandEnvironmentVariables(networkRoot), ReadSql(sql, $"{path}: {at}.Sql"), pzlProd, hrProd);
+            var webUi = root.TryGetProperty("WebUi", out var web) ? ReadWebUi(web, $"{path}: WebUi") : null;
+            return new AppConfig(env, System.Environment.ExpandEnvironmentVariables(networkRoot), ReadSql(sql, $"{path}: {at}.Sql"), pzlProd, hrProd, webUi);
         }
+    }
+
+    /// <summary>
+    /// Sekcja WebUi (ekrany webowe): DevServerUrl (tylko http://localhost…), DevTools. Dawny klucz LegacyScreens
+    /// (ekrany WPF, usunięte) – pomijany.
+    /// </summary>
+    private static WebUiSettings ReadWebUi(JsonElement section, string at)
+    {
+        var devServer = Text(section, "DevServerUrl");
+        // Serwer programisty – wyłącznie lokalny; adres spoza komputera nie może podać ekranów z dostępem do mostka.
+        if (devServer is not null && (!Uri.TryCreate(devServer, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttp
+                                      || !(uri.IsLoopback || uri.Host == "localhost")))
+            throw new InvalidOperationException($"{at}.DevServerUrl = '{devServer}' – dozwolony tylko adres lokalny, np. http://localhost:5173");
+        var devTools = section.TryGetProperty("DevTools", out var d) && d.ValueKind == JsonValueKind.True;
+        return new WebUiSettings(devServer, devTools);
     }
 
     /// <summary>Sekcja połączenia; tablePrefix: false – tabele bez sygnatury (PZLPROD: [LOG].[WBS]).</summary>

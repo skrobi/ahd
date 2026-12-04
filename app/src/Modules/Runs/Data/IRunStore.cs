@@ -8,7 +8,7 @@ namespace PzlEv.Modules.Runs.Data;
 public sealed record CalendarWeek(int Year, int Week, string Period, DateTime DateFrom, DateTime DateTo, bool IsClosing);
 
 /// <summary>
-/// Słowniki programu dla danych przebiegu: rodzaj kosztu cost elementu (Hours / Materials / Other; brak – Other) z Cost Category
+/// Słowniki programu dla danych przebiegu: rodzaj kosztu cost elementu (Hours / Materials / Materials Overhead / Other; brak – Other) z Cost Category
 /// efektywnego (wiersz programu przed globalnym), opis cost elementu.
 /// </summary>
 public sealed record RunDictionaryData(IReadOnlyDictionary<string, string> CostKinds, IReadOnlyDictionary<string, string> CostElementNames);
@@ -59,7 +59,7 @@ public interface IRunStore
     /// <summary>Dane ACTUALS projektu w chwili przypięcia (procedura RUN_PinBalance); amountField – pole kwoty parsera ACTUALS.</summary>
     IReadOnlyList<RunBalanceRow> PinBalance(string project, long pinId, string amountField);
 
-    /// <summary>Pliki ACTUALS z wierszami programu (Project definition nakładki) – najnowsze wersje zaimportowane do asOf (informacja przypięcia).</summary>
+    /// <summary>Pliki ACTUALS z wierszami programu (elementy CES struktury, migracja 063) – najnowsze wersje zaimportowane do asOf (informacja przypięcia).</summary>
     IReadOnlyList<RunPinFile> PinFiles(string project, DateTimeOffset asOf);
 
     /// <summary>Słowniki używane w przebiegu zmienione po chwili since (wiersze programu i globalne): słownik, liczba wierszy, ostatnia zmiana.</summary>
@@ -166,6 +166,9 @@ public interface IRunStore
 
     /// <summary>Pole kwoty ACTUALS projektu – słownik „Parametry projektu” (brak – ValueObjCrcy).</summary>
     string ActualsAmount(string project);
+
+    /// <summary>Wartość parametru „Pole kwoty ACTUALS” w „Parametry projektu” bez domyślnej (null – brak wiersza) – weryfikacja programu.</summary>
+    string? ActualsAmountSetting(string project);
 
     /// <summary>Przebieg wybrany w programie (Parametry programu → „Przebieg”); null – szablon domyślny dla typu.</summary>
     string? AssignedDefinition(string project);

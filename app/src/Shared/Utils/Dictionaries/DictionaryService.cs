@@ -280,7 +280,8 @@ public sealed class DictionaryService(IDictionaryStore store, IJournal journal)
             ? DictionaryCells.Display(value, options) is { Length: > 0 } label ? label : null
             : ValueFormat.ToExcel(column, value);
 
-    private static string ColumnNote(DictionarySpec spec, DictColumn column)
+    /// <summary>Opis kolumny (komentarz nagłówka w Excelu, podpowiedź nagłówka tabeli na ekranie webowym).</summary>
+    public static string ColumnNote(DictionarySpec spec, DictColumn column)
     {
         var parts = new List<string>();
         if (column.Key)

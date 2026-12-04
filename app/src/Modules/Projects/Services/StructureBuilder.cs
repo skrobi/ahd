@@ -34,6 +34,10 @@ public static class StructureBuilder
         public required string Name { get; init; }
         public string? WbsElement { get; init; }
         public string? P1s { get; init; }
+        /// <summary>Numer wirtualny WP węzła bez kodu P1S (V-NodeId).</summary>
+        public string? VirtualKey { get; init; }
+        /// <summary>Klucz WP wiersza w „WP i CAM”: kod P1S, a bez niego numer wirtualny węzła.</summary>
+        public string? WpKey => P1s ?? VirtualKey;
         public string? Note { get; init; }
         public bool IsGreyed { get; init; }
         public List<Item> Children { get; } = [];
@@ -41,14 +45,14 @@ public static class StructureBuilder
         public bool SplitError { get; init; }
         public ProductionValues? OwnProduction { get; set; }
         public ProductionSum Production { get; set; }
-        // Koszty rzeczywiste elementu CES (Own) i poddrzewa nakładki (Sum): ACWP, Actual DLH, ACWP Labor, ACWP Material.
+        // Koszty rzeczywiste elementu CES (Own) i poddrzewa nakładki (Sum): ACWP, Actual DLH, ACWP Labor, ACWP Material, ACWP Materials Overhead.
         public decimal[] Own { get; } = new decimal[Measures];
         public decimal[] Sum { get; } = new decimal[Measures];
         public string? CostGap { get; set; }
         public string? PerformanceObligation { get; init; }
     }
 
-    private const int Measures = 4, CostMeasure = 0, DlhMeasure = 1, LaborMeasure = 2, MaterialMeasure = 3;
+    private const int Measures = 5, CostMeasure = 0, DlhMeasure = 1, LaborMeasure = 2, MaterialMeasure = 3, MaterialOverheadMeasure = 4;
 
     /// <summary>
     /// Suma wartości produkcyjnych (null – żaden element nie ma danych); daty rzeczywiste: start – najwcześniejszy, koniec –
@@ -94,7 +98,8 @@ public static class StructureBuilder
     public static ProjectStructure Build(PoTree tree, IReadOnlyList<P1sElement>? p1s,
         IReadOnlyList<DictRow> wpCam, IReadOnlyList<DictRow> schedule, IReadOnlyDictionary<string, decimal>? costs = null,
         ProductionData? production = null, DateOnly? statusDate = null, IReadOnlyDictionary<string, decimal>? dlh = null,
-        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null)
+        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null,
+        IReadOnlyDictionary<string, decimal>? materialOverhead = null)
     {
         var today = statusDate ?? DateOnly.FromDateTime(DateTime.Today);
         // Waluta projektu (rates.Currency): materiały z vAPD (USD) przeliczone kursem bieżącym (brak kursu – puste);
@@ -178,11 +183,12 @@ public static class StructureBuilder
                 SplitError = node.IsVirtual && nodeCodes.Count > 0 && split is null && byCode.Count > 0 && !byCode.ContainsKey(MappingKeys.Key(nodeCodes[0])),
                 Id = $"po:{node.Key}", Kind = GridRowKind.Objective, NodeKey = node.Key, IsVirtual = node.IsVirtual, HasCode = nodeCodes.Count > 0,
                 Name = node.Name, WbsElement = node.WbsElement, P1s = nodeCodes.Count > 0 ? nodeCodes[0] : null,
+                VirtualKey = nodeCodes.Count == 0 && node.NodeId is { } nodeId ? ObjectivesMapping.VirtualKey(nodeId) : null,
                 PerformanceObligation = node.PerformanceObligation,
                 IsGreyed = nodeCodes.Count > 0 && byCode.GetValueOrDefault(MappingKeys.Key(nodeCodes[0])) is { IsGreyed: true },
             };
-            if (item.P1s is not null)
-                withCode.TryAdd(MappingKeys.Key(item.P1s), item);
+            if (item.WpKey is not null)
+                withCode.TryAdd(MappingKeys.Key(item.WpKey), item);
             foreach (var child in ChildrenOf(node.Key))
                 item.Children.Add(Objective(child));
             if (item.P1s is not null)
@@ -214,10 +220,30 @@ public static class StructureBuilder
         if (outside is not null)
             roots.Add(outside);
 
+        // Kod P1S = jeden WP: węzeł z tym samym kodem co przodek (np. wiersz grupy i jego pierwsze dziecko z tym samym Legacy WBS
+        // w Excelu PO) nie ma własnego przypisania – WP jest w najwyższym wierszu z tym kodem, niżej – WP nadrzędny (↑).
+        var sameCodeAs = new Dictionary<Item, string>();
+        void MarkSameCode(Item item, Dictionary<string, string> above)
+        {
+            var key = item.WpKey is null ? null : MappingKeys.Key(item.WpKey);
+            var added = key is not null && !above.ContainsKey(key);
+            if (key is not null && above.TryGetValue(key, out var name))
+                sameCodeAs[item] = name;
+            else if (added)
+                above[key!] = item.Name;
+            foreach (var child in item.Children)
+                MarkSameCode(child, above);
+            if (added)
+                above.Remove(key!);
+        }
+        foreach (var root in roots)
+            MarkSameCode(root, []);
+        DictRow? AssignmentOf(Item item) => item.WpKey is null || sameCodeAs.ContainsKey(item) ? null : assignments.GetValueOrDefault(MappingKeys.Key(item.WpKey));
+
         // Sumy poddrzewa (WP liczony raz), potem wiersze w kolejności drzewa.
         void Collect(Item item)
         {
-            if (item.P1s is not null && assignments.GetValueOrDefault(MappingKeys.Key(item.P1s))?["WP"] is { } own)
+            if (AssignmentOf(item)?["WP"] is { } own)
                 item.Wps.Add(own);
             foreach (var child in item.Children)
             {
@@ -228,26 +254,26 @@ public static class StructureBuilder
         foreach (var root in roots)
             Collect(root);
 
-        // Koszt rzeczywisty (ACWP, Actual DLH, ACWP Labor / Material): element nakładki → WP na jego kodzie P1S albo jedyny WP pod
-        // nim; suma poddrzewa nakładki.
+        // Koszt rzeczywisty (ACWP, Actual DLH, ACWP Labor / Material): element nakładki → WP na jego kodzie P1S (albo numerze
+        // wirtualnym), WP przodka (WP nadrzędny obejmuje poddrzewo) albo jedyny WP pod nim; suma poddrzewa nakładki.
         static Dictionary<string, decimal> Ci(IReadOnlyDictionary<string, decimal>? values) => values is null
             ? new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
             : values.ToDictionary(c => c.Key, c => c.Value, StringComparer.OrdinalIgnoreCase);
         var costOf = Ci(costs);
-        Dictionary<string, decimal>[] measures = [costOf, Ci(dlh), Ci(labor), Ci(material)];
+        Dictionary<string, decimal>[] measures = [costOf, Ci(dlh), Ci(labor), Ci(material), Ci(materialOverhead)];
         var wpActuals = new Dictionary<string, decimal[]>(StringComparer.OrdinalIgnoreCase);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var withoutWp = 0m;
         var targets = new List<CostTarget>();
-        void Assign(Item item)
+        void Assign(Item item, string? inherited)
         {
+            var ownWp = AssignmentOf(item)?["WP"];
             if (item.Kind == GridRowKind.Objective && item.WbsElement is { } wbs && measures.Any(m => m.ContainsKey(wbs)) && used.Add(wbs))
             {
                 for (var m = 0; m < Measures; m++)
                     item.Own[m] = measures[m].GetValueOrDefault(wbs);
                 var amount = item.Own[CostMeasure];
-                var own = item.P1s is null ? null : assignments.GetValueOrDefault(MappingKeys.Key(item.P1s))?["WP"];
-                var target = own ?? (item.Wps.Count == 1 ? item.Wps.First() : null);
+                var target = ownWp ?? inherited ?? (item.Wps.Count == 1 ? item.Wps.First() : null);
                 targets.Add(new CostTarget(wbs, target, null, null, target is not null ? null : item.Wps.Count == 0 ? CostGaps.NoWp : CostGaps.Ambiguous));
                 if (target is not null)
                 {
@@ -265,12 +291,12 @@ public static class StructureBuilder
                 }
             }
             foreach (var child in item.Children)
-                Assign(child);
+                Assign(child, ownWp ?? inherited);
             for (var m = 0; m < Measures; m++)
                 item.Sum[m] = item.Own[m] + item.Children.Sum(c => c.Sum[m]);
         }
         foreach (var root in roots)
-            Assign(root);
+            Assign(root, null);
 
         // Produkcja (PZLPROD): element P1S wiersza → PSPNR → wartości (wydzielenie – węzeł wirtualny z kodem
         // ELEMENT_P1S.NAZWA.CPLGR – własne wartości, odjęte od elementu); sumy poddrzewa (każdy element raz w drzewie).
@@ -281,7 +307,7 @@ public static class StructureBuilder
         var counted = new HashSet<string>();
         ProductionSum Produce(Item item, string? inheritedWp)
         {
-            var wp = (item.P1s is null ? null : assignments.GetValueOrDefault(MappingKeys.Key(item.P1s))?["WP"]) ?? inheritedWp;
+            var wp = AssignmentOf(item)?["WP"] ?? inheritedWp;
             var children = item.Children.Aggregate(new ProductionSum(), (sum, child) => sum.Add(Produce(child, wp)));
             // Kod elementu LOG.WBS (także w węźle wirtualnym, który zastępuje element w drzewie) – wartości elementu (PSPNR);
             // węzeł wirtualny z kodem wydzielenia – wartości wydzielenia.
@@ -322,16 +348,20 @@ public static class StructureBuilder
         decimal? EtcHours(string wp) => Dec(budgets.GetValueOrDefault(wp)?["ETC HOURS"]) ?? wpProduction.GetValueOrDefault(wp).Etc;
         decimal? MaterialEtc(string wp) => Dec(budgets.GetValueOrDefault(wp)?["ETC MATERIAL"])
             ?? (wpProduction.GetValueOrDefault(wp) is { Value: { } value } p ? value - (p.Material ?? 0) : null);
+        // Inne koszty do poniesienia: tylko wpis ETC OTHER (bez wartości z produkcji).
+        decimal? OtherEtc(string wp) => Dec(budgets.GetValueOrDefault(wp)?["ETC OTHER"]);
+        // Narzut materiałowy do poniesienia: tylko wpis ETC MATERIAL OVERHEAD (bez wartości z produkcji).
+        decimal? MaterialOverheadEtc(string wp) => Dec(budgets.GetValueOrDefault(wp)?[ProjectDictionaries.EtcMaterialOverheadColumn]);
         var mpkOf = wpCam.Where(r => r["WP"] is not null && r["MPK"] is not null).GroupBy(r => r["WP"]!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First()["MPK"]!, StringComparer.OrdinalIgnoreCase);
-        // ETC Cost WP = ETC Hours × stawka MPK (Labor Rate × Overhead, PLN) × przelicznik pracy + Material ETC (już w walucie
-        // projektu) – w walucie projektu; brak MPK, stawki albo kursu (także USD materiałów) – null (powód w brakach wiersza).
+        // ETC Cost WP = ETC Hours × stawka MPK (Labor Rate × Overhead, PLN) × przelicznik pracy + Material ETC + Material Overhead ETC + Other ETC (już
+        // w walucie projektu) – w walucie projektu; brak MPK, stawki albo kursu (także USD materiałów) – null (powód w brakach wiersza).
         decimal? EtcCost(string wp)
         {
             if (rates is null || !mpkOf.TryGetValue(wp, out var mpk) || !rates.RateByMpk.TryGetValue(mpk, out var rate) || rates.LaborFactor is not { } laborFactor
                 || rates.MaterialFactor is null || currencyGaps.ContainsKey(wp))
                 return null;
-            return (EtcHours(wp) ?? 0) * rate * laborFactor + (MaterialEtc(wp) ?? 0);
+            return (EtcHours(wp) ?? 0) * rate * laborFactor + (MaterialEtc(wp) ?? 0) + (MaterialOverheadEtc(wp) ?? 0) + (OtherEtc(wp) ?? 0);
         }
         string? EtcGap(string wp) => rates is null ? null
             : !mpkOf.TryGetValue(wp, out var mpk) ? "WP bez MPK"
@@ -342,9 +372,9 @@ public static class StructureBuilder
                 (best, d) => d == default ? best : best is null || (latest ? d > best : d < best) ? d : best);
 
         var rows = new List<StructureRow>();
-        void Emit(Item item, string? parentId, int depth)
+        void Emit(Item item, string? parentId, int depth, string? inherited)
         {
-            var assignment = item.P1s is null ? null : assignments.GetValueOrDefault(MappingKeys.Key(item.P1s));
+            var assignment = AssignmentOf(item);
             var wps = item.Wps.Order(StringComparer.OrdinalIgnoreCase).ToList();
             // Wiersz z własnym WP pokazuje ten WP (budżet, daty, godziny przypisane do WP, PV / EV); bez własnego WP – sumy WP
             // i elementów poddrzewa.
@@ -358,10 +388,14 @@ public static class StructureBuilder
             var manualFinish = budgetWp is not null && budgets.GetValueOrDefault(budgetWp)?["Actual Koniec"] is not null;
             var (hours, material, start, finish) = AnalyticBaseBuilder.Totals(shown, budgets);
             string? gap = null;
-            if (item.Kind == GridRowKind.Objective && !item.IsVirtual && wps.Count == 0)
-                gap = item.HasCode ? "element nakładki bez WP" : "brak kodu P1S (Legacy WBS) – bez WP";
+            // Element pod WP przodka jest objęty WP nadrzędnym – bez braku.
+            if (item.Kind == GridRowKind.Objective && !item.IsVirtual && wps.Count == 0 && inherited is null)
+                gap = "element nakładki bez WP";
             else if (wps.Any(w => !AnalyticBaseBuilder.HasBudget(budgets.GetValueOrDefault(w))))
                 gap = "WP bez budżetu";
+            // Jeden WP na ścieżce drzewa: WP pod WP przodka (zapisany przed tą regułą) – do przeniesienia.
+            if (ownWp is not null && inherited is not null)
+                gap = gap is null ? $"WP pod WP {inherited} – WP nadrzędny obejmuje poddrzewo; usuń jeden z nich" : $"{gap}; WP pod WP {inherited}";
             if (item.SplitError)
                 gap = gap is null ? "kod wydzielenia: ELEMENT_P1S.NAZWA.CPLGR" : $"{gap}; kod wydzielenia: ELEMENT_P1S.NAZWA.CPLGR";
             if (assignment?["WP"] is not null && assignment["CAM"] is null)
@@ -390,12 +424,17 @@ public static class StructureBuilder
                 Parts: ops.Parts, PartsDelivered: ops.PartsDelivered, NextDeliveryYear: ops.NextYear,
                 AcwpLabor: Actual(LaborMeasure), AcwpMaterial: Actual(MaterialMeasure), EtcCost: Sum(shown, EtcCost),
                 ProductionEtcHours: ops.Etc, UndeliveredByYear: ops.Undelivered, ProductionEtcByYear: ops.EtcByYear,
-                PlanStart: Date(ops.PlanStart), PlanFinish: Date(ops.PlanFinish)));
+                PlanStart: Date(ops.PlanStart), PlanFinish: Date(ops.PlanFinish), WpKey: item.WpKey, InheritedWp: inherited,
+                SameCodeAs: sameCodeAs.GetValueOrDefault(item),
+                CamHours: assignment?[ProjectDictionaries.CamHoursColumn], CamMaterials: assignment?[ProjectDictionaries.CamMaterialsColumn],
+                CamOther: assignment?[ProjectDictionaries.CamOtherColumn], OtherEtc: shown.Count > 0 ? Sum(shown, OtherEtc) : null,
+                AcwpMaterialOverhead: Actual(MaterialOverheadMeasure), CamMaterialOverhead: assignment?[ProjectDictionaries.CamMaterialOverheadColumn],
+                MaterialOverheadEtc: shown.Count > 0 ? Sum(shown, MaterialOverheadEtc) : null));
             foreach (var child in item.Children)
-                Emit(child, item.Id, depth + 1);
+                Emit(child, item.Id, depth + 1, ownWp ?? inherited);
         }
         foreach (var root in roots)
-            Emit(root, null, 0);
+            Emit(root, null, 0, null);
 
         var all = roots.SelectMany(r => r.Wps).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
         var camOf = wpCam.Where(r => r["WP"] is not null).GroupBy(r => r["WP"]!, StringComparer.OrdinalIgnoreCase)

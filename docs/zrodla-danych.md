@@ -69,6 +69,12 @@ i utrzymywaną na ekranie Administracja (`docs/funkcjonalnosc.md`, F08).
   się pola parsera). Plik, który walidacji nie przejdzie, ma decyzję „błąd” i nie zostawia danych w bazie; przy
   kolejnym imporcie jest pobierany ponownie (pomijane są tylko pliki, których wersja jest w bazie). Źródło bez
   parsera – zapisywana jest tylko wersja pliku (SHA-256, kolumny, liczba wierszy), bez danych.
+- Import RABIT (ekran Import) i „Importuj źródła projektu” – kompletny zestaw **każdego źródła**: plik źródła z błędem (albo
+  nieprzetworzony po przerwaniu) wycofuje pliki tego źródła zapisane w tym imporcie (`IImportStore.Withdraw` ze źródłami); pliki
+  innych źródeł zostają. W trakcie importu RABIT przebiegi są zablokowane. **Import w przebiegu**
+  (etap Import źródeł, `docs/pipeline-fazy.md`, rozdz. 4.1) – tylko kompletny zestaw: plik z błędem, niedostępna lokalizacja albo
+  przerwanie albo źródło programu bez plików w lokalizacjach wycofują wszystkie pliki zapisane w tym imporcie (`IImportStore.Withdraw` – wersje plików i dane kanoniczne usunięte,
+  decyzja „wycofany”, status importu „wycofany – zestaw niekompletny”); pliki wracają przy kolejnym imporcie.
 - **Sam plik nie jest przechowywany** (migracja 008): każdy raport RABIT to pełne dane
   (ten sam układ, dane narastająco), a po udanym imporcie są one w `CAN_Row`.
 - **Import dużych plików** – cztery etapy, widoczne w statusie pliku na ekranie Import (z postępem i czasem etapu):

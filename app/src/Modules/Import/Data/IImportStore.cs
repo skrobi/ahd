@@ -39,6 +39,24 @@ public interface IImportStore
 
     void RecordSeen(SourceFileSeenRow seen);
 
+    /// <summary>
+    /// Wycofanie importu (zestaw plików niekompletny): wersje plików zapisane w tym imporcie (sources – tylko tych źródeł; null – wszystkie)
+    /// usuwane z danymi kanonicznymi, decyzje „zaimportowany” → „wycofany” (reason w opisie); liczba wycofanych plików.
+    /// </summary>
+    int Withdraw(long batchId, string reason, IReadOnlySet<string>? sources = null);
+
+    /// <summary>
+    /// Najnowsze zapisane wersje plików (jedna na lokalizację + nazwę pliku – te, które czytają raporty i programy), od ostatnio
+    /// zaimportowanej; count – najwyżej tyle wersji.
+    /// </summary>
+    IReadOnlyList<SourceFileRow> LatestFiles(int count);
+
+    /// <summary>
+    /// Usunięcie zapisanej wersji pliku z danymi kanonicznymi i zestawieniem ACTUALS (ekran Import RABIT, „Usuń”): decyzje
+    /// „zaimportowany” tej treści → „wycofany” (reason w opisie), więc plik wraca przy kolejnym imporcie. False – brak wersji.
+    /// </summary>
+    bool DeleteFile(long fileId, string reason);
+
     void FinishBatch(long batchId, DateTimeOffset at, int files, int imported, int skipped, int duplicates, int unrecognized, int errors, string status);
 
     IReadOnlyList<ImportBatchRow> Batches(int count);

@@ -41,14 +41,23 @@ public sealed class RunTemplateServiceTests : IDisposable
         var rule = RunRules.EvStarters[^1].Name;
         var changed = cas with
         {
-            Steps = [.. cas.Steps.Where(s => s.Name != RunRules.EvArea).Select(s => s.No == 3 ? s with { Elements = [new(rule)] } : s)],
+            Steps = [.. cas.Steps.Where(s => s.Name != RunRules.EvArea).Select(s => s.No == 4 ? s with { Elements = [new(rule)] } : s)],
         };
         Assert.Equal(SaveStatus.Saved, service.Save(changed, isActive: true).Status);
         var reloaded = service.Load().Single(t => t.Definition.Code == "CAS").Definition;
-        Assert.Equal([1, 2, 3, 4], reloaded.Steps.Select(s => s.No));
-        Assert.Equal(new RunElementSetting(rule), Assert.Single(reloaded.Steps[2].Elements));
+        Assert.Equal([1, 2, 3, 4, 5], reloaded.Steps.Select(s => s.No));
+        Assert.Equal(new RunElementSetting(rule), Assert.Single(reloaded.Steps[3].Elements));
         Assert.Equal(stepIds["1"], dictionaries.Load(GlobalDictionaries.Get(GlobalDictionaries.RunSteps)).Single(r => r["Definicja"] == "CAS" && r["Kolejność"] == "1").RowId);
-        Assert.Equal(SaveStatus.Rejected, service.Save(changed with { Steps = changed.Steps.Skip(1).ToList() }, true).Status);   // bez importu źródeł
+        Assert.Equal(SaveStatus.Rejected, service.Save(changed with { Steps = changed.Steps.Skip(1).ToList() }, true).Status);   // bez weryfikacji programu
+
+        // Zmiana nazwy: identyfikator szablonu (RowId) i etapy zostają – program wskazujący identyfikator zostaje przy szablonie.
+        var id = reloaded.Id;
+        Assert.NotNull(id);
+        Assert.Equal(SaveStatus.Saved, service.Save(reloaded with { Code = "CAS nowy" }, true, previous: "CAS").Status);
+        var renamed = service.Load().Single(t => t.Definition.Id == id).Definition;
+        Assert.Equal(("CAS nowy", 5), (renamed.Code, renamed.Steps.Count));
+        Assert.Equal(stepIds["1"], dictionaries.Load(GlobalDictionaries.Get(GlobalDictionaries.RunSteps)).Single(r => r["Definicja"] == "CAS nowy" && r["Kolejność"] == "1").RowId);
+        Assert.Equal(SaveStatus.Saved, service.Save(renamed with { Code = "CAS" }, true, previous: "CAS nowy").Status);
 
         Assert.Equal(SaveStatus.Saved, service.Delete("CAS").Status);
         Assert.Equal([RunDefinitions.InternalCode], service.Load().Select(t => t.Definition.Code));

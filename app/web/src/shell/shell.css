@@ -1,0 +1,126 @@
+/* Powłoka aplikacji (shell/Shell.tsx): pasek środowiska, menu modułów, obszar strony. */
+.shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell-envbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-brand {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.shell-spacer {
+  flex: 1;
+}
+
+.shell-env {
+  background: var(--warn-soft);
+  color: var(--warn);
+  font: 500 12px var(--mono);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.shell-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.shell-nav {
+  width: 210px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.shell-nav.is-collapsed {
+  width: 64px;
+  padding: 10px 8px;
+}
+
+.shell-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shell-nav__item:hover {
+  background: var(--surface-2);
+}
+
+.shell-nav__item[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.shell-nav.is-collapsed .shell-nav__item {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.shell-nav.is-collapsed .shell-nav__label,
+.shell-nav.is-collapsed .shell-nav__footer {
+  display: none;
+}
+
+.shell-nav__footer {
+  margin-top: auto;
+  padding: 8px 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.shell-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px 32px 16px;
+  overflow: auto;
+}
+
+.shell-nav__badge {
+  margin-left: auto;
+  font: 11px var(--mono);
+  color: var(--muted);
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 0 6px;
+}
+
+.shell-nav.is-collapsed .shell-nav__badge {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .shell-page {
+    padding: 14px 12px 10px;
+  }
+
+  .shell-tagline,
+  .shell-user {
+    display: none;
+  }
+}

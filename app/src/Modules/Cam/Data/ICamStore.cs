@@ -22,11 +22,14 @@ public interface ICamStore
     /// <summary>Estymacje cyklu z wierszami lat (cam null – wszystkich CAM-ów, project null – wszystkich programów).</summary>
     IReadOnlyList<CamEstimate> Estimates(string cycle, string? cam = null, string? project = null);
 
-    /// <summary>Estymacja WP programu w cyklu; null – brak.</summary>
-    CamEstimate? Estimate(string project, string wp, string cycle);
+    /// <summary>Estymacja WP programu w cyklu – część CAM-a cam (null – dowolnego CAM-a WP); null – brak.</summary>
+    CamEstimate? Estimate(string project, string wp, string cycle, string? cam = null);
 
-    /// <summary>Ostatnio zatwierdzona estymacja WP z innego cyklu (punkt odniesienia, start tygodniowej estymacji); null – brak.</summary>
-    CamEstimate? LastApproved(string project, string wp, string beforeCycle);
+    /// <summary>
+    /// Ostatnio zatwierdzona estymacja WP z innego cyklu – część CAM-a cam (null – dowolnego) (punkt odniesienia, start tygodniowej
+    /// estymacji); null – brak.
+    /// </summary>
+    CamEstimate? LastApproved(string project, string wp, string beforeCycle, string? cam = null);
 
     /// <summary>Powiadomienia CAM programu w cyklu, od najnowszego.</summary>
     IReadOnlyList<CamNotification> Notifications(string project, string cycle);

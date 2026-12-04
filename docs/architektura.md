@@ -30,7 +30,7 @@ na dysku sieciowym.
 | Obszar | Rozwiązanie |
 |---|---|
 | Język i platforma | C#, .NET 10 LTS |
-| Interfejs | WPF, wzorzec MVVM |
+| Interfejs | React + TypeScript w Microsoft Edge WebView2 – jedno okno WinForms z jedną kontrolką WebView2, menu modułów w React (rozdz. 5.4); okna systemowe (wybór pliku, logowanie SharePoint, powiadomienia) – WinForms |
 | Baza danych | MS SQL Server – centralna baza `PZL_EV`, osobna dla TEST i PROD |
 | Dostęp do bazy | Microsoft.Data.SqlClient i Dapper (wywołania procedur, odczyt widoków); SqlBulkCopy – ładowanie wierszy importu |
 | Excel | ClosedXML – generowanie plików i wymiana słowników; OpenXML SDK – strumieniowy odczyt dużych plików RABIT |
@@ -55,6 +55,9 @@ na dysku sieciowym.
   Dzięki temu wszyscy liczą EV tą samą wersją silnika. Brakujące migracje (schemat starszy niż aplikacja) – pytanie
   przy starcie; użytkownik może odmówić i pracować na starszym schemacie (`app/README.md`).
 - Długie operacje (import, łączenie źródeł) działają w tle z widocznym postępem.
+- Ekrany webowe (rozdz. 5.4) są wbudowane w `PZL-EV.exe` (bez serwera HTTP i plików obok exe); wymagają na stanowisku
+  **Microsoft Edge WebView2 Runtime** (Evergreen – składnik Windows 10/11 aktualizowany przez Windows Update; przy jego
+  braku ekran webowy pokazuje komunikat, pozostałe ekrany działają). Dane przeglądarki – `%LOCALAPPDATA%\PZL-EV\WebView2`.
 - Forma dystrybucji pliku wymaga potwierdzenia testem na stanowisku PZL (O6).
 
 ---
@@ -64,7 +67,7 @@ na dysku sieciowym.
 ```text
  Stanowisko użytkownika                               Centralnie
  ┌──────────────────────────────┐            ┌────────────────────────────────────┐
- │ PZL-EV.exe (WPF)             │  konto AD  │ MS SQL – baza PZL_EV (TEST / PROD) │
+ │ PZL-EV.exe (WebView2)        │  konto AD  │ MS SQL – baza PZL_EV (TEST / PROD) │
  │  – ekrany według roli        │◄──────────►│  procedury i widoki                │
  │  – orkiestracja etapów       │            │  importy, słowniki, projekty,      │
  │  – import i walidacja        │            │  przebiegi, rewizje, wyniki,       │
@@ -91,7 +94,7 @@ ani osobnych aplikacji.
 
 | Warstwa | Odpowiedzialność |
 |---|---|
-| UI (WPF) | ekrany i widoki według roli; bez logiki biznesowej |
+| UI (ekrany webowe) | ekrany i widoki według roli; bez logiki biznesowej – ekran webowy (React w WebView2, rozdz. 5.4) |
 | Application | przypadki użycia: uruchamianie etapów, sprawdzanie bramek i roli, obsługa długich operacji |
 | Domain | pojęcia i reguły: projekt, przebieg, rewizja, słowniki, walidacja przy zapisie |
 | Processing | parsery źródeł (wersjonowane) – przekształcenie wierszy pliku do postaci kanonicznej |
@@ -109,54 +112,58 @@ Każdy moduł jest folderem `Modules/<Folder>/` i właścicielem swoich ekranów
 | Moduł | Folder | Zakres | Etapy | Opis |
 |---|---|---|---|---|
 | Shell (powłoka, nie moduł) | `Shell/` | okno, nagłówek, menu, nawigacja, lista modułów | – | `docs/funkcjonalnosc.md`, rozdz. 2 |
-| Pulpit | `Dashboard` | pulpit, „Wymaga uwagi”, ostatnie zdarzenia (F07) | – | `docs/funkcjonalnosc.md` |
-| Import | `Import` | pobranie i załadowanie plików, parsery źródeł (F05) | G1 | `docs/zrodla-danych.md` |
-| Master Data | `MasterData` | ekran Słowniki – słowniki globalne (F03), struktura P1S z `PZLPROD` (tylko odczyt); mechanizm słowników jest wspólny (`Shared/Utils/Dictionaries`) | G3 | `docs/slowniki.md`, `docs/zrodla-danych.md` |
-| Projects | `Projects` | projekty, kreator, Performance Objectives, słowniki projektu, foldery projektu (F01) | – | `docs/performance-objectives.md` |
-| CAM | `Cam` | estymacje WP dla Finansów (godziny i materiały w latach, harmonogram – daty rzeczywiste i prognoza), postęp estymacji (monitoring), wyniki EV WP CAM-a (F11; zatwierdzenie ETC przez Finanse i powiadomienia – etap przebiegu „Zatwierdzenie ETC”; test – bez uprawnień) | – | `docs/funkcjonalnosc.md` (moduł CAM) |
-| Runs | `Runs` | przebiegi, ekran przebiegu, przypięcie stanu, walidacja, zamknięcie (F06) | P0, P1, P2, Z | `docs/pipeline-fazy.md`, `docs/model-danych.md` |
+| Pulpit | `Dashboard` | pulpit, „Wymaga uwagi”, ostatnie zdarzenia (F07) – ekran webowy (`Services/DashboardApi`) | – | `docs/funkcjonalnosc.md` |
+| Import | `Import` | pobranie i załadowanie plików, parsery źródeł (F05) – ekran webowy (`Services/ImportApi`: przebieg logowanie → sprawdzenie → import ze zdarzeniami `Import.*`) | G1 | `docs/zrodla-danych.md` |
+| Master Data | `MasterData` | ekran Słowniki – słowniki globalne (F03), struktura P1S z `PZLPROD` (tylko odczyt); mechanizm słowników jest wspólny (`Shared/Utils/Dictionaries`) – ekran webowy: metody `Dictionaries.*` wspólnego mostka słowników (`Shared/Utils/Dictionaries/DictionaryApi` z zakresem `IDictionaryScope` – tu `Services/GlobalDictionaryScope`), akcje szczególne (`Services/MasterDataApi`: „Dodaj z HR”, „Uzupełnij z ACTUALS”; `Services/CasFormulasApi` – `CasFormulas.*`, macierz i edytor formuł; `Services/P1sApi` – `P1s.*`, drzewo i wyszukiwarka P1S); „Popraw w aplikacji” – zakładka Przebieg otwiera trasę `/dictionaries` ze słownikiem i filtrem (`requestDictionaryOpen`, bez wywołania C#) | G3 | `docs/slowniki.md`, `docs/zrodla-danych.md` |
+| Projects | `Projects` | projekty, kreator, Performance Objectives, słowniki projektu, foldery projektu (F01) – lista programów i ekran programu (Wskaźniki, Struktura, Raporty, Przebieg, Foldery) jako ekran webowy (`Services/ProjectsApi`, `ProjectOverviewService`, `StructureApi` / `StructureSession`, `ObjectivesApi`, `RunApi` – zakładka Przebieg przez `IRunLauncher`, szczegóły przebiegu – metody `Runs.*` modułu Przebiegi rejestrowane przez kontrakt `IRunPanels.Register`, „Popraw w aplikacji” – `Projects.FixTarget`; wskaźniki i statusy danych – `ProjectIndicators`), funkcje Excel struktury, import źródeł z ekranu webowego – `StructureApi.RegisterFiles` (okna plików i logowania otwiera C# przez `StructureUi`; frontend dostaje tylko wynik i token odczytanego pliku), ekran „Zmiany ACWP” (`/projects/<kod>/acwp`) – metody `Acwp.*` modułu Przebiegi rejestrowane na ekranie programu przez kontrakt `IAcwpChanges.Register`, zakres z komórki struktury – `Projects.AcwpScope`, zakładki Słowniki programu i Konfiguracja – ten sam edytor słowników co ekran Słowniki (`DictionaryApi` z `Services/ProjectDictionaryScope`, metody `Dictionaries.*` z kodem programu; zapis unieważnia sesję struktury), kreator programu – ekran webowy `/projects/new` (`Services/WizardApi`, metody `Wizard.*`; pliki słowników wybrane w oknie pliku i bazę analityczną trzyma C#, nakładkę – ekran) | – | `docs/performance-objectives.md` |
+| CAM | `Cam` | estymacje WP dla Finansów (godziny i materiały w latach, harmonogram – daty rzeczywiste i prognoza), postęp estymacji (monitoring), wyniki EV WP CAM-a (F11; zatwierdzenie ETC przez Finanse i powiadomienia – etap przebiegu „Zatwierdzenie ETC”; test – bez uprawnień) – ekran webowy (`Services/CamApi`, metody `Cam.*`; teksty i wyliczenia ekranu – `Services/CamScreen`) | – | `docs/funkcjonalnosc.md` (moduł CAM) |
+| Runs | `Runs` | przebiegi, ekran przebiegu, przypięcie stanu, walidacja, zamknięcie (F06) – ekran Przebiegi (szablony, reguły walidacji) jako ekran webowy (`Services/RunTemplatesApi`, metody `RunTemplates.*` i `RunRules.*`; zapis i walidacja – `RunTemplateService`) | P0, P1, P2, Z | `docs/pipeline-fazy.md`, `docs/model-danych.md` |
 | Reconciliation | `Reconciliation` | łączenie źródeł, pliki dla finansów | P3, P4 | `docs/pipeline-fazy.md` |
 | CAM / Progress | `Progress` | zaawansowanie: produkcja, uzupełnienia, pliki CAM | P5, P6, P7 | `docs/pipeline-fazy.md` |
 | EVM Engine | `Evm` | obliczenia EV | P8 | `docs/ev-obliczenia.md` |
 | Export | `Export` | pliki wynikowe, plik dla Cobra | P9 | `docs/funkcjonalnosc.md`, rozdz. 4 |
-| Administration | `Administration` | definicje źródeł, lokalizacje RABIT, role (F08) | – | `docs/zrodla-danych.md`, `docs/uprawnienia.md` |
-| Diagnostyka | `Diagnostics` | test stosu (runtime, pakiety, ścieżka, konto), połączenie z `PZLPROD`, migracje bazy | – | rozdz. 8, `app/README.md` |
+| Administration | `Administration` | definicje źródeł, parsery, lokalizacje RABIT, role (F08) – ekran webowy (`Services/AdministrationApi`, metody `Admin.*`; „Kolumny z pliku…” – okno pliku otwiera C#, porównanie z nagłówkiem – `SourceConfigService.ColumnsFromFile`) | – | `docs/zrodla-danych.md`, `docs/uprawnienia.md` |
+| Diagnostyka | `Diagnostics` | test stosu (runtime, pakiety, ścieżka, konto), połączenie z `PZLPROD`, migracje bazy – ekran webowy (`Services/DiagnosticsApi`, metody `Diagnostics.*`; logika – `Services/EnvironmentDiagnostics`) | – | rozdz. 8, `app/README.md` |
+| Nowy interfejs (bez pozycji w menu) | `WebPreview` | ekran demonstracyjny ekranów webowych: mostek, zdarzenia, błędy, przejścia do innych modułów, katalog komponentów (bez danych biznesowych) | – | rozdz. 5.4 |
 
 Kontrola jakości (`META_Problem`; kontrole przebiegu – `RUN_Issue`) i dziennik zdarzeń nie są modułami – to mechanizmy wspólne (`Shared`),
 z których korzysta każdy moduł; pokazują je Pulpit i ekran Przebiegu.
 
 ### 5.3 Struktura kodu
 
-Jeden projekt, moduły jako foldery; przestrzeń nazw odpowiada ścieżce folderu (`PzlEv.Modules.Dashboard.ViewModels`
-↔ `Modules/Dashboard/ViewModels/`). Wzorzec pokazuje kod `app/src/` – moduły z pełnym ekranem
-(Pulpit, Słowniki, Import, Projekty, Administracja, Diagnostyka) i ekrany zastępcze z przypisanymi etapami dla pozostałych.
+Jeden projekt, moduły jako foldery; przestrzeń nazw odpowiada ścieżce folderu (`PzlEv.Modules.Dashboard.Services`
+↔ `Modules/Dashboard/Services/`). Wzorzec pokazuje kod `app/src/` – moduły z ekranem webowym
+(Pulpit, Import, Programy, CAM, Przebiegi, Słowniki, Administracja, Diagnostyka) i moduły bez ekranu z przypisanymi etapami dla pozostałych.
 
 ```text
-App.xaml(.cs)                      start: konfiguracja → usługi wspólne → moduły → powłoka; logowanie
-Shell/                             okno, menu, nawigacja; ModuleCatalog.cs – lista modułów
+Program.cs                         start: konfiguracja → migracje → usługi wspólne → moduły → powłoka; logowanie
+Shell/                             okno WinForms z jednym WebView2 (ShellForm: router mostka na moduł, menu Shell.GetMenu); ModuleCatalog.cs – lista modułów
 Modules/<Moduł>/
-  <Moduł>Module.cs                 plik wejścia: klucz, menu, dokumentacja, etapy, utworzenie ekranu
-  Views/ ViewModels/               ekran i jego logika prezentacji (WPF)
+  <Moduł>Module.cs                 plik wejścia: klucz, menu, dokumentacja, etapy, trasa ekranu i metody mostka (RegisterScreen)
+  Views/                           okna WinForms modułu, tylko gdy ekran webowy nie wystarcza (np. Import – logowanie SharePoint)
   Models/                          modele modułu
   Data/                            magazyn danych modułu: I<Moduł>Store (kontrakt) + Sql<Moduł>Store
   Services/                        przypadki użycia, walidacja, parsery, akcje etapów
 Shared/
-  Utils/Ui/                        MVVM (w tym BusyState – operacja w tle), konwertery, okna wyboru pliku, kontrakt modułu i nawigacji (WPF)
+  Utils/Ui/                        WinForms: wątek okna (UiThread), okna wyboru pliku, powiadomienia Windows, kontrakt modułu (IModule)
   Utils/Config/                    konfiguracja pzl-ev.json
   Utils/Data/                      baza MS SQL (Sql/: połączenie, migracje, dziennik, problemy), czas, użytkownik, blokady operacji, usługi wspólne
   Utils/Files/                     Excel, CSV/TXT, liczby polskie, daty, sygnatura kolumn, SHA-256
   Utils/Mail/                      wysyłka e-mail (IMailSender; OutlookMailSender – Outlook stanowiska przez COM, bez pakietów) – powiadomienia CAM
   Utils/Mapping/                   klucze porównań kodów elementów P1S / CES (`MappingKeys`: bez spacji i wielkości liter, numery bez zer wiodących)
-  Utils/Dictionaries/              mechanizm słowników (walidacja, zapis z historią, wymiana przez Excel, magazyn SQL) i słowniki globalne – używają go moduły Słowniki i Projekty
+  Utils/Web/                       mostek ekranów webowych (BridgeRouter – biała lista metod, koperty JSON), metody wspólne, zasoby z exe (WebAssets), ScreenDispatcher (router modułu wg pola `screen`), menu powłoki (ShellMenu) – bez WinForms, z testami
+  Utils/Ui/Web/                    host WebView2 (WebScreenHost, WebViewRuntime) – WinForms
+  Utils/Dictionaries/              mechanizm słowników (walidacja, zapis z historią, wymiana przez Excel, magazyn SQL) i słowniki globalne – używają go moduły Słowniki i Projekty; DictionaryApi – metody mostka `Dictionaries.*` edytora słowników ekranów webowych (zakres: IDictionaryScope)
   Models/                          modele wspólne, klucze modułów, wynik kontroli (Issue), kontrakt etapu (Pipeline), opisy słowników (Dictionaries), modele `PZLPROD` – struktura P1S i dane produkcji (PzlProd), pracownicy HR (Hr), dni robocze (`WorkingDays`)
   Models/Db/                       wiersze tabel schematu (meta, stg, can, dict) – wspólne jak schemat bazy
   Models/Sources/                  parsery i układy kolumn źródeł (kontrakt danych)
-  Views/Templates/                 wygląd całej aplikacji: paleta, style, tabele, układ strony
-  Views/Partials/                  fragmenty wielokrotnego użytku: pigułka statusu, wynik kontroli, nagłówek ekranu, pasek „Trwa: …” (BusyBar), ekran zastępczy
 ```
 
+Ekrany webowe (rozdz. 5.4) – osobny projekt `app/web/` (React + TypeScript, Vite): `src/screens/<ekran>/` (ekrany),
+`src/ui/` (design system), `src/bridge/` (klient mostka i kontrakty metod), `src/router/` (trasy w części „#” adresu), `src/shell/` (powłoka: menu modułów, aktywny moduł).
+
 Podfolder modułu powstaje dopiero, gdy ma zawartość. Warstwy z rozdz. 5.1 mieszczą się w tym układzie:
-UI – `Views`, `ViewModels`, `Shared/Views`; Application i Processing – `Services`, `Stages`; Domain – `Models`
+UI – ekrany `app/web`, `Views` (okna WinForms); Application i Processing – `Services`, `Stages`; Domain – `Models`
 modułu i `Shared/Models`; Excel, File Connectors, SQL Access – `Shared/Utils` (wspólne) albo `Data` (modułu).
 
 **Zależności** – sprawdzane przy każdej budowie (`app/ArchitectureRules.targets`, błąd `PZLARCH`):
@@ -164,11 +171,11 @@ modułu i `Shared/Models`; Excel, File Connectors, SQL Access – `Shared/Utils`
 - moduł korzysta tylko z `Shared`; nie zna innego modułu ani `Shell`,
 - `Shared` nie zna modułów ani `Shell`,
 - `Shell` zna konkretne moduły tylko w `ModuleCatalog.cs`; poza nim – wyłącznie kontrakt `IModule`,
-- moduły komunikują się przez bazę (etapy – `docs/pipeline-fazy.md`, rozdz. 1.1), nawigację po kluczu
-  (`INavigator`, `ModuleKeys`; z parametrem – typ ze `Shared`, np. `DictionaryLink`, który ekran celu przyjmuje przez `INavigationTarget`)
+- moduły komunikują się przez bazę (etapy – `docs/pipeline-fazy.md`, rozdz. 1.1), przejście w powłoce webowej
+  (trasa modułu, `ModuleKeys` – `openModule` / adres `#/<trasa>`; z parametrem – stan ekranu w React, np. słownik z filtrem)
   albo kontrakt w `Shared`: moduł rejestruje implementację w `Initialize`
   (`AppServices.Contracts`), inny pobiera ją przy użyciu – np. `ISourceImport` (moduł Import) dla „Importuj źródła
-  projektu” i przebiegu, `IRunLauncher` (moduł Przebiegi) dla listy projektów, `IRunPanels` – panel przebiegu programu (zakładka Przebieg; uruchomienie przebiegu – bez kontroli gotowości, wymagania sprawdzają reguły etapów; „Popraw w aplikacji” – zdarzenie `IRunPanel.FixRequested` ze słownikiem do pokazania), `IAcwpChanges` – okno „Zmiany ACWP” (moduł Projekty), `ICamWorkPackages` – WP CAM-ów ze wszystkich programów z wartościami EV i stawkami MPK oraz zapis zatwierdzonej estymacji w „Harmonogram i budżet” (moduł Projekty dla modułu CAM), `ICostAssignment` – przypisanie kosztów elementów CES do WP, CAM i Cost Category jak w strukturze programu (moduł Projekty dla etapu przebiegu „Łączenie źródeł”), `ICamReview` – estymacje CAM programu w cyklu, decyzje finansisty i powiadomienia CAM (moduł CAM dla etapu przebiegu „Zatwierdzenie ETC” i kolorów struktury programu; statusy – `Shared/Models/CamStatuses.cs`);
+  projektu” i przebiegu, `IRunLauncher` (moduł Przebiegi) dla listy projektów i zakładki Przebieg ekranu webowego (etapy, bramki etapów, start / kontynuacja / potwierdzenie / ponowne wykonanie, zdarzenie postępu), `IRunPanels` – metody `Runs.*` szczegółów przebiegu programu (zakładka Przebieg; pierwszy etap uruchomienia – Weryfikacja programu, dalsze wymagania sprawdzają reguły etapów), `IAcwpChanges` – „Zmiany ACWP”: mostek ekranu webowego (`Services/AcwpChangesApi`, moduł Projekty), `ICamWorkPackages` – WP CAM-ów ze wszystkich programów z wartościami EV i stawkami MPK oraz zapis zatwierdzonej estymacji w „Harmonogram i budżet” (moduł Projekty dla modułu CAM), `ICostAssignment` – przypisanie kosztów elementów CES do WP, CAM i Cost Category jak w strukturze programu (moduł Projekty dla etapu przebiegu „Łączenie źródeł”), `ICamReview` – estymacje CAM programu w cyklu, decyzje finansisty i powiadomienia CAM (moduł CAM dla etapu przebiegu „Zatwierdzenie ETC” i kolorów struktury programu; statusy – `Shared/Models/CamStatuses.cs`);
   powiadomienia – `Shared/Utils/Ui/Notifications` (Windows),
 - silnik EVM zależy wyłącznie od modeli (rozdz. 5.1).
 
@@ -179,23 +186,22 @@ swoje typy. Aplikacja i testy nie mają wersji danych w pamięci; Pulpit także 
 wyłącznie z bazy (`Dashboard/Data/SqlDashboardData`).
 
 **Testy** (`app/tests`, xUnit, `net10.0`): projekt kompiluje pliki logiki aplikacji – wszystko poza `Views`,
-`ViewModels`, `Shell`, `Shared/Utils/Ui` i plikami `*Module.cs` – więc logika nie może używać typów WPF i testy
+`Shell`, `Shared/Utils/Ui`, `Program.cs` i plikami `*Module.cs` – więc logika nie może używać typów WinForms i testy
 działają także poza Windows. Testy magazynów i serwisów działają na bazie SQL (`TestDatabase`, atrybut `[SqlFact]`);
 baza to sekcja TEST z `pzl-ev.json` (konto AD, jak aplikacja) albo zmienna `PZLEV_TEST_SQL`; bazy niedostępnej – pomijane z powodem. Dane wzorcowe z oczekiwanymi sumami – `app/testdata`.
 `build.cmd` uruchamia testy przed publikacją.
 
-**Konwencje:** jeden typ w pliku, nazwa pliku = nazwa typu; sufiksy `…Module`, `…View`, `…ViewModel`,
-`I…Store`, `Sql…Store`, `…Service`; kolory i style wyłącznie z `Shared/Views/Templates`; fragment trafia do
-`Shared/Views/Partials`, gdy używa go drugi moduł; log z kontekstem modułu (`Log.ForContext("Module", …)`).
+**Konwencje:** jeden typ w pliku, nazwa pliku = nazwa typu; sufiksy `…Module`, `…Api`, `…Form`,
+`I…Store`, `Sql…Store`, `…Service`; kolory i style ekranów wyłącznie z design systemu `app/web/src/ui`; log z kontekstem modułu (`Log.ForContext("Module", …)`).
 
 **Responsywność:** odczyt i zapis w bazie, PZLPROD, pliki Excel i dysk sieciowy nie wykonują się w wątku okna.
-Ekran uruchamia je przez `BusyState` (`Shared/Utils/Ui/Mvvm`) – praca w tle, pasek „Trwa: … (n s)” (`BusyBar`),
-kursor „praca w tle”, polecenia ekranu nieaktywne do końca operacji; wynik wraca do wątku okna. Dane duże i rzadko
+Metody mostka działają poza wątkiem okna (rozdz. 5.4); ekran pokazuje postęp i blokuje polecenia do końca operacji;
+okna WinForms (plik, logowanie) otwierane z wątku okna przez `UiThread`. Dane duże i rzadko
 zmieniane (struktura P1S z `LOG.WBS`) są czytane raz na sesję, z przyciskiem odświeżenia; kontrole wywoływane przy
 każdej edycji działają na danych w pamięci (zapis sprawdza je ponownie w bazie).
 
 **Etapy** (`Shared/Models/Pipeline`): `StageDescriptor` (kod, nazwa, krok, zakres, czy wymaga decyzji człowieka) –
-opis etapu deklarowany przez moduł-właściciela (ekran zastępczy modułu, dziennik startu). Wykonanie etapów przebiegu –
+opis etapu deklarowany przez moduł-właściciela (dziennik startu). Wykonanie etapów przebiegu –
 definicja przebiegu i silnik etapów (`RunWorkflow`, `RunWorkflowEngine`, `RunService`; `docs/pipeline-fazy.md`, rozdz. 4.1):
 łańcuch zatrzymuje się na etapie wymagającym decyzji albo z wynikiem ERROR. Ogólnego kontraktu `IStage` nie ma (usunięty
 nieużywany szkic – etapy P3–P9, Z dojdą jako akcje etapów `RunActions`). Tam też reguły walidacji przebiegu w SQL (`RunRules` – model, tabele danych
@@ -205,13 +211,82 @@ uruchomienia, kontrola zapytania, reguły startowe; wykonanie w module Przebiegi
 
 1. Wiersz w tabeli 5.2 (folder, zakres, etapy, dokument).
 2. Klucz w `Shared/Models/ModuleKeys.cs`.
-3. `Modules/<Moduł>/<Moduł>Module.cs` implementujący `IModule`; do czasu implementacji ekran zastępczy
-   (`PlaceholderView.Create`).
+3. `Modules/<Moduł>/<Moduł>Module.cs` implementujący `IModule`; do czasu implementacji ekranu – bez `NavLabel` i `Route`
+   (brak pozycji w menu).
 4. Dane: tabele w nowej migracji `sql/mssql/NNN_*.sql` (dane startowe – osobna migracja `NNN_dane_*.sql`), `Data/I<Moduł>Store` + `Data/Sql<Moduł>Store` (wiersze w
    `Shared/Models/Db`) i testy `[SqlFact]` na bazie testowej;
-   ekran: `Views/<Moduł>View.xaml`, `ViewModels/<Moduł>ViewModel.cs`.
+   ekran – rozdz. 5.4 „Nowy ekran webowy modułu”.
 5. Jedna linia w `Shell/ModuleCatalog.cs`.
 6. Budowa (`build.cmd`) – reguły zależności i przestrzeni nazw oraz testy muszą przejść.
+
+### 5.4 Ekrany webowe (React w WebView2)
+
+Cały interfejs to React + TypeScript w kontrolce Microsoft Edge WebView2. Okno aplikacji (`Shell/ShellForm`, WinForms)
+zawiera jedną kontrolkę WebView2 (`WebScreenHost`); menu modułów, pasek środowiska i ekrany modułów rysuje React
+(`src/shell/Shell.tsx`). Logika biznesowa zostaje w C# (serwisy i magazyny modułów); moduł podaje trasę ekranu
+(`IModule.Route`) i rejestruje metody mostka (`IModule.RegisterScreen`). WPF nie jest używany.
+
+```text
+ ShellForm (WinForms)                                                     PZL-EV.exe
+ ┌──────────────────────────────────────────────────────────────────────┐
+ │ WebScreenHost (WebView2)                                             │
+ │  React: src/shell (menu) + src/screens/<ekran>                       │
+ │   ──postMessage(JSON, screen = moduł)──►  ScreenDispatcher ──► BridgeRouter modułu (biała lista)
+ │   ◄──odpowiedź / zdarzenie (screen)────                          ──► serwisy modułu (C#)
+ │  zasoby https://pzl-ev.example/ ◄── WebAssets (zasoby w exe)         │
+ └──────────────────────────────────────────────────────────────────────┘
+```
+
+**Powłoka:** menu – `Shell.GetMenu` (moduły z `NavLabel` i `Route` w kolejności `ModuleCatalog`, środowisko, konto,
+wersja, baza). Aktywny moduł wynika z pierwszego członu adresu (`#/<trasa>/…`, `src/shell/modules.ts`); każde wywołanie
+mostka niesie klucz aktywnego modułu (`screen`), a zdarzenia innego modułu ekran pomija. Przejście do modułu (menu, karta
+Pulpitu, „Popraw w aplikacji”) – zmiana adresu, bez wywołania C#; powłoka pamięta ostatni adres każdego modułu (powrót
+z menu do tego samego widoku). Ekran modułu montowany od nowa przy wejściu – odczytuje aktualne dane.
+
+**Mostek** (`Shared/Utils/Web/BridgeRouter`): ekran wywołuje wyłącznie metody zarejestrowane przez moduł
+(„Obszar.Operacja”, np. `Import.GetHistory`); nie ma obiektów hosta w JavaScript, dostępu do SQL ani plików. Wiadomości to
+koperty JSON (tekst): żądanie `{kind:"request", id, screen, method, params}`, anulowanie `{kind:"cancel", id, screen}`, odpowiedź
+`{kind:"response", id, ok, result | error:{code, message}}`, zdarzenie `{kind:"event", event, screen, payload}` (np. `Import.Progress`).
+Żądanie i anulowanie niosą `screen` (klucz modułu albo `shell`); `ScreenDispatcher` tworzy router modułu przy pierwszej
+wiadomości (`RegisterScreen`), nieznany ekran – `BadRequest`.
+Dane – rekordy C# (DTO) serializowane camelCase, wyliczenia jako tekst; typy TypeScript odpowiadające rekordom –
+`app/web/src/bridge/contracts/<moduł>.ts`. Parametry z nieznanym polem albo złego typu – błąd `InvalidParams`.
+
+- **Wątki:** metody działają poza wątkiem okna (`Task.Run`); długa operacja zwraca wynik od razu (np. identyfikator)
+  i raportuje postęp i koniec zdarzeniami; anulowanie – osobna metoda (np. `Import.Cancel`) albo `cancel` wywołania.
+- **Błędy:** `BridgeException(kod, komunikat)` – błąd oczekiwany pokazywany użytkownikowi; inny wyjątek – kod `Internal`
+  bez szczegółów (szczegóły w logu). Ekran: powiadomienie z komunikatem, `ErrorBoundary` dla błędu renderowania.
+- **Log:** każde wywołanie – metoda, identyfikator, czas, wynik (bez treści parametrów); błędy JavaScript i wywołań –
+  metoda `App.Log` do logu aplikacji (`logs\pzl-ev-*.log`).
+- **Metody wspólne** każdego ekranu (`CommonBridgeMethods`): `App.GetInfo`, `App.Log`, `App.GetSettings`, `App.SaveSetting`;
+  powłoka – `Shell.GetMenu`.
+- **Ustawienia widoku użytkownika** (np. zwinięte panele): `App.GetSettings` / `App.SaveSetting` – tylko w zakresie ekranu
+  (klucz modułu), klucz `[A-Za-z][A-Za-z0-9._-]*`, wartość JSON do 4000 znaków, do 50 ustawień ekranu. Zapis: `FileUserSettings`
+  – `%LOCALAPPDATA%\PZL-EV\ustawienia-uzytkownika.json` (profil Windows; sekcja konta AD), bez bazy – ustawienia nie przechodzą
+  na inny komputer (kontrakt `IUserSettings` pozwala przenieść je do bazy). Frontend: `useUserSetting(klucz, domyślna)`
+  (`src/settings/userSettings.ts`) – wczytanie przy pierwszym wejściu do modułu (przed renderem ekranu), brak dostępu – wartości domyślne.
+
+**Bezpieczeństwo hosta** (`Shared/Utils/Ui/Web/WebScreenHost`): zasoby wyłącznie z exe pod `https://pzl-ev.example/`
+z nagłówkiem Content-Security-Policy (`connect-src 'none'` – ekran nie łączy się z siecią), inne adresy i nowe okna
+blokowane, wiadomości spoza tego źródła odrzucane, bez narzędzi F12 i menu przeglądarki (włączane tylko
+`WebUi.DevTools`), bez autouzupełniania i zapisu haseł.
+
+**Zasoby:** `app/web` budowany (`npm run build`) do `app/web/dist` i wbudowany w exe (`EmbeddedResource PzlEv.Web.*`);
+`build.cmd` buduje frontend przed publikacją. Brak WebView2 Runtime, brak zasobów albo awaria procesu przeglądarki –
+komunikat w oknie z „Spróbuj ponownie”.
+
+**Biblioteki frontendu** (`app/web/package.json`, wersje dokładne): React, React DOM; tabela struktury – TanStack Table
+(`@tanstack/react-table`, model tabeli: drzewo wierszy, grupy kolumn, filtr, szerokości) i TanStack Virtual
+(`@tanstack/react-virtual`, wirtualizacja wierszy). Bez bibliotek UI – komponenty z `src/ui`.
+
+**Nowy ekran webowy modułu:**
+
+1. Metody mostka modułu: `Modules/<Moduł>/Services/<Moduł>Api.cs` rejestruje metody (`router.Register(...)`) wywołujące
+   istniejące serwisy; DTO – `Modules/<Moduł>/Models/`; testy metod na `BridgeRouter` (bez WinForms).
+2. Moduł: `Route => "<trasa>"` (pozycja w menu – także `NavLabel`) i `RegisterScreen(router, context)` → `api.Register(router)`.
+3. Frontend: kontrakty `src/bridge/contracts/<moduł>.ts` (dołączone w `contracts.ts`), atrapy `src/bridge/mock/`
+   (praca w przeglądarce), ekran `src/screens/<ekran>/` z komponentów `src/ui/components`, trasy w `src/App.tsx`.
+4. Testy: `npm test` (logika ekranu), testy C# metod mostka; `build.cmd`.
 
 ---
 
@@ -346,6 +421,9 @@ wspólnym i nadpisanie w podklasie – bez warunków na typ w modułach.
 | 13 | Etykiety poufności / szyfrowanie plików | do weryfikacji z IT |
 | 14 | Przyrost danych w bazie (wiersze importów co tydzień – dane wszystkich wersji plików zostają) | kompresja kolumnowa `CAN_Row`; sam plik nie jest przechowywany (`docs/model-danych.md`, rozdz. 5.1) |
 | 15 | Wsparcie .NET 10 LTS kończy się w listopadzie 2028 | przejście na kolejną wersję LTS przed tym terminem |
+| 16 | Brak albo zablokowany Microsoft Edge WebView2 Runtime na stanowisku (polityka IT, wyłączone aktualizacje Edge) | komunikat w oknie z „Spróbuj ponownie”; wersja Runtime w logu (`WebView2 Runtime …`); bez Runtime aplikacja nie ma interfejsu (ekranów WPF już nie ma) – instalacja Runtime warunkiem wdrożenia; potwierdzenie z IT (O54) |
+| 17 | Pakiety npm (React, Vite) niedostępne w eFOSS na maszynie budującej | `build.cmd` używa istniejącego `app/web/dist`, gdy brak npm; potwierdzenie rejestru npm w eFOSS (O55) |
+| 18 | Kontrolka WebView2 jest zawsze nad innymi kontrolkami okna (okno natywne) | okno główne zawiera tylko WebView2 (menu i ekrany w React); okna systemowe (plik, logowanie SharePoint, migracje) – osobne okna WinForms; okna modalne ekranu – w React |
 
 ---
 
@@ -354,4 +432,6 @@ wspólnym i nadpisanie w podklasie – bez warunków na typ w modułach.
 | # | Kwestia |
 |---|---|
 | O5 | Serwer bazy `PZL_EV` – na instancji z `PZLPROD` (odczyt w procedurach między bazami) czy osobny serwer (serwer połączony) |
+| O54 | WebView2 Runtime na stanowiskach PZL: czy jest zainstalowany (wersja Evergreen) i aktualizowany; czy polityka IT nie blokuje `msedgewebview2.exe` ani folderu `%LOCALAPPDATA%\PZL-EV\WebView2`. Sprawdzenie: wpis `WebView2 Runtime …` w logu aplikacji albo komunikat w miejscu ekranu |
+| O55 | Rejestr npm w eFOSS (Nexus) dla maszyny budującej: nazwa repozytorium (`build.cmd` przyjmuje `npm-proxy`, zmiana – `EFOSS_NPM_REGISTRY`; logowanie tym samym NTID i tokenem co NuGet, certyfikat LM – `EFOSS_CA_FILE`, `app/README.md`) i zatwierdzenie pakietów z `app/web/package-lock.json` |
 | O6 | Forma dystrybucji `PZL-EV.exe`. Test na stanowisku PZL: (1) uruchomienie pliku z dysku lokalnego i z udziału sieciowego, potrzeba podpisu kodu; (2) połączenie z MS SQL TEST kontem Windows; (3) odczyt lokalizacji RABIT przez WebDAV; (4) czas załadowania pliku RABIT ok. 85 MB do bazy. Aplikacja `app/` (lista kontrolna testu stosu w `app/README.md`) sprawdza punkt (1) i pakiety z rozdz. 2; punkty (2)–(4) wymagają osobnego testu |

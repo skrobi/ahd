@@ -197,6 +197,47 @@ public sealed class SqlImportStore(SqlDatabase db) : IImportStore
         return new StoredFile(fileId, count, stored);
     }
 
+    public int Withdraw(long batchId, string reason, IReadOnlySet<string>? sources = null)
+    {
+        using var connection = db.Open();
+        var filter = sources is null ? "" : " AND SourceCode IN @codes";
+        var codes = sources?.ToArray() ?? [];
+        if (sources is { Count: 0 })
+            return 0;
+        var stored = connection.Query<long>($"SELECT FileId FROM {_files} WHERE BatchId = @batchId{filter}", new { batchId, codes }).ToList();
+        foreach (var fileId in stored)
+            Discard(fileId);
+        connection.Execute(
+            $"UPDATE {_seen} SET Decision = @withdrawn, Description = LEFT(Description + @reason, 4000) WHERE BatchId = @batchId AND Decision = @imported{filter}",
+            new { batchId, codes, withdrawn = FileDecisions.Withdrawn, imported = FileDecisions.Imported, reason = $" – {reason}" });
+        return stored.Count;
+    }
+
+    public IReadOnlyList<SourceFileRow> LatestFiles(int count)
+    {
+        using var connection = db.Open();
+        return connection.Query<FileRow>(
+                $"""
+                SELECT TOP (@count) {FileColumns} FROM (
+                    SELECT f.*, ROW_NUMBER() OVER (PARTITION BY f.Location, f.FileName ORDER BY f.ImportedAt DESC, f.FileId DESC) AS rn
+                    FROM {_files} f) x
+                WHERE x.rn = 1
+                ORDER BY x.ImportedAt DESC, x.FileId DESC
+                """, new { count }).Select(r => r.ToRow()).ToList();
+    }
+
+    public bool DeleteFile(long fileId, string reason)
+    {
+        if (File(fileId) is not { } file)
+            return false;
+        Discard(fileId);
+        using var connection = db.Open();
+        connection.Execute(
+            $"UPDATE {_seen} SET Decision = @withdrawn, Description = LEFT(Description + @reason, 4000) WHERE Sha256 = @sha AND Decision = @imported",
+            new { sha = file.Sha256, withdrawn = FileDecisions.Withdrawn, imported = FileDecisions.Imported, reason = $" – {reason}" });
+        return true;
+    }
+
     public void RecordSeen(SourceFileSeenRow seen)
     {
         using var connection = db.Open();

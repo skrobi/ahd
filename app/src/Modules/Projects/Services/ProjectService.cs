@@ -204,6 +204,9 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             [GlobalDictionaries.Persons] = persons, [ProjectDictionaries.WbsCategories] = categories, [ProjectDictionaries.Sources] = sources ?? [],
             [GlobalDictionaries.CasBurdenGroups] = burdenGroups ?? [], [GlobalDictionaries.DepartmentRates] = mpks ?? [],
             [ProjectDictionaries.Settings] = [.. CurrencySetOptions, .. RunTemplateOptions(runTemplates ?? [])],
+            // „Wartość” według „Parametr” – na liście tylko wartości wybranego parametru.
+            [DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.ActualsAmount)] = CurrencySetOptions,
+            [DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.RunDefinition)] = RunTemplateOptions(runTemplates ?? []),
         };
 
     /// <summary>
@@ -228,7 +231,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
 
     /// <summary>Szablon → opcja wyboru („CAS – domyślny dla CAS”).</summary>
     public static IReadOnlyList<LookupOption> RunTemplateOptions(IEnumerable<RunDefinitionHeaderRow> templates) =>
-        templates.Select(t => new LookupOption(t.Code, $"{t.Code} (przebieg; domyślny dla: {t.ProjectType})")).ToList();
+        templates.Select(t => new LookupOption(RunDefinitions.AssignmentValue(t), $"{t.Code} (przebieg; domyślny dla: {t.ProjectType})")).ToList();
 
     /// <summary>Stawki wydziałów (MPK × rok: Labor Rate, Overhead) – lista MPK w „WP i CAM” i stawka ETC Cost struktury.</summary>
     public IReadOnlyList<DictRow> DepartmentRates() => _dictionaries.Load(GlobalDictionaries.Get(GlobalDictionaries.DepartmentRates));
@@ -377,6 +380,9 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
 
     public IReadOnlyList<DictRow> Rows(string dictionary, string code) => _dictionaries.Load(ProjectDictionaries.Base(dictionary), code);
 
+    /// <summary>Wersje wiersza słownika (historia – ekran webowy słowników programu).</summary>
+    public IReadOnlyList<Shared.Models.Db.DictionaryEntryRow> DictionaryHistory(long rowId) => _dictionaries.History(rowId);
+
     /// <summary>
     /// Wiersze słownika projektu do edycji w tabeli: Cost Category – zmiany projektu i pozycje globalne
     /// (ProjectDictionaries.WithGlobal), pozostałe – wiersze projektu.
@@ -486,8 +492,10 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     /// <summary>Struktura projektu: nakładka z rozwinięciem P1S, WP, CAM, budżet i daty (StructureBuilder).</summary>
     public static ProjectStructure Structure(PoTree tree, P1sInputs inputs, IReadOnlyList<DictRow> wpCam, IReadOnlyList<DictRow> schedule,
         IReadOnlyDictionary<string, decimal>? costs = null, ProductionData? production = null, IReadOnlyDictionary<string, decimal>? dlh = null,
-        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null) =>
-        StructureBuilder.Build(tree, inputs.P1s, wpCam, schedule, costs, production, dlh: dlh, labor: labor, material: material, rates: rates);
+        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null,
+        IReadOnlyDictionary<string, decimal>? materialOverhead = null) =>
+        StructureBuilder.Build(tree, inputs.P1s, wpCam, schedule, costs, production, dlh: dlh, labor: labor, material: material, rates: rates,
+            materialOverhead: materialOverhead);
 
     /// <summary>
     /// Dane produkcyjne projektu na żywo z PZLPROD (Operational EV, daty rzeczywiste, materiały dostarczone): elementy P1S
@@ -592,6 +600,10 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureEdits.Cam => r.Cam,
             StructureEdits.CostCategory => r.CostCategory,
             StructureEdits.Mpk => r.Mpk,
+            StructureEdits.CamHours => r.CamHours,
+            StructureEdits.CamMaterials => r.CamMaterials,
+            StructureEdits.CamMaterialOverhead => r.CamMaterialOverhead,
+            StructureEdits.CamOther => r.CamOther,
             StructureEdits.Start => Date(r.Start),
             StructureEdits.Finish => Date(r.Finish),
             StructureEdits.BacHours => budget ? r.BacHours : null,
@@ -615,6 +627,8 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureColumns.MaterialFee => Round(r.MaterialFee),
             StructureColumns.ActualMaterial => Round(r.ActualMaterial),
             StructureEdits.MaterialEtc => Round(r.MaterialEtc),
+            StructureEdits.MaterialOverheadEtc => Round(r.MaterialOverheadEtc),
+            StructureEdits.OtherEtc => Round(r.OtherEtc),
             StructureColumns.PercentDelivered => Round(r.PercentDelivered),
             StructureColumns.Parts => r.Parts is { } parts ? $"{parts} / {r.PartsDelivered ?? 0}" : null,
             StructureColumns.NextDeliveryYear => r.NextDeliveryYear,
@@ -622,6 +636,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureColumns.EvCost => Round(r.EvCost),
             StructureColumns.AcwpLabor => Amount(r.AcwpLabor),
             StructureColumns.AcwpMaterial => Amount(r.AcwpMaterial),
+            StructureColumns.AcwpMaterialOverhead => Amount(r.AcwpMaterialOverhead),
             StructureColumns.AcwpOther => Amount(r.AcwpOther),
             StructureColumns.Acwp => Amount(r.Acwp),
             StructureColumns.ActualDlh => NonZero(r.ActualDlh),
@@ -662,6 +677,11 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
                 Note: "Do uzupełnienia w wierszu z WP; w wierszach bez WP – suma poddrzewa, nie jest wczytywana.", Input: true),
             StructureImport.EtcHoursHeader or StructureImport.MaterialEtcHeader => new(header, ExcelTableWriter.Kind.Number,
                 Note: "Do uzupełnienia w wierszu z WP: wartość do poniesienia nadpisuje wartość z produkcji. Komórka z wartością z produkcji – bez zmiany.", Input: true),
+            StructureImport.OtherEtcHeader => new(header, ExcelTableWriter.Kind.Number,
+                Note: "Do uzupełnienia w wierszu z WP: inne koszty do poniesienia (waluta programu) – część ETC Cost. Pusta komórka – bez zmiany.", Input: true),
+            "CAM Hours" or "CAM Materials" or "CAM Other" => new(header,
+                Note: "Do uzupełnienia: CAM estymujący ten rodzaj kosztu WP (USRID ze słownika Osoby); puste – CAM WP. Pusta komórka – bez zmiany.",
+                Lookup: persons.Select(p => (p.Value, p.Label)).ToList(), Input: true),
             _ when kinds.TryGetValue(header, out var column) && column.Key is StructureColumns.ActualStart or StructureColumns.ActualFinish
                 => new(header, ExcelTableWriter.Kind.Date),
             _ when kinds.TryGetValue(header, out var column) && column.Right && column.Key is not StructureColumns.Parts and not StructureColumns.NextDeliveryYear
@@ -698,6 +718,10 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     /// REP_ProjectCostsByElement (migracja 036; wcześniej dwa odczyty dużego zrzutu ACTUALS). asOf – stan danych zatwierdzonego
     /// przebiegu (ApprovedActuals, migracja 054); null – ostatni import.
     /// </summary>
+    /// <summary>Nowe elementy PSP z ACTUALS do decyzji w edycji struktury (IProjectStore.NewElements) – pole kwoty programu (bez procesu CAS).</summary>
+    public NewElementsData NewElements(string code, string field, DateTimeOffset? asOf = null) =>
+        store.NewElements(code, Process(code, field).AmountField(field), asOf);
+
     public ElementActuals CostsAndHoursByElement(string code, string field, DateTimeOffset? asOf = null)
     {
         var process = Process(code, field);
@@ -720,7 +744,8 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
                 .GroupBy(x => x.Row.WbsElement, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.Cost), StringComparer.OrdinalIgnoreCase);
         string? Kind(CasCostRow r) => r.CostElement is { } ce ? kinds.GetValueOrDefault(ce) : null;
-        return new ElementActuals(Sum(_ => true), hours, Sum(r => Kind(r) == GlobalDictionaries.LaborKind), Sum(r => Kind(r) == GlobalDictionaries.MaterialKind));
+        return new ElementActuals(Sum(_ => true), hours, Sum(r => Kind(r) == GlobalDictionaries.LaborKind), Sum(r => Kind(r) == GlobalDictionaries.MaterialKind),
+            Sum(r => Kind(r) == GlobalDictionaries.MaterialOverheadKind));
     }
 
     /// <summary>
@@ -792,7 +817,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     {
         var messages = new List<string>();
         var tree = store.Objectives(code);
-        var element = row.P1s;
+        var element = row.WpKey ?? row.P1s;
         var dictionaryChanges = changes.Keys.Any(k => StructureEdits.WpCamColumns.Contains(k) || StructureEdits.ScheduleColumns.Contains(k));
         if (changes.TryGetValue(StructureEdits.P1s, out var newCode))
         {
@@ -829,7 +854,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         if (wpChanges.Count > 0)
         {
             if (element is null)
-                return (false, "Wiersz nie ma kodu P1S – WP przypisuje się do elementu P1S.");
+                return (false, "Nowy węzeł – zapisz strukturę, potem zaznacz WP.");
             var (working, removed) = StructureEdits.WpCam(Rows(ProjectDictionaries.WpCam, code), element, wpChanges);
             var outcome = SaveStructureDictionary(ProjectDictionaries.WpCam, Context(code, tree, null, inputs), working, removed, code);
             if (outcome.Status is not (SaveStatus.Saved or SaveStatus.NoChanges))
@@ -902,13 +927,13 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         {
             var wpChanges = edit.Changes.Where(c => StructureEdits.WpCamColumns.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value);
             var budgetChanges = edit.Changes.Where(c => StructureEdits.ScheduleColumns.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value);
-            var element = edit.Row.P1s;
+            var element = edit.Row.WpKey ?? edit.Row.P1s;
             var wp = edit.Row.BudgetWp;
             if (wpChanges.Count > 0)
             {
                 if (element is null)
                 {
-                    results.Add(new StructureEditResult(edit.Id, false, "Wiersz nie ma kodu P1S – WP przypisuje się do elementu P1S."));
+                    results.Add(new StructureEditResult(edit.Id, false, "Nowy węzeł – zapisz strukturę, potem zaznacz WP."));
                     continue;
                 }
                 (wpCam, var removed) = StructureEdits.WpCam(wpCam, element, wpChanges);
@@ -1060,12 +1085,12 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         if (costs && rates.Problem is { } problem)
             notes.Add(problem);
         var structure = StructureBuilder.Build(tree, mapping.P1s, wpCam, Rows(ProjectDictionaries.ScheduleBudget, code), actuals.Amounts, production, today,
-            actuals.Hours, actuals.Labor, actuals.Material, rates);
+            actuals.Hours, actuals.Labor, actuals.Material, rates, actuals.MaterialOverhead);
         return (structure, rates, notes.Count == 0 ? null : string.Join("; ", notes));
     }
 
     /// <summary>Estymacje CAM programu w bieżącym cyklu (kolory struktury); null – moduł CAM niedostępny albo błąd odczytu (struktura bez kolorów).</summary>
-    public (CamCycle Cycle, IReadOnlyList<CamReviewItem> Saved)? CamEstimates(string code, DateOnly today)
+    public (CamCycle Cycle, IReadOnlyList<CamReviewItem> Saved, bool Closed)? CamEstimates(string code, DateOnly today)
     {
         if (camReview?.Invoke() is not { } review)
             return null;
@@ -1073,7 +1098,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         {
             // Cykl programu z jego przebiegu: tygodniowy (klocek Zatwierdzenie ETC w każdym przebiegu) albo miesięczny.
             var cycle = review.Cycle(today, RunDefinitions.CamWeekly(RunDefinitionOf(code)));
-            return (cycle, review.Saved(code, cycle.Period));
+            return (cycle, review.Saved(code, cycle.Period), Runs?.CamCycleClosed(code, cycle.Period) == true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1083,33 +1108,63 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
-    /// Estymacja CAM w wierszach WP struktury (kolumna „Estymacja CAM”, kolor wiersza): wymagany WP – z CAM-em, niezakończony; zatwierdzona –
-    /// ok, wysłana – info, zwrócona – crit, brak albo szkic po terminie cyklu – warn (przed terminem bez koloru). WP niewymagający
-    /// (bez CAM, zakończony) – tylko opis zapisanej estymacji.
+    /// Estymacja CAM w wierszach WP struktury (kolumna „Estymacja CAM”, kolor wiersza). Wymagany WP (z CAM-em, niezakończony) ma część
+    /// na każdego CAM-a (estymacja dzielona – CAM per rodzaj kosztu): komplet (każda część wysłana albo zatwierdzona) – ok (zielony),
+    /// inaczej crit (czerwony); opis – stan każdej części. Cykl zamknięty (przebieg cyklu: „Zamknięcie okresu” zatwierdzone albo przebieg
+    /// zakończony) – bez koloru. WP niewymagający (bez CAM, zakończony) – tylko opis zapisanej estymacji.
     /// </summary>
-    public static ProjectStructure WithCamEstimates(ProjectStructure structure, CamCycle cycle, IReadOnlyList<CamReviewItem> saved, DateOnly today)
+    public static ProjectStructure WithCamEstimates(ProjectStructure structure, CamCycle cycle, IReadOnlyList<CamReviewItem> saved, DateOnly today,
+        bool closed = false, Func<string, string>? name = null)
     {
-        var byWp = saved.GroupBy(i => i.Wp, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        static int Progress(string status) => status switch
+        {
+            CamStatuses.Returned => 0,
+            CamStatuses.ToDo => 1,
+            CamStatuses.Draft => 2,
+            CamStatuses.Sent => 3,
+            _ => 4,
+        };
+        static bool Done(string status) => status is CamStatuses.Sent or CamStatuses.Approved;
+        var byWp = saved.GroupBy(i => i.Wp, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         var overdue = cycle.Deadline is { } deadline && today > deadline;
         static string Day(DateTimeOffset? at) => at is { } a ? $" {a.LocalDateTime:yyyy-MM-dd}" : "";
+        string Text(CamReviewItem? item) => item?.Status switch
+        {
+            CamStatuses.Approved => $"Zatwierdzona{Day(item.ReviewedAt)}",
+            CamStatuses.Sent => $"Wysłana{Day(item.SubmittedAt)} – do decyzji",
+            CamStatuses.Returned => $"Zwrócona{Day(item.ReviewedAt)} – u CAM-a",
+            CamStatuses.Draft => overdue ? "Szkic – po terminie" : "Szkic CAM-a",
+            _ => overdue ? "Brak – po terminie" : "Brak estymacji",
+        };
         StructureRow Decorate(StructureRow row)
         {
             if (row.Wp is null)
                 return row;
-            var required = row.Cam is not null && row.Status != "zakończony";
-            var item = byWp.GetValueOrDefault(row.Wp);
-            var status = item?.Status ?? CamStatuses.ToDo;
+            var parts = CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther, row.CamMaterialOverhead);
+            var required = parts.Count > 0 && row.Status != "zakończony";
+            var items = byWp.GetValueOrDefault(row.Wp) ?? [];
             if (!required)
-                return item is null ? row : row with { CamEstimate = $"{status}{Day(item.ReviewedAt ?? item.SubmittedAt)} (niewymagana)" };
-            var (text, tone) = status switch
             {
-                CamStatuses.Approved => ($"Zatwierdzona{Day(item!.ReviewedAt)}", "ok"),
-                CamStatuses.Sent => ($"Wysłana{Day(item!.SubmittedAt)} – do decyzji", "info"),
-                CamStatuses.Returned => ($"Zwrócona{Day(item!.ReviewedAt)} – u CAM-a", "crit"),
-                CamStatuses.Draft => (overdue ? "Szkic – po terminie" : "Szkic CAM-a", overdue ? "warn" : null),
-                _ => (overdue ? "Brak – po terminie" : "Brak estymacji", overdue ? "warn" : null),
+                var item = items.OrderBy(i => Progress(i.Status)).FirstOrDefault();
+                return item is null ? row : row with { CamEstimate = $"{item.Status}{Day(item.ReviewedAt ?? item.SubmittedAt)} (niewymagana)" };
+            }
+            // Część bez zapisanej estymacji – brak; komplet – każda część wysłana albo zatwierdzona.
+            var states = parts.Select(p => (Part: p, Item: items.FirstOrDefault(i => string.Equals(i.Cam, p.Cam, StringComparison.OrdinalIgnoreCase)))).ToList();
+            var complete = states.All(s => s.Item is { } i && Done(i.Status));
+            var tone = closed ? null : complete ? "ok" : "crit";
+            if (states.Count == 1)
+                return row with { CamEstimate = $"{Text(states[0].Item)} · cykl {cycle.Period}", CamTone = tone };
+            var missing = states.Count(s => s.Item is not { } i || !Done(i.Status));
+            var each = states.Select(s =>
+            {
+                var kinds = CamParts.Text(s.Part.Kinds) ?? "całość";
+                return $"{name?.Invoke(s.Part.Cam) ?? s.Part.Cam} ({kinds}{(s.Part.Main && s.Part.Kinds is { Count: > 0 } ? ", daty" : "")}): {Text(s.Item)}";
+            });
+            return row with
+            {
+                CamEstimate = $"{(complete ? "Komplet" : $"Brakuje {missing} z {states.Count}")} · cykl {cycle.Period} · {string.Join("; ", each)}",
+                CamTone = tone,
             };
-            return row with { CamEstimate = $"{text} · cykl {cycle.Period}", CamTone = tone };
         }
         return structure with { Rows = structure.Rows.Select(Decorate).ToList() };
     }
@@ -1130,28 +1185,34 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
-    /// Zatwierdzona estymacja CAM do „Harmonogram i budżet”: ETC HOURS, ETC MATERIAL (z waluty estymacji na walutę wiersza
-    /// – kolumna Waluta; pusta – waluta programu), Forecast Start / Koniec (null – bez zmiany) – zapis jak edycja tabeli struktury
+    /// Zatwierdzona estymacja CAM do „Harmonogram i budżet”: ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER (kwoty z waluty estymacji na walutę
+    /// wiersza – kolumna Waluta; pusta – waluta programu; null – bez zmiany: rodzaj kosztu innego CAM-a), Forecast Start / Koniec (null – bez zmiany) – zapis jak edycja tabeli struktury
     /// (walidacja słownika, historia). Zwraca błąd albo null.
     /// </summary>
-    public string? ApplyCamEstimate(string code, string wp, decimal etcHours, decimal materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
-        DateOnly? actualStart = null, DateOnly? actualFinish = null)
+    public string? ApplyCamEstimate(string code, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
+        DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null)
     {
         static string Number(decimal value) => Math.Round(value, 2).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var rows = Rows(ProjectDictionaries.ScheduleBudget, code);
         var rowCurrency = rows.FirstOrDefault(r => string.Equals(r["WP"], wp, StringComparison.OrdinalIgnoreCase))?[ProjectDictionaries.CurrencyColumn];
-        var material = materialEtc;
-        if (currency is not null && rowCurrency is not null && !string.Equals(currency, rowCurrency, StringComparison.OrdinalIgnoreCase))
+        var (material, other, overhead) = (materialEtc, otherEtc, materialOverheadEtc);
+        if ((material is not null || other is not null || overhead is not null) && currency is not null && rowCurrency is not null
+            && !string.Equals(currency, rowCurrency, StringComparison.OrdinalIgnoreCase))
         {
             if (EtcRatesOf([], FxRates(), currency, null, DateOnly.FromDateTime(DateTime.Today)).Factor(rowCurrency) is not { } factor || factor == 0)
-                return $"brak kursu {rowCurrency} w „Kursy walut” – ETC MATERIAL WP {wp} nie przeliczony";
-            material = materialEtc / factor;
+                return $"brak kursu {rowCurrency} w „Kursy walut” – ETC MATERIAL / ETC MATERIAL OVERHEAD / ETC OTHER WP {wp} nie przeliczone";
+            (material, other, overhead) = (material / factor, other / factor, overhead / factor);
         }
-        var changes = new Dictionary<string, string?>
-        {
-            [StructureEdits.EtcHours] = Number(etcHours),
-            [StructureEdits.MaterialEtc] = Number(material),
-        };
+        // Rodzaje kosztu tej części estymacji (CAM rodzaju kosztu) – pozostałe kolumny bez zmiany.
+        var changes = new Dictionary<string, string?>();
+        if (etcHours is { } hours)
+            changes[StructureEdits.EtcHours] = Number(hours);
+        if (material is { } m)
+            changes[StructureEdits.MaterialEtc] = Number(m);
+        if (other is { } o)
+            changes[StructureEdits.OtherEtc] = Number(o);
+        if (overhead is { } v)
+            changes[StructureEdits.MaterialOverheadEtc] = Number(v);
         if (forecastStart is { } start)
             changes[StructureEdits.ForecastStart] = start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         if (forecastFinish is { } finish)
@@ -1239,13 +1300,13 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
-    /// Waluta projektu niezapisanego (kreator): kody z kolumny waluty zestawu w ostatnim imporcie ACTUALS dla Project
-    /// definition i WBS element nakładki – jak ProjectCurrency.
+    /// Waluta projektu niezapisanego (kreator): kody z kolumny waluty zestawu w ostatnim imporcie ACTUALS dla elementów CES
+    /// nakładki (WBS element; wiersz bez niego – Project definition, migracja 063) – jak ProjectCurrency.
     /// </summary>
     public (string? Currency, string? Problem) ProjectCurrency(PoTree tree, string field)
     {
         var set = ProjectSettings.SetOf(field);
-        var codes = tree.Nodes.SelectMany(n => new[] { n.ProjectDefinition, n.WbsElement }).OfType<string>()
+        var codes = tree.Nodes.Select(n => n.WbsElement).OfType<string>()
             .Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return CurrencyOf(store.CurrenciesOf(codes, set.CurrencyField), set);
     }
@@ -1334,7 +1395,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
                 if (actualsAmount is not null)
                     steps.Add($"Zestaw walutowy ACTUALS: {ProjectSettings.SetOf(ProjectSettings.ActualsAmountOf(actualsAmount)).Label}");
                 if (runDefinition is not null)
-                    steps.Add($"Przebieg: {runDefinition}");
+                    steps.Add($"Przebieg: {RunDefinitions.AssignedName(RunTemplates(), runDefinition)}");
             }
             else
                 problems.Add(Issue.Error($"Parametry programu nie zapisane: {saved.Message}", ProjectDictionaries.Settings));

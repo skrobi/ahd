@@ -40,12 +40,20 @@ public static class StructureImport
     public const string EtcHoursHeader = "ETC Hours";
     public const string MaterialEtcHeader = "Material ETC";
     public const string MpkHeader = "MPK";
+    public const string OtherEtcHeader = "Other ETC";
+    public const string MaterialOverheadEtcHeader = "Material Overhead ETC";
+
+    /// <summary>Kolumny CAM-ów rodzajów kosztu (nagłówek → kolumna tabeli).</summary>
+    private static readonly (string Header, string Column)[] KindCams =
+        [("CAM Hours", StructureEdits.CamHours), ("CAM Materials", StructureEdits.CamMaterials), ("CAM Materials Overhead", StructureEdits.CamMaterialOverhead),
+         ("CAM Other", StructureEdits.CamOther)];
 
     /// <summary>Kolumny eksportu czytane przy wczytaniu (wyróżnione w arkuszu).</summary>
     public static IReadOnlySet<string> Inputs { get; } = new HashSet<string>
     {
         WpHeader, CamHeader, CategoryHeader, MpkHeader, StartHeader, FinishHeader, BacHoursHeader, BacMaterialHeader, BacHeader, ActualStartHeader,
-        ActualFinishHeader, ForecastStartHeader, ForecastFinishHeader, EtcHoursHeader, MaterialEtcHeader,
+        ActualFinishHeader, ForecastStartHeader, ForecastFinishHeader, EtcHoursHeader, MaterialEtcHeader, MaterialOverheadEtcHeader, OtherEtcHeader,
+        "CAM Hours", "CAM Materials", "CAM Materials Overhead", "CAM Other",
     };
 
     private static readonly (string Header, string Column, bool Date)[] Budget =
@@ -55,6 +63,7 @@ public static class StructureImport
         (ActualStartHeader, StructureEdits.ActualStart, true), (ActualFinishHeader, StructureEdits.ActualFinish, true),
         (ForecastStartHeader, StructureEdits.ForecastStart, true), (ForecastFinishHeader, StructureEdits.ForecastFinish, true),
         (EtcHoursHeader, StructureEdits.EtcHours, false), (MaterialEtcHeader, StructureEdits.MaterialEtc, false),
+        (MaterialOverheadEtcHeader, StructureEdits.MaterialOverheadEtc, false), (OtherEtcHeader, StructureEdits.OtherEtc, false),
     ];
 
     /// <param name="schedule">Wiersze „Harmonogram i budżet” projektu – wartości bieżące (bez zmiany – bez zapisu).</param>
@@ -72,7 +81,7 @@ public static class StructureImport
         var current = schedule.Where(r => r["WP"] is not null).GroupBy(r => r["WP"]!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var edits = new Dictionary<string, (StructureRow Row, Dictionary<string, string?> Changes, string Id)>(StringComparer.Ordinal);
-        var budgets = new Dictionary<string, (string Element, Dictionary<string, string?> Values)>(StringComparer.OrdinalIgnoreCase);
+        var budgets = new Dictionary<string, (string Element, Dictionary<string, string> Values)>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < data.Rows.Count; i++)
         {
@@ -103,11 +112,17 @@ public static class StructureImport
                 changes[StructureEdits.CostCategory] = category;
             if (Cell(MpkHeader) is { } mpk && !string.Equals(mpk, row.Mpk, StringComparison.OrdinalIgnoreCase))
                 changes[StructureEdits.Mpk] = mpk;
-            if ((changes.ContainsKey(StructureEdits.Cam) || changes.ContainsKey(StructureEdits.CostCategory) || changes.ContainsKey(StructureEdits.Mpk))
+            foreach (var (header, column) in KindCams)
+            {
+                if (Cell(header) is { } kindCam && !string.Equals(kindCam, KindCam(row, column), StringComparison.OrdinalIgnoreCase))
+                    changes[column] = kindCam;
+            }
+            if ((changes.ContainsKey(StructureEdits.Cam) || changes.ContainsKey(StructureEdits.CostCategory) || changes.ContainsKey(StructureEdits.Mpk)
+                 || KindCams.Any(k => changes.ContainsKey(k.Column)))
                 && row.Wp is null && wp is null)
                 wp = p1s;   // CAM / Cost Category zaznacza WP (StructureEdits.WpCam)
 
-            var values = new Dictionary<string, string?>();
+            var values = new Dictionary<string, string>();   // tylko poprawne wartości (canonical)
             foreach (var (header, column, date) in Budget)
             {
                 if (Cell(header) is not { } text)
@@ -173,4 +188,12 @@ public static class StructureImport
 
     private static bool SameValue(string? stored, string value) =>
         stored == value || (PolishNumber.TryParse(stored, out var a) && PolishNumber.TryParse(value, out var b) && a == b);
+
+    private static string? KindCam(StructureRow row, string column) => column switch
+    {
+        StructureEdits.CamHours => row.CamHours,
+        StructureEdits.CamMaterials => row.CamMaterials,
+        StructureEdits.CamMaterialOverhead => row.CamMaterialOverhead,
+        _ => row.CamOther,
+    };
 }

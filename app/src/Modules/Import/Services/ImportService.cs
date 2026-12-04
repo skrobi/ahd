@@ -19,7 +19,7 @@ namespace PzlEv.Modules.Import.Services;
 /// SHA-256), zaimportowany (wersja pliku + dane kanoniczne) albo błąd. Błąd pliku lub niedostępna lokalizacja
 /// nie zatrzymuje pozostałych. Kontrola przepływu: wiersze i sumy kwot kanonicznych = kolumny pliku (także w bazie po zapisie).
 /// </summary>
-public sealed class ImportService(IImportStore store, AppServices services, Func<FileDownloader>? downloader = null, Func<SharePointListing>? listing = null)
+public sealed class ImportService(IImportStore store, AppServices services, Func<FileDownloader>? downloader = null, Func<SharePointListing>? listing = null) : IImportOperations
 {
     public const string StageDownload = "1/4 pobieranie na dysk";
     public const string StageCheck = "2/4 sprawdzanie pliku (duplikat, nagłówek, parser)";
@@ -35,6 +35,12 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     /// <summary>Blokada pełnego importu (wszystkie źródła) – jeden naraz; import źródeł projektu jej nie bierze.</summary>
     public const string LockName = "import";
     public const string WillImport = "zostanie zaimportowany";
+
+    /// <summary>Kontrola problemu „plik nierozpoznany” (nazwa nie pasuje do maski żadnej definicji) – meta.Problem.Check.</summary>
+    public const string UnrecognizedCheck = FileDecisions.UnrecognizedCheck;
+
+    /// <summary>Początek treści problemu pliku nierozpoznanego (Issue.Message).</summary>
+    public const string UnrecognizedPrefix = "Plik nierozpoznany: ";
     public const string WillSkip = "zostanie pominięty – bez zmian od ostatniego importu";
     private const string ManualFolderName = "Do_importu";
     public const string NoRabitLocation =
@@ -183,7 +189,47 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     }
 
     /// <param name="sources">Kody definicji źródeł do importu (import źródeł projektu); null – pełny import wszystkich źródeł.</param>
-    public ImportRunResult Run(IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default, IReadOnlySet<string>? sources = null)
+    public ImportRunResult Run(IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default, IReadOnlySet<string>? sources = null) =>
+        Run(progress, cancellation, sources, complete: false);
+
+    /// <summary>Import źródeł; complete – „wszystko albo nic”.</summary>
+    /// <param name="complete">Import „wszystko albo nic” (przebieg): plik z błędem, lokalizacja niedostępna albo przerwanie – wszystkie pliki
+    /// zapisane w tym imporcie są wycofywane (Withdraw; decyzja „wycofany”) – tylko kompletny zestaw plików daje poprawną kalkulację.</param>
+    public ImportRunResult Run(IProgress<ImportProgress>? progress, CancellationToken cancellation, IReadOnlySet<string>? sources, bool complete) =>
+        Run(progress, cancellation, sources, complete, forced: null);
+
+    /// <summary>
+    /// Wymuszony import jednego pliku (ekran Import RABIT, przycisk przy pliku po „Sprawdź źródła”): tylko ten plik lokalizacji,
+    /// także gdy bez zmian od ostatniego importu (te same metadane) – plik jest pobierany i czytany od nowa. Treść identyczna
+    /// z zapisaną wersją pozostaje duplikatem (wersja pliku jest jedna na treść; zatwierdzone przebiegi czytają zapisane wersje).
+    /// Ta sama blokada, wpis importu i dziennik co pełny import; problemy wcześniejszych importów nie są rozwiązywane.
+    /// </summary>
+    public ImportRunResult RunFile(string location, string fileName, IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default) =>
+        Run(progress, cancellation, null, complete: false, forced: (location, fileName));
+
+    /// <summary>
+    /// Usunięcie zapisanej wersji pliku z danymi kanonicznymi i zestawieniem ACTUALS (ekran Import RABIT, „Usuń” przy ostatnich
+    /// danych): pod blokadą importu (nie w trakcie importu), wpis w dzienniku. Plik wraca przy kolejnym imporcie; odczyty
+    /// biorą poprzednią wersję pliku (jeśli jest) – także koszty stanu zatwierdzonego programu; zestawienie przypięte
+    /// w przebiegach jest kopią i się nie zmienia.
+    /// Null – usunięto; inaczej powód odmowy.
+    /// </summary>
+    public string? DeleteFile(long fileId)
+    {
+        using var lease = services.Locks.TryAcquire(LockName, out var holder);
+        if (lease is null)
+            return $"Nie usunięto – trwa import: {holder!.Text}.";
+        if (store.File(fileId) is not { } file)
+            return "Nie usunięto – tej wersji pliku nie ma już w bazie.";
+        store.DeleteFile(fileId, $"usunięty ręcznie ({services.User.Account}, {services.Clock.Now:yyyy-MM-dd HH:mm})");
+        var text = $"Usunięto dane pliku {file.Location} / {file.FileName} (wersja #{fileId} z importu #{file.BatchId}, {file.RowCount} wierszy) – plik wróci przy kolejnym imporcie";
+        services.Journal.Add(Area, text);
+        Logger.Warning("{Text} ({User})", text, services.User.Account);
+        return null;
+    }
+
+    private ImportRunResult Run(IProgress<ImportProgress>? progress, CancellationToken cancellation, IReadOnlySet<string>? sources, bool complete,
+        (string Location, string FileName)? forced)
     {
         IDisposable? lease = null;
         if (sources is null)
@@ -210,7 +256,8 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             store.FinishBatch(batchId, services.Clock.Now, 0, 0, 0, 0, 0, 0, ImportBatchStatus.Abandoned);
             return new ImportRunResult(batchId, [], [Issue.Error(refused, "import")], false) { NotStarted = refused };
         }
-        var scope = sources is null ? "" : $" – źródła: {string.Join(", ", sources.Order())}";
+        var scope = forced is { } one ? $" – wymuszony import pliku {one.Location} / {one.FileName}"
+            : sources is null ? "" : $" – źródła: {string.Join(", ", sources.Order())}";
         services.Journal.Add(Area, $"Import #{batchId} rozpoczęty ({services.User.Account}, {Environment.MachineName}){scope}");
         Logger.Information("Import #{Batch} start – {User} na {Machine}, wersja {Version}", batchId, services.User.Account, Environment.MachineName, services.AppVersion);
         progress?.Report(new ImportProgress($"Import #{batchId} rozpoczęty…", BatchId: batchId));
@@ -221,6 +268,8 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
         var results = new List<FileResult>();
         var issues = new List<Issue>();
         var cancelled = false;
+        // Źródła z plikami, których import nie przetworzył (przerwanie) – zestaw tych źródeł niekompletny.
+        var unfinished = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void Problem(string check, Issue issue)
         {
@@ -228,13 +277,16 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             services.Problems.Add(Area, check, issue, reference);
         }
 
-        if (store.ActiveLocations().Count == 0)
+        if (store.ActiveLocations().Count == 0 && forced is null)
         {
             Logger.Warning(NoRabitLocation);
             Problem("brak lokalizacji RABIT", Issue.Warning(NoRabitLocation, "RABIT"));
         }
 
-        foreach (var location in Locations())
+        var targets = Locations().Where(l => forced is not { } f || string.Equals(l.Name, f.Location, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (forced is { } wanted && targets.Count == 0)
+            Problem("brak pliku", Issue.Error($"Nie ma lokalizacji {wanted.Location} – sprawdź źródła ponownie.", wanted.Location));
+        foreach (var location in targets)
         {
             if (cancellation.IsCancellationRequested)
             {
@@ -259,12 +311,21 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                 progress?.Report(new ImportProgress($"{location.Name}: niedostępna"));
                 continue;
             }
+            if (forced is { } single)
+            {
+                files = files.Where(f => string.Equals(f.Name, single.FileName, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (files.Count == 0)
+                    Problem("brak pliku", Issue.Error($"Nie ma pliku {single.FileName} w lokalizacji – sprawdź źródła ponownie.", location.Name));
+            }
 
+            var position = 0;
             foreach (var file in files)
             {
+                position++;
                 if (cancellation.IsCancellationRequested)
                 {
                     cancelled = true;
+                    unfinished.UnionWith(files.Skip(position - 1).Select(f => SourceMatcher.Match(f.Name, definitions)?.Code).OfType<string>());
                     break;
                 }
                 if (sources is not null && !sources.Contains(SourceMatcher.Match(file.Name, definitions)?.Code ?? ""))
@@ -275,7 +336,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                 {
                     try
                     {
-                        result = ImportFile(batchId, location, file, definitions, fetch, Problem, stage, cancellation);
+                        result = ImportFile(batchId, location, file, definitions, fetch, Problem, stage, cancellation, force: forced is not null);
                     }
                     catch (Exception ex) when (cancellation.IsCancellationRequested && ex is not OutOfMemoryException)
                     {
@@ -283,6 +344,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                         stage.Dispose();
                         progress?.Report(new ImportProgress($"{label}: przerwany", null, location.Name, file.Name, "przerwany – plik nie zapisany"));
                         cancelled = true;
+                        unfinished.UnionWith(files.Skip(position - 1).Select(f => SourceMatcher.Match(f.Name, definitions)?.Code).OfType<string>());
                         break;
                     }
                     Logger.Information("Plik {Location} / {File}: etapy – {Stages}", location.Name, file.Name, stage.Summary);
@@ -296,13 +358,52 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
         }
 
         int Count(string decision) => results.Count(r => r.Decision == decision);
-        var status = cancelled ? "przerwany" : Count(FileDecisions.Error) > 0 || issues.Any(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error) ? "zakończony z błędami" : "zakończony";
+        if (complete && !cancelled && sources is not null)
+            // Przebieg: każde źródło programu musi mieć pliki w lokalizacjach – bez nich dane źródła byłyby niekompletne.
+            foreach (var missing in sources.Where(s => !results.Any(r => string.Equals(r.SourceCode, s, StringComparison.OrdinalIgnoreCase))).Order())
+                Problem("brak plików źródła", Issue.Error($"Źródło {missing}: brak plików w lokalizacjach (prefiks definicji źródła) – zestaw niekompletny", "import"));
+        var failed = Count(FileDecisions.Error) > 0 || issues.Any(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error);
+        var status = cancelled ? "przerwany" : failed ? "zakończony z błędami" : "zakończony";
+        if (complete && (failed || cancelled) && Count(FileDecisions.Imported) > 0)
+        {
+            // Przebieg – zestaw plików niekompletny: wszystkie zapisane pliki tego importu wycofane (przebieg nie może liczyć na części plików).
+            var reason = cancelled ? "import przerwany" : $"błędy w zestawie plików ({Count(FileDecisions.Error)} plików z błędem)";
+            Withdraw(null, reason);
+            status = "wycofany – zestaw niekompletny";
+        }
+        else if (!complete)
+        {
+            // Import RABIT i import źródeł projektu – kompletny zestaw każdego źródła (prefiksu): plik źródła z błędem albo nieprzetworzony
+            // (przerwanie) – pliki tego źródła zapisane w tym imporcie wycofane; pozostałe źródła zostają.
+            var broken = results.Where(r => r.Decision == FileDecisions.Error).Select(r => r.SourceCode).OfType<string>()
+                .Concat(unfinished).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var partial = results.Where(r => r.Decision == FileDecisions.Imported && r.SourceCode is { } code && broken.Contains(code))
+                .Select(r => r.SourceCode!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (partial.Count > 0)
+            {
+                Withdraw(partial, cancelled ? "import przerwany przed końcem plików źródła" : "błąd innego pliku tego samego źródła");
+                if (!cancelled)
+                    status = "zakończony z błędami – wycofane źródła niekompletne";
+            }
+        }
+
+        void Withdraw(IReadOnlySet<string>? only, string reason)
+        {
+            var withdrawn = store.Withdraw(batchId, $"wycofany: {reason} – zapisywany jest tylko kompletny zestaw", only);
+            results = results.Select(r => r.Decision == FileDecisions.Imported && (only is null || r.SourceCode is { } code && only.Contains(code))
+                ? r with { Decision = FileDecisions.Withdrawn, Description = $"{r.Description} – wycofany ({reason})" } : r).ToList();
+            var scope = only is null ? "" : $" (źródła: {string.Join(", ", only.Order())})";
+            Problem("zestaw niekompletny", Issue.Error(
+                $"Wycofano {withdrawn} zapisanych plików importu #{batchId}{scope} – {reason}; tylko kompletny zestaw plików daje poprawną kalkulację. Popraw pliki i zaimportuj ponownie.",
+                "import"));
+            Logger.Warning("Import #{Batch}: zestaw niekompletny{Scope} – wycofano {Withdrawn} plików ({Reason})", batchId, scope, withdrawn, reason);
+        }
         store.FinishBatch(batchId, services.Clock.Now, results.Count, Count(FileDecisions.Imported), Count(FileDecisions.Skipped),
             Count(FileDecisions.Duplicate), Count(FileDecisions.Unrecognized), Count(FileDecisions.Error), status);
 
         var run = new ImportRunResult(batchId, results, issues, cancelled);
         services.Journal.Add(Area, $"Import #{batchId}{scope}: {run.Summary}");
-        if (!cancelled && sources is null)
+        if (!cancelled && sources is null && forced is null)
             ResolveEarlierProblems(batchId, reference);
         Logger.Information("Import #{Batch} koniec: {Summary}", batchId, run.Summary);
         return run;
@@ -311,7 +412,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     /// <param name="downloader">Pobieranie plików bieżącego importu – lokalne dla wywołania Run: instancja ImportService (kontrakt
     /// ISourceImport) jest wspólna dla przebiegów różnych projektów, które importują równolegle.</param>
     private FileResult ImportFile(long batchId, ImportLocation location, SourceFile file, IReadOnlyList<SourceDefinitionRow> definitions,
-        FileDownloader downloader, Action<string, Issue> problem, StageReporter stage, CancellationToken cancellation)
+        FileDownloader downloader, Action<string, Issue> problem, StageReporter stage, CancellationToken cancellation, bool force = false)
     {
         var modified = new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero);
         string? sha = null;
@@ -328,9 +429,9 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             {
                 decision = FileDecisions.Unrecognized;
                 description = "brak pasującego prefiksu w definicjach źródeł – plik nie jest importowany";
-                problem("plik nierozpoznany", Issue.Warning($"Plik nierozpoznany: {file.Name}", location.Name));
+                problem(UnrecognizedCheck, Issue.Warning($"{UnrecognizedPrefix}{file.Name}", location.Name));
             }
-            else if (last is not null && last.Size == file.Length && last.ModifiedAt == modified)
+            else if (!force && last is not null && last.Size == file.Length && last.ModifiedAt == modified)
             {
                 sourceCode = definition.Code;
                 sha = last.Sha256;

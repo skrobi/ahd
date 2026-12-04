@@ -10,6 +10,7 @@ using PzlEv.Modules.Progress;
 using PzlEv.Modules.Projects;
 using PzlEv.Modules.Reconciliation;
 using PzlEv.Modules.Runs;
+using PzlEv.Modules.WebPreview;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Ui.Modularity;
 using Serilog;
@@ -40,6 +41,7 @@ public static class ModuleCatalog
             new ExportModule(),
             new AdministrationModule(),
             new DiagnosticsModule(),
+            new WebPreviewModule(),
         ];
 
         Validate(modules);

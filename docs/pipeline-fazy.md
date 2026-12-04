@@ -138,7 +138,7 @@ flowchart TD
 |---|---|
 | **Cel** | Zapisać w bazie każdą nową wersję raportu RABIT, zanim RABIT ją nadpisze. |
 | **Wejście** | Wszystkie aktywne lokalizacje RABIT na SharePoint (WebDAV) oraz folder `00_Global\RABIT\Do_importu` z plikami pobranymi ręcznie (`docs/zrodla-danych.md`, rozdz. 3); definicje źródeł. |
-| **Działanie** | 1) Plik o tych samych metadanych (lokalizacja, nazwa, rozmiar, data modyfikacji) co przy poprzednim imporcie jest pomijany bez czytania. 2) Rozpoznanie źródła po prefiksie nazwy. 3) Hash SHA-256 – ten sam hash oznacza duplikat. 4) Nowa treść: plik pobierany na dysk lokalny, potem jeden przebieg przez parser źródła – nowa wersja pliku z danymi kanonicznymi ładowanymi wsadowo do `can.Row`, z kontrolą liczby wierszy i sum w bazie; błąd wycofuje zapis. Status pliku na ekranie pokazuje etap (pobieranie, sprawdzanie, odczyt i zapis wierszy, kontrola w bazie) z postępem (`docs/zrodla-danych.md`, rozdz. 2). Każdy plik osobno; błąd jednego pliku albo jednej lokalizacji nie zatrzymuje pozostałych. |
+| **Działanie** | 1) Plik o tych samych metadanych (lokalizacja, nazwa, rozmiar, data modyfikacji) co przy poprzednim imporcie jest pomijany bez czytania. 2) Rozpoznanie źródła po prefiksie nazwy. 3) Hash SHA-256 – ten sam hash oznacza duplikat. 4) Nowa treść: plik pobierany na dysk lokalny, potem jeden przebieg przez parser źródła – nowa wersja pliku z danymi kanonicznymi ładowanymi wsadowo do `can.Row`, z kontrolą liczby wierszy i sum w bazie; błąd wycofuje zapis. Status pliku na ekranie pokazuje etap (pobieranie, sprawdzanie, odczyt i zapis wierszy, kontrola w bazie) z postępem (`docs/zrodla-danych.md`, rozdz. 2). Każdy plik osobno; błąd jednego pliku albo jednej lokalizacji nie zatrzymuje pozostałych, ale zestaw źródła musi być kompletny: plik źródła (prefiksu) z błędem albo nieprzetworzony po przerwaniu – pliki tego źródła zapisane w tym imporcie są wycofywane (decyzja „wycofany”, status „zakończony z błędami – wycofane źródła niekompletne”); pozostałe źródła zostają. W trakcie importu RABIT przebiegi są zablokowane (rozdz. 4.1). |
 | **Pochodzenie** | Każda wersja pliku i każdy wiersz: import (kto, kiedy), lokalizacja, hash, kod źródła, data raportu (data modyfikacji w RABIT). |
 | **Kontrole** | `docs/zrodla-danych.md`, rozdz. 8. |
 | **Efekt** | `meta.ImportBatch`, `meta.SourceFile`, `meta.SourceFileSeen`, `can.Row` (sam plik nie jest przechowywany); problemy importu. Historia importów widoczna dla wszystkich. |
@@ -210,11 +210,25 @@ okresy 13–16 liczone jak 12. Wynik przypięcia pokazuje informacyjnie (bez wi�
 programu: plik, data raportu RABIT, import (w tym przebiegu albo wcześniejszy – import programu lub pełny import RABIT) i czy są nowe względem
 poprzedniego uruchomienia programu („bez zmian względem przebiegu … (te same dane)” / „nowe względem przebiegu …: pliki”) – `RunService.PinFiles`.
 
-**Definicja przebiegu (workflow).** Co dzieje się na którym etapie, określa szablon przebiegu – ekran Przebiegi (menu): w jednej
-kolumnie lista szablonów (startowe: „Wewnętrzny” – domyślny dla wszystkich typów, w tym SAC; „CAS” – domyślny dla CAS; „Utwórz
-szablony startowe”) i lista reguł walidacji (bez osobnego okna i zakładek). Etapy szablonu w kafelkach: klocki predefiniowane
-**Import źródeł** i **Przypięcie stanu** korzystają z konfiguracji programu (Źródła danych, Parametry programu) – zawsze etapy 1 i 2,
-bez zmian i przesuwania. Dalej etapy dokładane w edytorze: **etap walidacji** (tylko zaznaczanie reguł walidacji – lista z poziomem
+**Definicja przebiegu (workflow).** Co dzieje się na którym etapie, określa szablon przebiegu – ekran Przebiegi (menu; ekran webowy
+`#/runs` – `Modules/Runs/Services/RunTemplatesApi.cs`, metody `RunTemplates.*` i `RunRules.*`): zakładka Szablony – lista szablonów
+(startowe: „Wewnętrzny” – domyślny dla wszystkich typów, w tym SAC; „CAS” – domyślny dla CAS; „Utwórz szablony startowe”), edytor
+szablonu w oknie; zakładka Reguły walidacji (`#/runs/rules`) – lista reguł, edytor reguły w oknie. Etapy szablonu w kafelkach: klocki predefiniowane
+**Weryfikacja programu**, **Import źródeł** i **Przypięcie stanu** korzystają z konfiguracji programu (Źródła danych, Parametry programu) –
+zawsze etapy 1, 2 i 3, bez zmian i przesuwania (szablon zapisany przed etapem Weryfikacja programu dostaje go przy odczycie jako etap 1,
+dalsze etapy o jeden dalej – `RunDefinitions.WithFixed`; ponowny zapis szablonu zapisuje go w słownikach). **Weryfikacja programu**
+(`RunService.VerifyStep`) sprawdza parametry wymagane do przebiegu: program ma źródła danych (słownik „Źródła danych” – co najmniej jedno,
+każde to aktywna definicja źródła z prefiksem plików) i ustawiony zestaw walutowy ACTUALS („Parametry programu” → `Pole kwoty ACTUALS`,
+wartość znana – brak wiersza też jest błędem); każdy brak – ERROR; brak aktywnej lokalizacji RABIT – WARNING (pliki tylko z folderu
+importu ręcznego). **Import źródeł** importuje pliki źródeł programu **tylko kompletnym zestawem** (`ImportService.Run(…, complete: true)`):
+plik z błędem, niedostępna lokalizacja albo przerwanie – wszystkie pliki zapisane w tym imporcie są wycofywane (wersje plików i dane
+kanoniczne usunięte, decyzja „wycofany”, import „wycofany – zestaw niekompletny”, problem „zestaw niekompletny”; przy kolejnym imporcie
+pliki są pobierane ponownie), np. prefiks `ACTUALS_ZEUS` znajduje dwa pliki, pierwszy zapisany, w drugim błąd – pierwszy jest wycofany.
+Każde źródło programu musi mieć pliki w lokalizacjach (brak – ERROR „brak plików w lokalizacjach”, zestaw niekompletny). Błędów obu
+etapów **nie można zaakceptować** (`RunActions.Rejects`) – przebieg odrzucony: po poprawie parametrów albo plików „Wykonaj ponownie”
+etap albo nowe uruchomienie. **W trakcie importu RABIT** (ekran Import – pełny import, blokada `import`) przebiegi są zablokowane
+(`ISourceImport.Busy`): nowe uruchomienie odrzucone („Przebieg zablokowany – trwa import RABIT …”), etapy uruchomień nie są wykonywane
+(ponowne wykonanie, potwierdzenie – etap czeka; „Kontynuuj” po zakończeniu importu). Dalej etapy dokładane w edytorze: **etap walidacji** (tylko zaznaczanie reguł walidacji – lista z poziomem
 i użytymi tabelami, szukaj po nazwie albo tabeli; treść i poziom reguły – edytor reguł; bramka WARNING: „Potwierdzenie” – wstrzymuje
 do potwierdzenia z komentarzem, „Informacja” – przebieg idzie dalej; opcjonalnie zatwierdzenie po etapie), **zatwierdzenie**
 (przebieg czeka na analityka) i klocek systemowy **Zatwierdzenie ACTUALS** (najwyżej jeden; „+ Zatwierdzenie ACTUALS”): przebieg czeka,
@@ -225,13 +239,20 @@ co tydzień, kod RRRR-Tnn, termin – koniec tygodnia, nowa estymacja od ostatni
 okres, termin – koniec tygodnia zamykającego; w innym tygodniu etap pominięty – zakończony bez akcji); brak klocka – cykl miesięczny;
 programy wypełniane co tydzień i co miesiąc używają różnych szablonów przebiegu; **Powiadom CAM-ów** (domyślnie tak) – na początku etapu
 e-mail z Outlooka finansisty (`Shared/Utils/Mail`) do każdego CAM-a z zaległymi wymaganymi estymacjami (brak, szkic, zwrócona): lista WP
-ze statusem, termin cyklu, uwagi do zwróconych; adres – słownik Osoby (`E-mail`); raz w cyklu (panel etapu – lista powiadomień,
+ze statusem, termin cyklu, uwagi do zwróconych (estymacja dzielona – CAM per rodzaj kosztu, `docs/slowniki.md`: każdy CAM o swojej części,
+„Twoja część: godziny / materiały / narzut materiałowy / inne koszty”); adres – słownik Osoby (`E-mail`); raz w cyklu (panel etapu – lista powiadomień,
 „Wyślij ponownie”); brak adresu albo błąd wysyłki – WARNING; każde powiadomienie zapisane (`CAM_Notification`). Potem etap czeka na
 Finanse: podsumowanie i WARNING dla każdego wymaganego WP (z CAM-em, niezakończony) bez zatwierdzonej estymacji; panel etapu – liczniki
-(wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, Forecast i Actual Start /
-Koniec w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem (ostatnie uruchomienie); „Zaakceptuj
+(wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP (część WP na każdego CAM-a) i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER – rodzaje kosztu części, Forecast i
+Actual Start / Koniec – część CAM-a głównego, w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem (ostatnie uruchomienie); „Zaakceptuj
 estymacje i dalej” z komentarzem, także z brakami – wynik etapu to stan w chwili akceptacji (z wynikami powiadomień; WP bez zatwierdzonej
-estymacji liczą ETC jak dotąd: wpis w „Harmonogram i budżet” albo produkcja). Klocek systemowy **Zamknięcie okresu** (najwyżej jeden,
+estymacji liczą ETC jak dotąd: wpis w „Harmonogram i budżet” albo produkcja). Klocek systemowy **Uruchomienie ETC** (najwyżej jeden;
+„+ Uruchomienie ETC”; przed Zatwierdzeniem ETC i z tym samym warunkiem – cyklem estymacji) rozdziela pracę CAM-ów i Finansów: na
+początku etapu zawsze powiadomienie CAM-ów (jak wyżej, raz w cyklu), potem przebieg **czeka na estymacje** – wszystkie wymagane WP
+wysłane albo zatwierdzone: etap zakończony i przebieg idzie do Zatwierdzenia ETC; brakujące (brak, szkic, zwrócona) – WARNING na WP,
+bramka „Potwierdzenie”: „Sprawdź ponownie” (gdy CAM-owie wyślą; powiadomieni w cyklu nie dostają drugiego e-maila) albo „Kontynuuj
+bez brakujących estymacji” z komentarzem. Panel etapu – estymacje (bez decyzji) i powiadomienia z „Wyślij ponownie”. W Zatwierdzeniu
+ETC powiadomienie jest wtedy opcjonalnym przypomnieniem. Klocek systemowy **Zamknięcie okresu** (najwyżej jeden,
 zawsze ostatni etap; „+ Zamknięcie okresu”; F5.5) i klocek systemowy **Łączenie źródeł** (najwyżej jeden; F6.1 – P3) – zawsze z warunkiem „Przebieg zamykający” (w innym tygodniu pominięty); przebieg czeka,
 aż analityk zatwierdzi zamknięcie z komentarzem („Zatwierdź zamknięcie okresu”) – uruchomienie zostaje **zamrożone** (Z). **Struktura programu** (ACWP, Actual DLH,
 ACWP Labor / Material, wskaźniki) pokazuje dane ACTUALS w stanie z przypięcia ostatniego uruchomienia z zakończonym tym etapem (uruchomienie bez tego
@@ -244,6 +265,11 @@ etapy stałe na początku, klocki systemowe najwyżej po jednym, Zamknięcie okr
 w regułach walidacji) i zapisuje szablon w słownikach globalnych „Definicje
 przebiegów”, „Etapy przebiegów”, „Elementy kontrolne etapów” (historia; `docs/slowniki.md`, rozdz. 2;
 `Modules/Runs/Services/RunTemplateService.cs`). Szablonu wybranego w programach nie można usunąć.
+**Identyfikator szablonu** – RowId wiersza szablonu w „Definicje przebiegów” (stały, także przy zmianie nazwy): program zapisuje
+w „Parametry programu” → `Przebieg` identyfikator (lista wyboru pokazuje nazwę; migracja 061 zamieniła zapisane nazwy na
+identyfikatory, wybór nazwą sprzed migracji nadal działa). Nazwę szablonu można więc zmienić w edytorze – szablon, jego etapy
+i elementy kontrolne dostają nową nazwę z zachowaniem historii (`RunDefinitionRows.Replace`, `previous`), programy zostają
+przy szablonie; nazwa nie może być nazwą innego szablonu. Uruchomienia z przeszłości pokazują nazwę z chwili uruchomienia.
 
 Program wybiera przebieg w kreatorze (krok 1) albo w Konfiguracji → „Parametry programu” → `Przebieg`. Wybór definicji przy starcie
 przebiegu (`RunDefinitions.For`): wybrany szablon (aktywny, z etapami); bez wyboru (albo wybrany nieaktywny) – aktywny szablon
@@ -292,8 +318,8 @@ nazwami w nawiasach i komentarzami) – kontrola przy zapisie (słownik) i przed
 30 s, najwyżej 500 wierszy (więcej – WARNING „wynik obcięty”). Błąd zapytania w przebiegu – ERROR „Reguła niepoliczona” z treścią
 błędu SQL Server (linia w zapytaniu reguły); reguła z szablonu, której nie ma w słowniku – WARNING „niesprawdzona”.
 
-**Edytor reguł** (ekran Przebiegi, lista reguł pod szablonami): nazwa, poziom, aktywna, opis, pole SQL z listą tabel i kolumn obok,
-opis wyniku; „+ Nowa”, „Kopiuj”, „Usuń” (reguły zaznaczonej w szablonach nie można usunąć), „Odrzuć zmiany”, „Zapisz regułę” (cały
+**Edytor reguł** (ekran Przebiegi, zakładka Reguły walidacji, okno reguły): nazwa, poziom, aktywna, opis, pole SQL z listą tabel i kolumn obok (kontrola zapytania na bieżąco),
+opis wyniku; „Nowa reguła”, „Kopiuj”, „Usuń” (reguły zaznaczonej w szablonach nie można usunąć), „Anuluj” (odrzuca zmiany), „Zapisz regułę” (cały
 słownik z historią; pusty słownik – reguły startowe aplikacji, pierwszy zapis tworzy wszystkie wiersze). **Testuj na programie** –
 reguła (także niezapisana) na ostatnim uruchomieniu wybranego programu z przypiętymi danymi i poprzednim jak w przebiegu (okresy z dnia
 uruchomienia), bez zapisu wyników: tabela kolumn zwróconych przez SQL i opis wyniku; błąd SQL Server z numerem linii; nieznane kolumny
@@ -340,8 +366,8 @@ Wyniki w programie (zakładka Przebieg, O53 – bez wykresów i porównań okres
   (kolumna `ElementWBS`, `RodzajKosztu` albo `CostElement` – dla tej wartości, inaczej cały program);
 - **Popraw w aplikacji** – przy wierszu z kolumną `Slownik` (bez miejsca w tabeli wyniku): słownik do poprawy z filtrem tabeli z kolumny
   `Filtr`. Nazwa albo kod słownika: słownik programu (np. „WP i CAM”, „Harmonogram i budżet”, „Cost Category” – zmiany w programie)
-  – zakładka „Słowniki programu” ekranu programu; słownik globalny (np. „Stawki wydziałów”) – ekran Słowniki (nawigacja z parametrem,
-  `INavigator`); nieznana nazwa – komunikat. Po poprawie – „Wykonaj ponownie” etap. Reguły startowe z kolumnami: „Cost element spoza
+  – zakładka „Słowniki programu” ekranu programu; słownik globalny (np. „Stawki wydziałów”) – ekran Słowniki (przejście w powłoce webowej
+  ze słownikiem i filtrem); nieznana nazwa – komunikat. Po poprawie – „Wykonaj ponownie” etap. Reguły startowe z kolumnami: „Cost element spoza
   słownika Cost Category” i „Cost element bez Cost Category” (Cost Category programu, filtr – cost element), „MPK bez stawki wydziału
   na rok” (Stawki wydziałów, MPK), „WP bez MPK” (WP i CAM, WP), „WP bez budżetu” (Harmonogram i budżet, WP) – migracja 055.
 
@@ -355,13 +381,70 @@ uruchomienie bez działającej aplikacji – „przerwany (brak zakończenia)”
 typu wartości) nie są rozliczane: projekt z nimi nie netuje się do 0, a kontrola pokazuje saldo i jego wartość.
 Kontrole wymagające innych danych spoza zrzutu (odbiorca rozliczenia, suma kontrolna z SAP) – O50.
 
+### 4.2 Zakładka Przebieg ekranu webowego programu – asystent przebiegu
+
+Zakładka Przebieg ekranu webowego programu (`app/web/src/screens/projects/run/`) mówi prostymi słowami, jak idzie przebieg,
+co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuje; niżej – od ogółu do szczegółu – „Szczegóły przebiegu”
+(dawny panel przebiegu WPF): wyniki reguł wiersz po wierszu, linie ACTUALS, macierz kontroli, estymacje CAM, dziennik, opis przebiegu.
+
+- **Panel asystenta** – pierścień „zrobione n z m etapów”, jedno zdanie stanu („Pracuję nad…”, „Zatrzymałem się na etapie N – k błędów
+  blokuje dalszą pracę”, „Czekam na Twoją decyzję…”, „Zakończony – wszystko w porządku”), wyjaśnienie i główna akcja: Uruchom przebieg,
+  Kontynuuj przebieg, Przejdź do decyzji, Nowe uruchomienie; wybór uruchomienia (10 ostatnich; starsze – tylko do odczytu). Postęp
+  w toku – zdarzenie `Projects.RunProgress`, koniec – `Projects.RunFinished`; w toku odświeżanie co 4 s.
+- **Twoja decyzja** – przy etapie „Błąd” albo „Wymaga akcji”: „Sprawdź ponownie” (po poprawie danych; ponowne wykonanie etapu)
+  albo akceptacja z wymaganym komentarzem (np. „Akceptuję błędy – idź dalej”, „Zatwierdzam koszty ACTUALS”, „Akceptuję estymacje”).
+  Błędów etapów Weryfikacja programu i Import źródeł nie można zaakceptować (rozdz. 4.1). Przy błędzie etapu **Weryfikacja programu** –
+  „Uzupełnij parametry…”: okno (`ProgramParamsDialog.tsx`, logika `programParams.ts`) z wyborem źródeł danych (aktywne definicje źródeł
+  z prefiksem; źródła programu bez aktywnej definicji – do odznaczenia; „+ Nowe źródło…” – okno definicji źródła z Administracji
+  (`DefinitionDialog`, zapis `Admin.SaveDefinition` z walidacją; definicja globalna – widoczna też w innych programach; nowa od razu zaznaczona) i zestawu walutowego ACTUALS (`RunScreenView.CurrencySets`);
+  zapis do słowników programu „Źródła danych” i „Parametry programu” (`Pole kwoty ACTUALS`; inne parametry, np. Przebieg, bez zmian)
+  tym samym `Dictionaries.Save` co zakładka Konfiguracja (walidacja, ostrzeżenia do potwierdzenia, kontrola wersji, historia),
+  potem etap 1 sprawdzany ponownie.
+- **Etapy** – oś etapów: stan prostym słowem (zrobione, w toku, zatrzymany, czeka na Twoją decyzję, jeszcze nie), co robi etap,
+  kto i kiedy, komentarz decyzji.
+- **Co znalazłem** – problemy kontroli (bez „Pass”; najpierw błędy; do 100 pozycji na kontrolę, licznik – wszystkie) pogrupowane
+  po kontroli: „Błąd – blokuje”, „Błąd – zaakceptowany”, „Ostrzeżenie”; element, opis, kwota, znacznik względem porównania
+  („nowy”, „nadal”, „było <kwota>” – zmieniona kwota).
+- **Porównanie z wcześniejszym uruchomieniem** – domyślnie poprzednie zakończone; do wyboru wcześniejsze uruchomienia i zamknięcia
+  wcześniejszych okresów (`IsPeriodClose`, z ostatnich 60 uruchomień) albo „bez porównania”. Problemy dopasowane po kontroli, poziomie
+  i elemencie (bez elementu – opisie): liczniki nowe / nadal (ze zmienioną kwotą) / rozwiązane, tabela kontroli było → jest (liczba,
+  zmiana, nowe, rozwiązane, suma kwot było / jest), lista rozwiązanych (do 200); jedno zdanie porównania w panelu asystenta.
+- **Estymacje CAM** (w „Twojej decyzji” etapów „Uruchomienie ETC” – podgląd i „Sprawdź ponownie” – i „Zatwierdzenie ETC”; po etapie – zakładka „Estymacje CAM” szczegółów): cykl przebiegu
+  (okres albo tydzień – `RunDefinitions.CamWeekly`), liczniki wymaganych WP (zatwierdzone, czeka na decyzję, u CAM-a, brak), „tylko
+  wymagane”, WP z ETC godzin, materiałem, innymi kosztami, końcem, kto wysłał i ocenił, uzasadnienie / uwaga (estymacja dzielona – pozycja
+  na każdą część WP: CAM i jego rodzaje kosztu; decyzja dotyczy części); decyzje – Zatwierdź, Zwróć (uwaga min.
+  10 znaków), Otwórz ponownie zatwierdzoną (komentarz min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka
+  i przebieg nie trwa; estymacja zmieniona od wczytania – odmowa (`Stale`, lista odświeżona); termin cyklu minął – komunikat. Etap
+  z powiadomieniem CAM-ów – lista powiadomień cyklu i „Wyślij ponownie”.
+- **Szczegóły przebiegu** – zakładki:
+  - *Wyniki reguł* – etap (domyślnie pierwszy z błędami) i reguły od najgorszej z liczbą wierszy; reguła otwiera okno wyniku: co
+    sprawdza i na jakich danych (biblioteka reguł), zakres uruchomienia, tabela wiersz po wierszu (poziom, problem, kolumny zapytania;
+    liczbowe do prawej). Zaznaczony wiersz: wskazówka, „Pokaż zmiany” (ekran „Zmiany ACWP” w zakresie wiersza), „Popraw w aplikacji”
+    (słownik z kolumny `Slownik` z filtrem z `Filtr` – zakładka Słowniki programu / Konfiguracja albo ekran Słowniki;
+    `Projects.FixTarget`), „Linie ACTUALS” (zakres z kolumn wiersza, stan plików z chwili przypięcia, do 500 największych, liczba
+    i suma wszystkich); „Do Excela” – wynik reguły i linie zaznaczonego wiersza (do 100 000) z arkuszem opisu.
+  - *Macierz kontroli* – kontrola × 8 ostatnich zakończonych uruchomień (od najstarszego); komórka otwiera wyniki z akcjami
+    „Pokaż zmiany” i „Popraw w aplikacji”.
+  - *Dziennik* – zdarzenia przebiegu; *Opis przebiegu* – przebieg programu (szablon i skąd), definicja i stan uruchomienia, zakres
+    (okresy, uruchomienie porównywane), zmiany po przypięciu stanu (nowe pliki ACTUALS, zmienione słowniki), bramki i opisy etapów.
+  - **Otwórz zamknięcie** – przy uruchomieniu, które zamroziło okres: z wymaganym komentarzem, gdy przebieg nie trwa (`IRunLauncher.Reopen`).
+
+Mostek (`Projects/Services/RunApi.cs`): `Projects.GetRun` (z `comparePinId`), `Projects.StartRun`, `Projects.ContinueRun`, `Projects.ConfirmStep`,
+`Projects.RerunStep`; przez kontrakt `IRunLauncher` (bramki etapów – `RunWorkflowEngine` modułu Przebiegi). Akcje tylko na najnowszym,
+niezamrożonym uruchomieniu programu, gdy nic nie trwa; uruchomienie spoza programu – NotFound; komentarz potwierdzenia wymagany
+także po stronie C# (`RunService.Confirm`).
+Szczegóły (`Runs/Services/RunDetailsApi.cs`, rejestrowane na ekranie programu przez kontrakt `IRunPanels.Register`): `Runs.Details`,
+`Runs.Cell`, `Runs.StepResults`, `Runs.Rule`, `Runs.Lines`, `Runs.Export`, `Runs.Reopen`, `Runs.Cam`, `Runs.CamDecision`,
+`Runs.CamResend`; uruchomienie spoza programu – NotFound.
+
 ### P0. Uruchomienie
 
 | | |
 |---|---|
 | **Cel** | Założyć przebieg projektu za tydzień. |
 | **Działanie** | Wybór tygodnia (domyślnie bieżący; dziś zawsze tydzień bieżący z kalendarza okresów – wybór niewdrożony). Aplikacja pokazuje okres i to, czy przebieg zamyka okres (kalendarz okresów), oraz datę stanu (`docs/ev-obliczenia.md`, rozdz. 2). |
-| **Bramka wejścia** | tydzień jest w kalendarzu okresów (ERROR); przebieg projektu nie jest właśnie liczony (blokada `run-<Projekt>`, rozdz. 1.4) – kolejne uruchomienie w tym samym tygodniu to nowe przypięcie #N tego samego przebiegu (rozdz. 4.1); bez kontroli gotowości projektu – czego wymaga przebieg (słowniki, budżet, stawki), sprawdzają reguły etapów walidacji (rozdz. 4.1); zgodna wersja aplikacji – kontrola przy starcie aplikacji (`docs/architektura.md`, rozdz. 3); świeżość danych produkcyjnych – data odświeżenia `vAHDD` (WARNING – niewdrożone). |
+| **Bramka wejścia** | tydzień jest w kalendarzu okresów (ERROR); przebieg projektu nie jest właśnie liczony (blokada `run-<Projekt>`, rozdz. 1.4) – kolejne uruchomienie w tym samym tygodniu to nowe przypięcie #N tego samego przebiegu (rozdz. 4.1); parametry programu (źródła danych, zestaw walutowy ACTUALS) – etap stały Weryfikacja programu (ERROR odrzuca przebieg, rozdz. 4.1); czego
+przebieg wymaga dalej (słowniki, budżet, stawki), sprawdzają reguły etapów walidacji (rozdz. 4.1); zgodna wersja aplikacji – kontrola przy starcie aplikacji (`docs/architektura.md`, rozdz. 3); świeżość danych produkcyjnych – data odświeżenia `vAHDD` (WARNING – niewdrożone). |
 | **Efekt** | Przebieg `R-<Projekt>-<RRRR-MM>-T<NN>`, pierwsze zdarzenie w dzienniku. |
 | **Przekazanie** | P1. |
 
@@ -405,7 +488,7 @@ Niewdrożone: element z zaawansowaniem bez WP (po F7), raport pokrycia jako plik
 |---|---|
 | **Cel** | Jeden spójny obraz kosztów projektu: koszt rzeczywisty (ACWP) przypisany do WP, CAM i kategorii kosztów, w walucie wyniku. |
 | **Działanie** | Procedury w bazie (logika – O14): element CES → węzeł nakładki Performance Objectives → element P1S (`Legacy WBS` węzła i elementy `LOG.WBS` pod nim – `docs/performance-objectives.md`, rozdz. 4.1) → WP (słownik „WP i CAM”); przeliczenie godzin na koszt według stawek wydziałów (MPK + rok) albo stawek CAS (typ projektu); przeliczenie waluty według kursów. Podsumowanie: koszt okresu, liczba elementów przypisanych do WP, liczba WP, suma kontrolna. |
-| **Kontrole** | suma kontrolna: koszt po połączeniu = koszt danych projektu (ERROR). **Elementy bez przypisania:** element CES z kosztem spoza nakładki projektu, element z zaawansowaniem bez WP – WARNING w środku okresu, ERROR w przebiegu zamykającym (O33). |
+| **Kontrole** | suma kontrolna: koszt po połączeniu = koszt danych projektu (ERROR). **Elementy bez przypisania:** element CES z kosztem spoza nakładki projektu (od migracji 063 dane programu to tylko elementy struktury – nowe PSP widać w edycji struktury), element z zaawansowaniem bez WP – WARNING w środku okresu, ERROR w przebiegu zamykającym (O33). |
 | **Akcje** | **Przypisz** – nakładka Performance Objectives (element CES, `Legacy WBS`) albo słownik „WP i CAM” → przypnij ponownie (P1). **Kontynuuj bez tych elementów** – tylko w środku okresu; decyzja w dzienniku, wartość poza EV pokazana w raporcie przebiegu. |
 | **Efekt** | `ev.KosztWP` (przebieg, WP, okres, kwoty, pochodzenie) i raport pokrycia. |
 | **Przekazanie** | P4; P8 (ACWP). |

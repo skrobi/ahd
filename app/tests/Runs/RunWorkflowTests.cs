@@ -104,8 +104,10 @@ public sealed class RunWorkflowTests
         var cas = RunDefinitions.For(headers, steps, elements, null, "CAS");
 
         Assert.Equal("CAS", cas.Code);
-        Assert.Equal([("Przypięcie", RunActions.Pin), ("Kontrole", RunActions.Checks)], cas.Steps.Select(s => (s.Name, s.Action)));
-        Assert.Equal(new RunElementSetting("Skok przyrostu kosztu"), Assert.Single(cas.Steps[1].Elements));
+        // Szablon zapisany przed etapem Weryfikacja programu – dostaje go jako etap 1, dalsze etapy o jeden dalej.
+        Assert.Equal([(1, "Weryfikacja programu", RunActions.Verify), (2, "Przypięcie", RunActions.Pin), (3, "Kontrole", RunActions.Checks)],
+            cas.Steps.Select(s => (s.No, s.Name, s.Action)));
+        Assert.Equal(new RunElementSetting("Skok przyrostu kosztu"), Assert.Single(cas.Steps[2].Elements));
         Assert.Equal("Specjalny", RunDefinitions.For(headers, steps, elements, "specjalny", "CAS").Code);              // wybrany w programie
         Assert.Equal("Specjalny", RunDefinitions.For(headers, steps, elements, null, "SAC").Code);                     // typ przed „Wszystkie”
         Assert.Equal(RunDefinitions.InternalCode, RunDefinitions.For(headers, steps, elements, null, "WEWNETRZNY").Code);
@@ -115,7 +117,7 @@ public sealed class RunWorkflowTests
         Assert.True(RunDefinitions.For([], [], [], "X", "SAC").BuiltIn);
         var restored = RunWorkflowEngine.Deserialize(RunWorkflowEngine.Serialize(cas))!;
         Assert.Equal(cas.Steps.Count, restored.Steps.Count);
-        Assert.Equal(cas.Steps[1].Elements, restored.Steps[1].Elements);
+        Assert.Equal(cas.Steps[2].Elements, restored.Steps[2].Elements);
     }
 
     [Fact]
@@ -125,8 +127,9 @@ public sealed class RunWorkflowTests
         var rule = RunRules.EvStarters[0].Name;
         var broken = new RunDefinition(" ", RunRules.AllTypes,
         [
-            RunDefinitions.FixedSteps[1] with { No = 1 },
-            RunDefinitions.FixedSteps[0] with { No = 2 },
+            RunDefinitions.FixedSteps[0],
+            RunDefinitions.FixedSteps[2] with { No = 2 },
+            RunDefinitions.FixedSteps[1] with { No = 3 },
             new(3, "Walidacja", RunActions.Checks, RunGates.Confirm, false, [new(rule, Active: false)]),
             new(4, "walidacja", RunActions.Checks, RunGates.Confirm, false, [new("Nieznana"), new(rule), new(rule.ToUpperInvariant())]),
             new(5, "Zatwierdzenie", RunActions.Approval, RunGates.Confirm, true, [new(rule)]),
@@ -139,8 +142,11 @@ public sealed class RunWorkflowTests
         var issues = RunDefinitions.Validate(broken).Select(i => i.Message).ToList();
 
         Assert.Contains("Szablon bez nazwy", issues);
-        Assert.Contains($"Etap stały „{RunActions.Import}” – dokładnie jeden, jako etap 1", issues);
-        Assert.Contains($"Etap stały „{RunActions.Pin}” – dokładnie jeden, jako etap 2", issues);
+        Assert.Contains($"Etap stały „{RunActions.Import}” – dokładnie jeden, jako etap 2", issues);
+        Assert.Contains($"Etap stały „{RunActions.Pin}” – dokładnie jeden, jako etap 3", issues);
+        Assert.DoesNotContain($"Etap stały „{RunActions.Verify}” – dokładnie jeden, jako etap 1", issues);
+        Assert.Contains($"Etap stały „{RunActions.Verify}” – dokładnie jeden, jako etap 1",
+            RunDefinitions.Validate(RunDefinitions.Starters[0] with { Steps = RunDefinitions.Starters[0].Steps.Skip(1).ToList() }).Select(i => i.Message));
         Assert.Contains("Etap „Walidacja” bez reguł – zaznacz reguły albo usuń etap", issues);
         Assert.Contains("Nazwa etapu „walidacja” powtórzona", issues);
         Assert.Contains("Nieznana reguła „Nieznana” – nie ma jej w regułach walidacji", issues);
@@ -149,14 +155,14 @@ public sealed class RunWorkflowTests
         Assert.Contains($"Klocek „{RunActions.ApproveActuals}” – najwyżej jeden w szablonie", issues);
         Assert.Contains($"Klocek „{RunActions.ApproveEtc}” – najwyżej jeden w szablonie", issues);
         Assert.Empty(RunDefinitions.Validate(RunDefinitions.Starters[0] with
-            { Steps = [.. RunDefinitions.StandardSteps.Take(3), RunDefinitions.ActualsApproval(4), RunDefinitions.EtcApproval(5)] }));
-        Assert.Equal(RunStepStatuses.NeedsAction, RunWorkflowEngine.Gate(RunDefinitions.EtcApproval(5), 0, 0));   // czeka na finansistę
+            { Steps = [.. RunDefinitions.StandardSteps.Take(4), RunDefinitions.ActualsApproval(5), RunDefinitions.EtcApproval(6)] }));
+        Assert.Equal(RunStepStatuses.NeedsAction, RunWorkflowEngine.Gate(RunDefinitions.EtcApproval(6), 0, 0));   // czeka na finansistę
         var misplaced = RunDefinitions.Validate(RunDefinitions.Starters[0] with
-            { Steps = [.. RunDefinitions.StandardSteps.Take(4), RunDefinitions.StandardSteps[4] with { Condition = RunConditions.Closing, Notify = true }] }).Select(i => i.Message).ToList();
-        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – warunek „Przebieg zamykający” tylko w klocku Zatwierdzenie ETC", misplaced);
-        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – powiadomienie CAM tylko w klocku Zatwierdzenie ETC", misplaced);
-        Assert.Empty(RunDefinitions.Validate(RunDefinitions.Starters[0] with { Steps = [.. RunDefinitions.StandardSteps.Take(3), RunDefinitions.ActualsApproval(4)] }));
-        Assert.Empty(RunDefinitions.Validate(broken with { Code = "X", Steps = [.. RunDefinitions.FixedSteps, new(3, "W", RunActions.Checks, RunGates.Confirm, false, [new("Własna")])] },
+            { Steps = [.. RunDefinitions.StandardSteps.Take(5), RunDefinitions.StandardSteps[5] with { Condition = RunConditions.Closing, Notify = true }] }).Select(i => i.Message).ToList();
+        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – warunek „Przebieg zamykający” tylko w klockach Uruchomienie ETC i Zatwierdzenie ETC", misplaced);
+        Assert.Contains("Etap „Zatwierdzenie analityka” (Zatwierdzenie) – powiadomienie CAM tylko w klockach Uruchomienie ETC i Zatwierdzenie ETC", misplaced);
+        Assert.Empty(RunDefinitions.Validate(RunDefinitions.Starters[0] with { Steps = [.. RunDefinitions.StandardSteps.Take(4), RunDefinitions.ActualsApproval(5)] }));
+        Assert.Empty(RunDefinitions.Validate(broken with { Code = "X", Steps = [.. RunDefinitions.FixedSteps, new(4, "W", RunActions.Checks, RunGates.Confirm, false, [new("Własna")])] },
             ["Własna"]));   // reguła ze słownika „Reguły walidacji”
     }
 
@@ -165,7 +171,7 @@ public sealed class RunWorkflowTests
     {
         var starter = RunDefinitions.Starters[1] with
         {
-            Steps = [.. RunDefinitions.Starters[1].Steps.Select(s => s.No == 3 ? s with { Elements = [new("Skok przyrostu kosztu"), new("Odznaczona", Active: false)] } : s)],
+            Steps = [.. RunDefinitions.Starters[1].Steps.Select(s => s.No == 4 ? s with { Elements = [new("Skok przyrostu kosztu"), new("Odznaczona", Active: false)] } : s)],
         };
         var header = RunDefinitionRows.Headers([new DictRow(1, 1, RunDefinitionRows.Header(starter, isActive: true))]).Single();
         var steps = RunDefinitionRows.Steps(RunDefinitionRows.StepValues(starter).Select(v => new DictRow(null, null, v)));
@@ -193,30 +199,30 @@ public sealed class RunWorkflowTests
     public void Etc_approval_condition_and_notification_round_trip_and_set_weekly_or_monthly_cycle()
     {
         var weekly = new RunDefinition("Tygodniowy", RunRules.AllTypes,
-            [.. RunDefinitions.FixedSteps, RunDefinitions.ActualsApproval(3), RunDefinitions.EtcApproval(4, RunConditions.Always, notify: true)]);
+            [.. RunDefinitions.FixedSteps, RunDefinitions.ActualsApproval(4), RunDefinitions.EtcApproval(5, RunConditions.Always, notify: true)]);
         var header = new RunDefinitionHeaderRow(weekly.Code, weekly.ProjectType, true, null);
         var values = RunDefinitionRows.StepValues(weekly);
         var rows = values.Select(v => new DictRow(null, null, v)).ToList();
 
         var read = RunDefinitions.Build(header, RunDefinitionRows.Steps(rows), []);
 
-        Assert.Equal([null, null, null, null], values.Select(v => v["Warunek"]));                    // „Każdy przebieg” – puste
-        Assert.Equal([null, null, null, "tak"], values.Select(v => v["Powiadomienie CAM"]));          // tylko w Zatwierdzeniu ETC
-        Assert.Equal((RunConditions.Always, true), (read.Steps[3].Condition, read.Steps[3].Notify));
+        Assert.Equal([null, null, null, null, null], values.Select(v => v["Warunek"]));                    // „Każdy przebieg” – puste
+        Assert.Equal([null, null, null, null, "tak"], values.Select(v => v["Powiadomienie CAM"]));          // tylko w Zatwierdzeniu ETC
+        Assert.Equal((RunConditions.Always, true), (read.Steps[4].Condition, read.Steps[4].Notify));
         Assert.True(RunDefinitions.CamWeekly(read));
-        var monthly = weekly with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(3)] };
-        Assert.Equal((RunConditions.Closing, true, false), (monthly.Steps[2].Condition, monthly.Steps[2].Notify, RunDefinitions.CamWeekly(monthly)));   // domyślnie – miesięczny, z powiadomieniem
+        var monthly = weekly with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.EtcApproval(4)] };
+        Assert.Equal((RunConditions.Closing, true, false), (monthly.Steps[3].Condition, monthly.Steps[3].Notify, RunDefinitions.CamWeekly(monthly)));   // domyślnie – miesięczny, z powiadomieniem
         Assert.False(RunDefinitions.CamWeekly(RunDefinitions.BuiltIn));                                                                                // bez klocka – miesięczny
-        Assert.Equal((true, false, true), (monthly.Steps[2].RunsIn(closingWeek: true), monthly.Steps[2].RunsIn(closingWeek: false), read.Steps[3].RunsIn(false)));
+        Assert.Equal((true, false, true), (monthly.Steps[3].RunsIn(closingWeek: true), monthly.Steps[3].RunsIn(closingWeek: false), read.Steps[4].RunsIn(false)));
         Assert.Empty(RunDefinitions.Validate(weekly));
         Assert.False(RunDefinitions.Build(header, RunDefinitionRows.Steps([.. rows.Select(r => new DictRow(null, null,
-            r.Values.ToDictionary(v => v.Key, v => v.Key == "Powiadomienie CAM" && v.Value is not null ? "nie" : v.Value)))]), []).Steps[3].Notify);
+            r.Values.ToDictionary(v => v.Key, v => v.Key == "Powiadomienie CAM" && v.Value is not null ? "nie" : v.Value)))]), []).Steps[4].Notify);
     }
 
     [Fact]
     public void Period_close_is_last_runs_only_in_closing_week_and_waits_for_approval()
     {
-        var definition = new RunDefinition("Zamykający", RunRules.AllTypes, [.. RunDefinitions.FixedSteps, RunDefinitions.ActualsApproval(3), RunDefinitions.PeriodClose(4)]);
+        var definition = new RunDefinition("Zamykający", RunRules.AllTypes, [.. RunDefinitions.FixedSteps, RunDefinitions.ActualsApproval(4), RunDefinitions.PeriodClose(5)]);
         var header = new RunDefinitionHeaderRow(definition.Code, definition.ProjectType, true, null);
         var values = RunDefinitionRows.StepValues(definition);
 
@@ -226,17 +232,17 @@ public sealed class RunWorkflowTests
             v.ToDictionary(c => c.Key, c => c.Key == "Warunek" ? null : c.Value)))]), []);
 
         Assert.Empty(RunDefinitions.Validate(definition));
-        Assert.Equal((RunActions.ClosePeriod, RunConditions.Closing, true), (read.Steps[3].Action, read.Steps[3].Condition, read.Steps[3].NeedsApproval));
-        Assert.Equal((true, false), (bare.Steps[3].RunsIn(closingWeek: true), bare.Steps[3].RunsIn(closingWeek: false)));
+        Assert.Equal((RunActions.ClosePeriod, RunConditions.Closing, true), (read.Steps[4].Action, read.Steps[4].Condition, read.Steps[4].NeedsApproval));
+        Assert.Equal((true, false), (bare.Steps[4].RunsIn(closingWeek: true), bare.Steps[4].RunsIn(closingWeek: false)));
         Assert.True(RunActions.IsSystem(RunActions.ClosePeriod));
         var reconcile = RunDefinitions.Reconciliation(3);
         Assert.Equal((RunActions.Reconcile, RunGates.Confirm, false, true), (reconcile.Action, reconcile.WarningGate, reconcile.NeedsApproval, RunActions.IsSystem(reconcile.Action)));
         Assert.Equal((RunStepStatuses.NeedsAction, RunStepStatuses.Failed, RunStepStatuses.Done),
             (RunWorkflowEngine.Gate(reconcile, 0, 1), RunWorkflowEngine.Gate(reconcile, 1, 0), RunWorkflowEngine.Gate(reconcile, 0, 0)));   // WARNING – potwierdzenie
-        Assert.Empty(RunDefinitions.Validate(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.Reconciliation(3), RunDefinitions.PeriodClose(4)] }));
-        Assert.Contains(RunDefinitions.Validate(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.PeriodClose(3), RunDefinitions.ActualsApproval(4)] }),
+        Assert.Empty(RunDefinitions.Validate(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.Reconciliation(4), RunDefinitions.PeriodClose(5)] }));
+        Assert.Contains(RunDefinitions.Validate(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.PeriodClose(4), RunDefinitions.ActualsApproval(5)] }),
             i => i.Message.StartsWith("Klocek „Zamknięcie okresu” – tylko jako ostatni etap"));
-        Assert.Contains(RunDefinitions.Validate(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.PeriodClose(3), RunDefinitions.PeriodClose(4) with { Name = "Drugie" }] }),
+        Assert.Contains(RunDefinitions.Validate(definition with { Steps = [.. RunDefinitions.FixedSteps, RunDefinitions.PeriodClose(4), RunDefinitions.PeriodClose(5) with { Name = "Drugie" }] }),
             i => i.Message == "Klocek „Zamknięcie okresu” – najwyżej jeden w szablonie");
     }
 
@@ -245,11 +251,11 @@ public sealed class RunWorkflowTests
     {
         var builtIn = RunDefinitions.BuiltIn;
 
-        Assert.Equal(RunRules.ActualsStarters.Select(r => r.Name), builtIn.Steps[2].Elements.Select(e => e.Element));
-        Assert.Equal(RunRules.EvStarters.Select(r => r.Name), builtIn.Steps[3].Elements.Select(e => e.Element));
+        Assert.Equal(RunRules.ActualsStarters.Select(r => r.Name), builtIn.Steps[3].Elements.Select(e => e.Element));
+        Assert.Equal(RunRules.EvStarters.Select(r => r.Name), builtIn.Steps[4].Elements.Select(e => e.Element));
         Assert.DoesNotContain(builtIn.Steps.SelectMany(s => s.Elements), e => e.Element == RunRules.ReconciliationExample.Name);   // przykład – poza szablonami
         Assert.Empty(RunDefinitions.Validate(builtIn));
-        Assert.Equal([RunActions.Import, RunActions.Pin], builtIn.Steps.Take(2).Select(s => s.Action));
+        Assert.Equal([RunActions.Verify, RunActions.Import, RunActions.Pin], builtIn.Steps.Take(3).Select(s => s.Action));
         Assert.True(builtIn.Steps[^1].NeedsApproval);
     }
 
@@ -277,5 +283,70 @@ public sealed class RunWorkflowTests
         Assert.Single(definitions, i => i.Level == CheckLevel.Error && i.Message.StartsWith("Aktywny szablon „A” jest już domyślny dla typu programu CAS"));
         Assert.Single(steps, i => i.Level == CheckLevel.Error && i.Message.StartsWith("Etap „kontrole” już jest"));
         Assert.Equal(1, elements.Count(i => i.Level == CheckLevel.Error));   // pusty element; nieznana reguła – zapis szablonu (RunDefinitions.Validate)
+    }
+
+    [Fact]
+    public void Program_points_to_template_by_id_so_template_can_be_renamed()
+    {
+        var headers = new List<RunDefinitionHeaderRow> { new("Nowa nazwa", RunRules.AllTypes, true, null, 42), new("Inny", RunRules.AllTypes, true, null, 7) };
+        var steps = RunDefinitions.StandardSteps.SelectMany(s => new[] { "Nowa nazwa", "Inny" }.Select(d => new RunStepRowData(d, s.No, s.Name, s.Action, s.WarningGate, s.Approval, null))).ToList();
+        var chosen = RunDefinitions.For(headers, steps, [], "42", "CAS");
+        Assert.Equal(("Nowa nazwa", (long?)42), (chosen.Code, chosen.Id));
+        Assert.Equal("Inny", RunDefinitions.For(headers, steps, [], "inny", "CAS").Code);      // wybór sprzed identyfikatorów – nazwa
+        Assert.True(headers[0].IsAssigned(" 42 "));
+        Assert.False(headers[0].IsAssigned("4"));
+        Assert.Equal("42", RunDefinitions.AssignmentValue(headers[0]));
+        Assert.Equal("Nowa nazwa", RunDefinitions.AssignedName(headers, "42"));
+        Assert.Equal("Usunięty", RunDefinitions.AssignedName(headers, "Usunięty"));
+    }
+
+    [Fact]
+    public void Renaming_template_keeps_row_ids_of_header_and_steps()
+    {
+        var spec = GlobalDictionaries.Get(GlobalDictionaries.RunSteps);
+        var definition = new RunDefinition("Stara", RunRules.AllTypes, RunDefinitions.StandardSteps);
+        var current = RunDefinitionRows.StepValues(definition).Select((v, i) => new DictRow(100 + i, 1, v))
+            .Append(new DictRow(999, 1, RunDefinitionRows.StepValues(definition with { Code = "Obcy" })[0])).ToList();
+        var (working, removed) = RunDefinitionRows.Replace(spec, current, "Nowa", RunDefinitionRows.StepValues(definition with { Code = "Nowa" }), previous: "Stara");
+        Assert.Empty(removed);
+        Assert.Equal(current.Select(r => r.RowId).Order(), working.Select(r => r.RowId).Order());
+        Assert.All(working.Where(r => r.RowId != 999), r => Assert.Equal("Nowa", r["Definicja"]));
+        Assert.Equal("Obcy", working.Single(r => r.RowId == 999)["Definicja"]);
+
+        var headerSpec = GlobalDictionaries.Get(GlobalDictionaries.RunDefinitionHeaders);
+        var header = new DictRow(5, 3, RunDefinitionRows.Header(definition, true));
+        var renamed = RunDefinitionRows.Replace(headerSpec, [header], "Nowa", [RunDefinitionRows.Header(definition with { Code = "Nowa" }, true)], "Stara");
+        Assert.Equal((5L, "Nowa"), (Assert.Single(renamed.Working).RowId!.Value, renamed.Working[0]["Definicja"]));
+    }
+
+    [Fact]
+    public void Start_etc_comes_before_etc_approval_with_the_same_cycle()
+    {
+        RunDefinition Of(params RunStepDefinition[] extra) => new("E", RunRules.AllTypes, [.. RunDefinitions.FixedSteps, .. extra]);
+        Assert.Empty(RunDefinitions.Validate(Of(RunDefinitions.EtcStart(4), RunDefinitions.EtcApproval(5))).Where(i => i.Level == CheckLevel.Error));
+        Assert.Contains(RunDefinitions.Validate(Of(RunDefinitions.EtcApproval(4), RunDefinitions.EtcStart(5))), i => i.Message.StartsWith("Klocek „Uruchomienie ETC” – przed"));
+        Assert.Contains(RunDefinitions.Validate(Of(RunDefinitions.EtcStart(4, RunConditions.Always), RunDefinitions.EtcApproval(5))), i => i.Message.Contains("ten sam warunek"));
+        Assert.Contains(RunDefinitions.Validate(Of(RunDefinitions.EtcStart(4), RunDefinitions.EtcStart(5) with { Name = "Drugi" })), i => i.Message.StartsWith("Klocek „Uruchomienie ETC” – najwyżej jeden"));
+        Assert.True(RunDefinitions.CamWeekly(Of(RunDefinitions.EtcStart(4, RunConditions.Always))));
+        Assert.False(RunDefinitions.CamWeekly(Of(RunDefinitions.EtcStart(4))));
+    }
+
+    /// <summary>Błędu Weryfikacji programu i Importu źródeł nie można zaakceptować – przebieg odrzucony; błąd etapu walidacji – można.</summary>
+    [Fact]
+    public void Verify_and_import_errors_reject_the_run_and_cannot_be_accepted()
+    {
+        RunStepRow Step(int no, string action, string status) => new(1, no, action, action, status, null, null, null, status == RunStepStatuses.Failed ? 1 : 0, 0, null);
+        IReadOnlyList<RunStepRow> verify = [Step(1, RunActions.Verify, RunStepStatuses.Failed), Step(2, RunActions.Import, RunStepStatuses.Waiting)];
+        IReadOnlyList<RunStepRow> import = [Step(1, RunActions.Verify, RunStepStatuses.Done), Step(2, RunActions.Import, RunStepStatuses.Failed)];
+        IReadOnlyList<RunStepRow> checks = [.. import.Take(1), Step(2, RunActions.Import, RunStepStatuses.Done), Step(3, RunActions.Checks, RunStepStatuses.Failed)];
+
+        Assert.False(RunWorkflowEngine.CanConfirm(verify, 1));
+        Assert.False(RunWorkflowEngine.CanConfirm(import, 2));
+        Assert.True(RunWorkflowEngine.CanConfirm(checks, 3));
+        Assert.True(RunWorkflowEngine.CanRerun(verify, 1));                                  // po poprawie – „Wykonaj ponownie”
+        Assert.True(RunWorkflowEngine.CanRerun(import, 2));
+        Assert.Equal(RunStatuses.Blocked, RunWorkflowEngine.PinStatus(import));
+        Assert.True(RunActions.Rejects(RunActions.Verify) && RunActions.Rejects(RunActions.Import) && !RunActions.Rejects(RunActions.Checks));
+        Assert.True(RunDefinitions.IsFixed(RunActions.Verify));
     }
 }

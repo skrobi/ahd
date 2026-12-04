@@ -43,6 +43,13 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equal("ValueRepCur", ProjectDictionaries.ActualsAmount([Setting(ProjectSettings.ActualsAmount, "valuerepcur")]));
         Assert.Equal("ValueObjCrcy", ProjectSettings.ActualsAmountOf("Kwota"));
         Assert.Equal(["ValueObjCrcy", "ValueRepCur"], ProjectService.Lookups([], [])[ProjectDictionaries.Settings].Select(o => o.Value));
+        // Lista „Wartość” zależna od „Parametr”: pole kwoty – tylko zestawy walutowe, przebieg – tylko szablony przebiegów.
+        var value = ProjectDictionaries.Base(ProjectDictionaries.Settings).Columns.Single(c => c.Name == "Wartość");
+        Assert.Equal("Parametr", value.LookupBy);
+        var lookups = ProjectService.Lookups([], []);
+        Assert.Equal(["ValueObjCrcy", "ValueRepCur"],
+            lookups[DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.ActualsAmount)].Select(o => o.Value));
+        Assert.Empty(lookups[DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.RunDefinition)]);
 
         // Zakładka Konfiguracja: Źródła danych i Parametry projektu; pozostałe słowniki – zakładka „Słowniki projektu”.
         Assert.Equal([ProjectDictionaries.Sources, ProjectDictionaries.Settings],
@@ -65,14 +72,17 @@ public sealed class ProjectSettingsTests : IDisposable
         var service = new ProjectService(store, new SqlDictionaryStore(_database.Sql, _services.Clock, _services.User, [.. GlobalDictionaries.Tables, .. ProjectDictionaries.Tables]),
             app.Journal, new ProjectFolders(Path.Combine(_root, "Projekty")), null);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(store.Create("PAF", "PAF", ProjectTypes.Internal, tree).Success);
         var runs = new SqlRunStore(_database.Sql);
-        var run = new RunService(runs, app);
+        var run = new RunService(runs, app, () => new TestSourceImport(new ImportService(new SqlImportStore(_database.Sql), app)));
 
-        // Bez parametru – waluta obiektu (PLN).
+        // Bez parametru – waluta obiektu (PLN); przebieg wymaga ustawionego zestawu walutowego (etap Weryfikacja programu).
         Assert.Equal("ValueObjCrcy", service.ActualsAmount("PAF"));
         Assert.Equal(store.CostsByElement("PAF", "ValueObjCrcy"), service.CostsAndHoursByElement("PAF", service.ActualsAmount("PAF")).Amounts);
+        TestSourceImport.ProgramReady(_database.Sql, "PAF");
         run.Execute("PAF");
         var first = Assert.Single(runs.Pins("PAF", 10));
         Assert.Equal("ValueObjCrcy", first.AmountField);
@@ -80,7 +90,9 @@ public sealed class ProjectSettingsTests : IDisposable
 
         // Parametr projektu: waluta raportu (USD) – ACWP, przebieg; zmiana pola – bez porównania z poprzednim przebiegiem.
         var context = service.Context("PAF", tree, null, P1sInputs.None);
-        Assert.Equal(SaveStatus.Saved, service.SaveDictionary(ProjectDictionaries.Settings, context, [Setting(ProjectSettings.ActualsAmount, "ValueRepCur")], [], "PAF").Status);
+        var amountRow = service.Rows(ProjectDictionaries.Settings, "PAF").Single(r => r["Parametr"] == ProjectSettings.ActualsAmount);   // wiersz z ProgramReady
+        Assert.Equal(SaveStatus.Saved, service.SaveDictionary(ProjectDictionaries.Settings, context,
+            [amountRow with { Values = new Dictionary<string, string?>(amountRow.Values) { ["Wartość"] = "ValueRepCur" } }], [], "PAF").Status);
         Assert.Equal("ValueRepCur", service.ActualsAmount("PAF"));
         Assert.Equal(store.CostsByElement("PAF", "ValueRepCur"), service.CostsAndHoursByElement("PAF", service.ActualsAmount("PAF")).Amounts);
         Assert.NotEqual(service.CostsAndHoursByElement("PAF", "ValueObjCrcy").Amounts, service.CostsAndHoursByElement("PAF", service.ActualsAmount("PAF")).Amounts);

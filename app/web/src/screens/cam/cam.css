@@ -1,0 +1,45 @@
+.cam { display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; }
+.cam .ui-card { padding: 14px 16px; }
+.cam h3 { margin: 12px 0 6px; font-size: var(--fs-md); }
+.cam-bar { display: flex; align-items: end; gap: 10px 16px; flex-wrap: wrap; }
+.cam-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cam-field > span { color: var(--muted); font-size: var(--fs-sm); }
+.cam-bar .cam-field select { width: 300px; max-width: 100%; }
+.cam-cycle { align-self: center; }
+.cam-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.cam-head p { margin: 0; }
+.cam-check { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cam-small { font-size: var(--fs-sm); }
+.cam-tone-ok { color: var(--ok); }
+.cam-tone-warn { color: var(--warn); }
+.cam-tone-crit { color: var(--crit); }
+.cam-tone-info { color: var(--info); }
+.cam-tone-stale { color: var(--stale); }
+.cam-tiles { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.cam-tile { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; min-width: 130px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); }
+.cam-tile__label { color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.03em; }
+.cam-tile strong { font-size: var(--fs-md); }
+.cam-form { display: flex; flex-direction: column; gap: 12px; }
+.cam-form p { margin: 0; }
+.cam-step { border-top: 1px solid var(--line-soft); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.cam-step h3 { margin: 0; }
+.cam-dates { display: grid; grid-template-columns: max-content repeat(2, minmax(0, 220px)); gap: 6px 16px; align-items: center; }
+.cam-date { display: flex; align-items: center; gap: 8px; }
+.cam-date input { width: 160px; }
+.cam-scroll { overflow-x: auto; max-width: 100%; }
+.cam-years, .cam-results { border-collapse: collapse; font-size: var(--fs-sm); }
+.cam-years th, .cam-years td, .cam-results th, .cam-results td { padding: 3px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+.cam-years thead th, .cam-results thead th { color: var(--muted); font-weight: 500; border-bottom-color: var(--line); }
+.cam-years .num, .cam-results .num { text-align: right; }
+.cam-years input { width: 130px; height: 28px; text-align: right; }
+.cam-years input.is-invalid { border-color: var(--crit); }
+.cam-results { width: 100%; }
+.cam-results tr.is-total td { font-weight: 600; border-top: 1px solid var(--line); }
+.cam-history, .cam-deviations { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.cam-deviations { list-style: none; padding-left: 0; }
+.cam-radio { border: 0; margin: 0; padding: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cam-radio legend { float: left; color: var(--muted); margin-right: 6px; padding: 0; }
+.cam-radio label { display: flex; align-items: center; gap: 4px; }
+@media (max-width: 760px) {
+  .cam-dates { grid-template-columns: 1fr; }
+}

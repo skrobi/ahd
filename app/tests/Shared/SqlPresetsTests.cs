@@ -157,7 +157,7 @@ public sealed class SqlPresetsTests : IDisposable
         var templates = new PzlEv.Modules.Runs.Services.RunTemplateService(dictionaries, store);
         // Przed migracją 053: własny szablon CAS z elementem „Uzgodnienie: *” (reguły uzgodnień sprzed reguł SQL).
         var cas = PzlEv.Shared.Models.Pipeline.RunDefinitions.Starters[1];
-        var own = cas with { Steps = [.. cas.Steps.Take(2), new(3, "Kontrole", PzlEv.Shared.Models.Pipeline.RunActions.Checks, PzlEv.Shared.Models.Pipeline.RunGates.Info, false,
+        var own = cas with { Steps = [.. cas.Steps.Take(3), new(4, "Kontrole", PzlEv.Shared.Models.Pipeline.RunActions.Checks, PzlEv.Shared.Models.Pipeline.RunGates.Info, false,
             [new("WP bez MPK")])] };
         Assert.Equal(SaveStatus.Saved, templates.Save(own, isActive: true).Status);
         var elements = PzlEv.Shared.Utils.Dictionaries.GlobalDictionaries.Get(GlobalDictionaries.RunStepElements);
@@ -179,8 +179,8 @@ public sealed class SqlPresetsTests : IDisposable
             internalTemplate.Definition.Steps.Select(s => (s.No, s.Name, s.Action, string.Join("|", s.Elements.Select(e => e.Element)))));
         Assert.Empty(PzlEv.Shared.Models.Pipeline.RunDefinitions.Validate(internalTemplate.Definition, [.. rules.Select(r => r.Name)]));
         var ownCas = loaded.Single(t => t.Definition.Code == "CAS").Definition;           // szablon użytkownika bez zmian
-        Assert.Equal(3, ownCas.Steps.Count);
-        Assert.Equal(["WP bez MPK"], ownCas.Steps[2].Elements.Select(e => e.Element));     // „Uzgodnienie: *” – usunięte
+        Assert.Equal(4, ownCas.Steps.Count);
+        Assert.Equal(["WP bez MPK"], ownCas.Steps[3].Elements.Select(e => e.Element));     // „Uzgodnienie: *” – usunięte
     }
 
     /// <summary>

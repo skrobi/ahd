@@ -4,7 +4,7 @@ namespace PzlEv.Shared.Models;
 
 /// <summary>
 /// Wynik pojedynczej kontroli do pokazania użytkownikowi (walidacja zapisu, import, etap).
-/// Element wskazuje miejsce: wiersz, kolumnę, plik. Wygląd – Shared/Views/Partials/Partials.xaml.
+/// Element wskazuje miejsce: wiersz, kolumnę, plik.
 /// </summary>
 public sealed record Issue(CheckLevel Level, string Message, string? Element = null)
 {
@@ -19,7 +19,7 @@ public sealed record Issue(CheckLevel Level, string Message, string? Element = n
         _ => "PASS",
     };
 
-    /// <summary>Poziom jako nazwa koloru palety (Pill / LevelBrushConverter).</summary>
+    /// <summary>Poziom jako nazwa koloru palety (Pill).</summary>
     public string LevelColor => Level switch
     {
         CheckLevel.Error => "crit",

@@ -8,6 +8,8 @@ namespace PzlEv.Shared.Models.Dictionaries;
 /// (np. CAM – słownik Osoby: zapisywany USRID, wyświetlane imię i nazwisko). IdLookup – zapisywany identyfikator
 /// wiersza słownika powiązanego (RowId, np. pula narzutu CAS): w tabeli, historii i w Excelu widać tylko nazwę.
 /// Decimals – miejsca dziesiętne liczby (null – 8, jak DECIMAL(28,8); np. wskaźnik narzutu CAS – 18).
+/// LookupBy – lista wyboru zależna od innej kolumny wiersza (np. „Wartość” według „Parametr”): pozycje z klucza
+/// DependentKey(Lookup, wartość tej kolumny); bez pozycji dla tej wartości – wpis tekstowy.
 /// </summary>
 public sealed record DictColumn(
     string Name,
@@ -20,4 +22,9 @@ public sealed record DictColumn(
     IReadOnlyList<string>? Aliases = null,
     string? Lookup = null,
     bool IdLookup = false,
-    int? Decimals = null);
+    int? Decimals = null,
+    string? LookupBy = null)
+{
+    /// <summary>Klucz pozycji listy zależnej (LookupBy) w Lookups tabeli: słownik powiązany i wartość kolumny nadrzędnej.</summary>
+    public static string DependentKey(string lookup, string value) => $"{lookup}|{value}";
+}

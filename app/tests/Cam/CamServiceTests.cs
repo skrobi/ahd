@@ -33,7 +33,9 @@ public sealed class CamServiceTests : IDisposable
 
     private sealed class FakeWorkPackages : ICamWorkPackages
     {
-        public List<(string Project, string Wp, decimal Hours, decimal Material, string? Currency, DateOnly? Start, DateOnly? Finish)> Applied { get; } = [];
+        public List<(string Project, string Wp, decimal? Hours, decimal? Material, string? Currency, DateOnly? Start, DateOnly? Finish)> Applied { get; } = [];
+
+        public List<decimal?> AppliedOther { get; } = [];
 
         public string? Error { get; set; }
 
@@ -42,19 +44,26 @@ public sealed class CamServiceTests : IDisposable
         public IReadOnlyList<CamWorkPackage> WorkPackages(string cam) => [CamEstimatesTests.Wp()];
 
         /// <summary>WP programów: PAF – WP-1 (wymagany), WP-2 zakończony (niewymagany); M28 – WP-3 innego CAM-a.</summary>
-        public IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project) =>
+        /// <summary>Części WP programów zamiast domyślnych (estymacja dzielona).</summary>
+        public IReadOnlyList<CamWorkPackage>? Parts { get; set; }
+
+        public IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project) => Parts is { } parts ? [.. parts.Where(w => project is null || w.Project == project)] :
             [.. new[] { CamEstimatesTests.Wp(), CamEstimatesTests.Wp("WP-2") with { Finished = true }, CamEstimatesTests.Wp("WP-3", project: "M28") with { Cam = "0577" } }
                 .Where(w => project is null || w.Project == project)];
 
         public List<(DateOnly? Start, DateOnly? Finish)> AppliedActual { get; } = [];
 
-        public string? ApplyEstimate(string project, string wp, decimal etcHours, decimal materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
-            DateOnly? actualStart = null, DateOnly? actualFinish = null)
+        public List<decimal?> AppliedOverhead { get; } = [];
+
+        public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
+            DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null)
         {
             if (Error is null)
             {
                 Applied.Add((project, wp, etcHours, materialEtc, currency, forecastStart, forecastFinish));
                 AppliedActual.Add((actualStart, actualFinish));
+                AppliedOther.Add(otherEtc);
+                AppliedOverhead.Add(materialOverheadEtc);
             }
             return Error;
         }
@@ -127,6 +136,53 @@ public sealed class CamServiceTests : IDisposable
         Assert.True(service.Save(wp, CamEstimates.New(wp, "2026-10", new DateOnly(2026, 10, 20)) with { Justification = "opóźnienie dostaw kooperacji" }, submit: true).Ok);
         Assert.Empty(service.Notify("PAF", cycle, pinId: null, resend: true).Notifications);
         Assert.Equal((2, 2), (store.Notifications("PAF", "2026-10").Count, store.Notifications("M28", "2026-10").Count));
+    }
+
+    /// <summary>
+    /// Estymacja dzielona (CAM per rodzaj kosztu): WP-1 – CAM główny 0412 (godziny, inne koszty, daty) i 0577 (materiały); każdy CAM ma
+    /// własną estymację i powiadomienie o swojej części, zatwierdzenie części zapisuje tylko jej rodzaje kosztu w „Harmonogram i budżet”.
+    /// </summary>
+    [SqlFact]
+    public void Split_estimate_is_kept_notified_and_approved_per_cam()
+    {
+        var (service, store, _) = Create();
+        var today = new DateOnly(2026, 10, 20);
+        var main = CamEstimatesTests.Wp() with { Kinds = [CamParts.Hours, CamParts.Other], OtherEtc = 500 };
+        var materials = CamEstimatesTests.Wp() with { Cam = "0577", Kinds = [CamParts.Materials], Main = false };
+        _packages.Parts = [main, materials];
+        var cycle = service.CycleOf("2026-10");
+
+        var notified = service.Notify("PAF", cycle, pinId: 1, resend: false).Notifications;
+        Assert.Equal(["0412", "0577"], notified.Select(n => n.Cam));                                  // każdy CAM o swojej części
+        Assert.Contains("(Twoja część: godziny, inne koszty)", Assert.Single(_mail.Sent).Body);       // 0577 bez adresu – bez wysyłki
+
+        var savedMain = service.Save(main, CamEstimates.New(main, "2026-10", today), submit: true);
+        // Część bez dat – daty z formularza pominięte; wiersze innych rodzajów odrzucone.
+        var fresh = CamEstimates.New(materials, "2026-10", today);
+        var savedMaterials = service.Save(materials, fresh with
+        {
+            ForecastFinish = new DateOnly(2030, 1, 1),
+            Lines = [.. fresh.Lines, new CamEstimateLine(CamLineKinds.Hours, 2026, null, 999)],
+        }, submit: true);
+        Assert.True(savedMain.Ok && savedMaterials.Ok, savedMain.Message + savedMaterials.Message);
+        Assert.Null(savedMaterials.Estimate!.ForecastFinish);
+        Assert.Equal([CamLineKinds.Material], savedMaterials.Estimate.Lines.Select(l => l.Kind).Distinct());
+        Assert.Equal(2, store.Estimates("2026-10", project: "PAF").Count);
+        Assert.Equal("0577", store.Estimate("PAF", "WP-1", "2026-10", "0577")!.Cam);
+
+        var review = service.Program("PAF", cycle);
+        Assert.Equal([("0412", "godziny, inne koszty"), ("0577", "materiały")], review.Items.Select(i => (i.Cam, i.Part!)));
+        Assert.Equal((2, 2), (review.Required, review.Sent));
+
+        var item = review.Items.Single(i => i.Cam == "0577");
+        Assert.True(service.Decide(item, service.Approve).Ok);
+        var applied = Assert.Single(_packages.Applied);
+        Assert.Equal((null, savedMaterials.Estimate.Total(CamLineKinds.Material), (DateOnly?)null), (applied.Hours, applied.Material, applied.Finish));
+        Assert.Null(Assert.Single(_packages.AppliedOther));
+        Assert.True(service.Decide(service.Program("PAF", cycle).Items.Single(i => i.Cam == "0412"), service.Approve).Ok);
+        Assert.Equal((savedMain.Estimate!.Total(CamLineKinds.Hours), (decimal?)null, 500m),
+            (_packages.Applied[1].Hours, _packages.Applied[1].Material, _packages.AppliedOther[1]));
+        Assert.Equal(main.ForecastFinish, _packages.Applied[1].Finish?.ToString("yyyy-MM-dd"));
     }
 
     /// <summary>Cykl tygodniowy: tydzień kalendarza okresów z terminem – koniec tygodnia; nowa estymacja tygodniowa – od ostatnio zatwierdzonej.</summary>

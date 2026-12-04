@@ -27,7 +27,13 @@ public interface ISourceConfigStore
     /// <summary>Nowa wersja parsera (pola ze slotami); null – zapisano, inaczej powód odrzucenia (zmiana innej osoby, zajęty kod).</summary>
     string? SaveParser(ParserInput input, string table);
 
+    /// <summary>Usuwa parser – zamyka bieżącą wersję bez następnej (historia i dane w CAN_Row zostają); null = sukces, tekst = konflikt.</summary>
+    string? DeleteParser(long parserId, int version);
+
     IReadOnlyList<SourceLocationRow> Locations();
 
     string? SaveLocation(LocationInput input);
+
+    /// <summary>Usuwa lokalizację – zamyka bieżącą wersję bez następnej (historia zostaje); null = sukces, tekst = konflikt.</summary>
+    string? DeleteLocation(long locationId, int version);
 }

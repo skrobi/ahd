@@ -1,0 +1,53 @@
+/* Programy – lista: tabela wypełnia wysokość ekranu. */
+.projects .ui-table-wrap {
+  flex: 1;
+}
+
+.project-code {
+  font-family: var(--mono);
+}
+
+.project-type {
+  display: inline-block;
+  font-size: var(--fs-sm);
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.project-type--cas { background: var(--stale-soft); color: var(--stale); }
+.project-type--sac { background: var(--info-soft); color: var(--info); }
+
+.project-run {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.project-run .muted {
+  font-size: var(--fs-sm);
+}
+
+.project-problems {
+  display: flex;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-problems .is-error {
+  color: var(--crit);
+  font-weight: 600;
+}
+
+.project-problems .is-warning {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.project-actions {
+  display: inline-flex;
+  gap: 4px;
+}

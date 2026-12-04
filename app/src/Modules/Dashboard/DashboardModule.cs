@@ -1,13 +1,14 @@
-using System.Windows;
 using PzlEv.Modules.Dashboard.Data;
-using PzlEv.Modules.Dashboard.ViewModels;
-using PzlEv.Modules.Dashboard.Views;
+using PzlEv.Modules.Dashboard.Services;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Utils.Ui.Modularity;
+using PzlEv.Shared.Utils.Web;
 
 namespace PzlEv.Modules.Dashboard;
 
-/// <summary>Pulpit (F07): tylko dane z bazy środowiska (SqlDashboardData).</summary>
+/// <summary>
+/// Pulpit (F07): tylko dane z bazy środowiska (SqlDashboardData). Ekran webowy (React, trasa „dashboard”).
+/// </summary>
 public sealed class DashboardModule : IModule
 {
     public string Key => ModuleKeys.Dashboard;
@@ -16,6 +17,8 @@ public sealed class DashboardModule : IModule
 
     public string Doc => "docs/funkcjonalnosc.md (F07)";
 
-    public FrameworkElement CreateView(ModuleContext context)
-        => new DashboardView { DataContext = new DashboardViewModel(new SqlDashboardData(context.Services), context.Navigator) };
+    public string? Route => "dashboard";
+
+    public void RegisterScreen(BridgeRouter router, ModuleContext context) =>
+        new DashboardApi(new SqlDashboardData(context.Services), context.Services.Clock).Register(router);
 }

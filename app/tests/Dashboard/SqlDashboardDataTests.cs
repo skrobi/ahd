@@ -85,6 +85,8 @@ public sealed class SqlDashboardDataTests : IDisposable
         _app.Problems.Add("Import", "plik", Issue.Error("ACTUALS_OLD.xlsx: błąd", "RABIT"), ImportBatchRow.ProblemReference(older));   // nieaktualny – wcześniejszy import
         _app.Problems.Add("Import", "plik", Issue.Warning("ACTUALS_PAF_01.xlsx: plik nierozpoznany", "RABIT"), ImportBatchRow.ProblemReference(latest));
         _app.Problems.Add("Projekty", "element bez WP", Issue.Error("Element CES z kosztem bez WP", "4D03GZ000001"), "p:7");
+        // plik spoza maski definicji źródeł – Pulpit go nie pokazuje
+        _app.Problems.Add("Import", FileDecisions.UnrecognizedCheck, Issue.Warning("Plik nierozpoznany: notatki.docx", "RABIT"), ImportBatchRow.ProblemReference(latest));
 
         var attention = _data.Attention();
 

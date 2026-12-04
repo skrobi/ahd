@@ -28,10 +28,11 @@ public static partial class GlobalDictionaries
     public const string RunValidations = "run-validations";
 
 
-    /// <summary>Kolumna słownika Cost Category z rodzajem kosztu (Hours / Materials / Other; puste – Other) – podział ACWP w strukturze.</summary>
+    /// <summary>Kolumna słownika Cost Category z rodzajem kosztu (Hours / Materials / Materials Overhead / Other; puste – Other) – podział ACWP w strukturze.</summary>
     public const string CostKindColumn = "Rodzaj kosztu";
     public const string LaborKind = "Hours";
     public const string MaterialKind = "Materials";
+    public const string MaterialOverheadKind = "Materials Overhead";
     public const string OtherKind = "Other";
 
     /// <summary>Kolumna słownika „Kursy walut” z kursem projektów CAS (koszt PLN po narzutach → waluta projektu).</summary>
@@ -98,7 +99,7 @@ public static partial class GlobalDictionaries
         {
             Code = CostCategory,
             Name = "Cost Category",
-            Description = "Numer elementu kosztowego → opis, obszar, Cost Category; „Rozliczeniowy” – cost element rozliczenia (settlement), pomijany w ACWP jako rozliczenie wychodzące; „Rodzaj kosztu” – Hours / Materials / Other (puste – Other): podział ACWP w strukturze programu na ACWP Hours, ACWP Materials i ACWP Other. Numer liczbowy uzupełniany zerami do 10 znaków.",
+            Description = "Numer elementu kosztowego → opis, obszar, Cost Category; „Rozliczeniowy” – cost element rozliczenia (settlement), pomijany w ACWP jako rozliczenie wychodzące; „Rodzaj kosztu” – Hours / Materials / Materials Overhead / Other (puste – Other): podział ACWP w strukturze programu na ACWP Hours, ACWP Materials, ACWP Materials Overhead i ACWP Other. Numer liczbowy uzupełniany zerami do 10 znaków.",
             Columns =
             [
                 new("Numer elementu kosztowego", ColumnType.Text, Key: true, PadNumericTo: 10),
@@ -106,7 +107,7 @@ public static partial class GlobalDictionaries
                 new("Obszar", ColumnType.Text, CheckSimilar: true),
                 new("Cost Category", ColumnType.Text, CheckSimilar: true),
                 new("Rozliczeniowy", ColumnType.Boolean),
-                new(CostKindColumn, ColumnType.Choice, Choices: [LaborKind, MaterialKind, OtherKind]),
+                new(CostKindColumn, ColumnType.Choice, Choices: [LaborKind, MaterialKind, MaterialOverheadKind, OtherKind]),
                 new(BurdenGroupColumn, ColumnType.Text, Lookup: CasBurdenGroups, IdLookup: true),
             ],
             Rules = CostCategoryRules,

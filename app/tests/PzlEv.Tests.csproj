@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Testy logiki PZL-EV. Projekt kompiluje pliki logiki aplikacji (src/) dla net10.0 – bez WPF:
-    wszystko poza widokami, ViewModelami, powłoką, Shared/Utils/Ui, plikami wejścia modułów (*Module.cs)
-    i modułem Diagnostyka. Użycie typu WPF w logice = błąd budowy testów (logika ma działać bez UI,
+    Testy logiki PZL-EV. Projekt kompiluje pliki logiki aplikacji (src/) dla net10.0 – bez okien:
+    wszystko poza oknami systemowymi (Views), powłoką, Shared/Utils/Ui, Program.cs i plikami wejścia modułów (*Module.cs).
+    Użycie typu WinForms / WebView2 w logice = błąd budowy testów (logika ma działać bez UI,
     docs/architektura.md, rozdz. 5.3). Testy działają także poza Windows.
   -->
 
@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <Compile Include="..\src\**\*.cs"
-             Exclude="..\src\obj\**;..\src\bin\**;..\src\**\Views\**;..\src\**\ViewModels\**;..\src\Shell\**;..\src\Shared\Utils\Ui\**;..\src\App.xaml.cs;..\src\Modules\*\*Module.cs;..\src\Modules\Diagnostics\**"
+             Exclude="..\src\obj\**;..\src\bin\**;..\src\**\Views\**;..\src\Shell\**;..\src\Shared\Utils\Ui\**;..\src\Program.cs;..\src\Modules\*\*Module.cs"
              LinkBase="App" />
   </ItemGroup>
 

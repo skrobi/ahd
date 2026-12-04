@@ -60,6 +60,35 @@ public sealed partial class SourceConfigService(ISourceConfigStore store, IJourn
         return (newFields, missing);
     }
 
+    /// <summary>
+    /// „Kolumny z pliku…”: wiersz nagłówków przykładowego pliku (ten sam odczyt co import) a pola parsera – kolumny bez pola dochodzą
+    /// jako nowe pola (tekst – sprawdź typ), przy każdym polu przykład wartości z pliku albo informacja o braku kolumny; Message – podsumowanie.
+    /// </summary>
+    public static ParserColumns ColumnsFromFile(IReadOnlyList<ParserField> fields, TabularData data, string fileName)
+    {
+        var (added, missing) = CompareWithFile(fields, data.Headers);
+        var all = fields.Concat(added).ToList();
+        var samples = all.Select(field =>
+        {
+            var index = data.Headers.ToList().FindIndex(h => string.Equals(h.Trim(), field.Column.Trim(), StringComparison.OrdinalIgnoreCase));
+            return field.Column.Trim().Length == 0 ? ""
+                : index < 0 ? "— brak kolumny w pliku —"
+                : data.Rows.Select(r => index < r.Length ? r[index] : null).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "";
+        }).ToList();
+        var message = $"Plik {fileName}{(data.Sheet is null ? "" : $" (arkusz {data.Sheet})")}: {data.Headers.Count} kolumn. " +
+                      (added.Count == 0 ? "Nowych kolumn brak. " : $"Nowe pola ({added.Count}): {string.Join(", ", added.Select(f => f.Column))} – sprawdź typy. ") +
+                      (missing.Count == 0 ? "" : $"Kolumn parsera nie ma w pliku: {string.Join(", ", missing.Select(f => f.Column))} – wyczyść „Kolumna w pliku” albo usuń pole. ") +
+                      "Zapisz parser.";
+        return new ParserColumns(all, samples, added.Count, message);
+    }
+
+    /// <summary>Przykładowy plik źródła – nagłówek i początek (200 wierszy; duże pliki ACTUALS nie trafiają w całości do pamięci).</summary>
+    public static TabularData ReadSample(string path)
+    {
+        var source = TabularFileReader.OpenFile(path);
+        return new TabularData(source.Headers, source.Rows().Take(200).ToList(), source.FileType, source.Sheet, source.Encoding, source.Delimiter);
+    }
+
     public IReadOnlyList<ParserRow> Parsers() => store.Parsers();
 
     public IReadOnlyList<ParserRow> ParserHistory(long parserId) => store.ParserHistory(parserId);
@@ -139,6 +168,39 @@ public sealed partial class SourceConfigService(ISourceConfigStore store, IJourn
             return new ConfigSaveResult(false, [], conflict);
         journal.Add(Area, $"Definicja źródła {definition?.Code} (prefiks {definition?.Prefix}) usunięta");
         return new ConfigSaveResult(true, [], $"Usunięto definicję {definition?.Code}.");
+    }
+
+    /// <summary>
+    /// Usuwa parser: bieżąca wersja zostaje zamknięta (historia i dane zapisanych plików zostają), kod można użyć ponownie.
+    /// Odmowa – parser wskazany przez definicję źródła (najpierw zmień albo usuń definicję) albo parser ACTUALS (raporty i procedury w bazie).
+    /// </summary>
+    public ConfigSaveResult DeleteParser(long parserId, int version)
+    {
+        var parser = store.Parsers().FirstOrDefault(p => p.ParserId == parserId);
+        if (parser is not null)
+        {
+            if (parser.Code == SourceParsers.Actuals)
+                return new ConfigSaveResult(false, [], $"Parsera {parser.Code} nie można usunąć – korzystają z niego raporty i procedury w bazie. Można go wyłączyć (Aktywny).");
+            var used = store.Definitions().Where(d => d.Parser == parser.Code).Select(d => d.Code).ToList();
+            if (used.Count > 0)
+                return new ConfigSaveResult(false, [], $"Parser {parser.Code} jest wskazany w definicjach: {string.Join(", ", used)} – zmień parser tych definicji albo je usuń.");
+        }
+        var conflict = store.DeleteParser(parserId, version);
+        if (conflict is not null)
+            return new ConfigSaveResult(false, [], conflict);
+        journal.Add(Area, $"Parser {parser?.Code} usunięty");
+        return new ConfigSaveResult(true, [], $"Usunięto parser {parser?.Code}.");
+    }
+
+    /// <summary>Usuwa lokalizację RABIT: bieżąca wersja zostaje zamknięta (historia zostaje); import przestaje czytać ten folder.</summary>
+    public ConfigSaveResult DeleteLocation(long locationId, int version)
+    {
+        var location = store.Locations().FirstOrDefault(l => l.LocationId == locationId);
+        var conflict = store.DeleteLocation(locationId, version);
+        if (conflict is not null)
+            return new ConfigSaveResult(false, [], conflict);
+        journal.Add(Area, $"Lokalizacja RABIT {location?.Name} ({location?.Path}) usunięta");
+        return new ConfigSaveResult(true, [], $"Usunięto lokalizację {location?.Name}.");
     }
 
     public ConfigSaveResult SaveLocation(LocationInput input)

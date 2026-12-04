@@ -82,12 +82,11 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
         return connection.Query<RunPinFile>(
             $"""
             WITH defs AS (
-                SELECT DISTINCT v.Code FROM {db.Table("meta.PerformanceObjective")} po
-                CROSS APPLY (VALUES (po.ProjectDefinition), (po.WbsElement)) v(Code)
-                WHERE po.Project = @project AND po.SupersededAt IS NULL AND v.Code IS NOT NULL)
+                SELECT DISTINCT po.WbsElement AS Code FROM {db.Table("meta.PerformanceObjective")} po
+                WHERE po.Project = @project AND po.SupersededAt IS NULL AND po.WbsElement IS NOT NULL)
             SELECT f.FileId, f.FileName, f.ModifiedAt AS ReportAt, f.ImportedAt, f.BatchId
             FROM {db.Table("can.LatestFiles")}('ACTUALS', NULL, @asOf) f
-            WHERE EXISTS (SELECT 1 FROM {db.Table(DbTables.ActualsBalance)} b JOIN defs d ON d.Code = b.ProjectDefinition WHERE b.FileId = f.FileId)
+            WHERE EXISTS (SELECT 1 FROM {db.Table(DbTables.ActualsBalance)} b JOIN defs d ON d.Code = ISNULL(b.WbsElement, b.ProjectDefinition) WHERE b.FileId = f.FileId)
             ORDER BY f.FileName
             """, new { project, asOf }, commandTimeout: LongTimeout).ToList();
     }
@@ -323,7 +322,8 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
             {Ev("@PoprzedniPinId")}),
             cost_category AS (
                 SELECT c.CostElement, c.Description AS Opis, NULLIF(LTRIM(RTRIM(c.CostCategory)), N'') AS CostCategory,
-                       CASE WHEN LTRIM(RTRIM(c.CostKind)) IN (N'{GlobalDictionaries.LaborKind}', N'{GlobalDictionaries.MaterialKind}') THEN LTRIM(RTRIM(c.CostKind))
+                       CASE WHEN LTRIM(RTRIM(c.CostKind)) IN (N'{GlobalDictionaries.LaborKind}', N'{GlobalDictionaries.MaterialKind}', N'{GlobalDictionaries.MaterialOverheadKind}')
+                            THEN LTRIM(RTRIM(c.CostKind))
                             ELSE N'{GlobalDictionaries.OtherKind}' END AS RodzajKosztu,
                        CAST(ISNULL(c.IsSettlement, 0) AS BIT) AS Rozliczeniowy
                 FROM (SELECT CostElement, Description, CostCategory, CostKind, IsSettlement,
@@ -523,7 +523,7 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
         const string Current = "WHERE Project IS NULL AND SupersededAt IS NULL";
         return (
             connection.Query<RunDefinitionHeaderRow>(
-                $"SELECT Code, ProjectType, IsActive, Description FROM {db.Table("dict.RunDefinition")} {Current}").ToList(),
+                $"SELECT Code, ProjectType, IsActive, Description, RowId AS Id FROM {db.Table("dict.RunDefinition")} {Current}").ToList(),
             connection.Query<RunStepRowData>(
                 $"SELECT Definition, StepNo AS No, Name, Action, WarningGate, Approval, Description, Condition, Notify FROM {db.Table("dict.RunStep")} {Current}").ToList(),
             connection.Query<RunStepElementRow>(
@@ -621,11 +621,13 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
             new { project, name = ProjectSettings.RunDefinition })?.Trim() is { Length: > 0 } code ? code : null;
     }
 
-    public string ActualsAmount(string project)
+    public string ActualsAmount(string project) => ProjectSettings.ActualsAmountOf(ActualsAmountSetting(project));
+
+    public string? ActualsAmountSetting(string project)
     {
         using var connection = db.Open();
-        return ProjectSettings.ActualsAmountOf(connection.QueryFirstOrDefault<string?>(
+        return connection.QueryFirstOrDefault<string?>(
             $"SELECT Value FROM {db.Table("dict.ProjectSetting")} WHERE Project = @project AND Name = @name AND SupersededAt IS NULL",
-            new { project, name = ProjectSettings.ActualsAmount }));
+            new { project, name = ProjectSettings.ActualsAmount });
     }
 }

@@ -41,6 +41,9 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
     /// <summary>Kontrola wyników etapu Łączenie źródeł – przypisanie kosztu do WP (wiersz macierzy).</summary>
     public const string Coverage = "Łączenie źródeł";
 
+    /// <summary>Kontrola wyników etapu Weryfikacja programu (wiersz macierzy).</summary>
+    public const string Verified = "Weryfikacja programu";
+
     /// <summary>Kontrola wyników etapu Przypięcie stanu (wiersz macierzy).</summary>
     public const string Pinned = "Przypięcie stanu";
 
@@ -102,13 +105,15 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
                 return new RunOutcome(project, null, RunStatuses.Failed, 1, 0, $"Dzień {services.Clock.Now:yyyy-MM-dd} nie ma tygodnia w kalendarzu okresów (Słowniki → Kalendarz okresów)");
             if (store.FrozenIn(project, week.Year, week.Week) is { } frozen)
                 return new RunOutcome(project, null, RunStatuses.Failed, 1, 0, $"Nowe uruchomienie odrzucone – {frozen.FrozenText}");
+            if (ImportBusy() is { } busy)
+                return new RunOutcome(project, null, RunStatuses.Failed, 1, 0, busy);
             var (headers, steps, elements) = store.DefinitionRows();
             var assigned = store.AssignedDefinition(project);
             var definition = RunDefinitions.For(headers, steps, elements, assigned, store.ProjectType(project) ?? "");
             var pin = store.StartPin(project, week, services.Clock.Now, services.User.Account, Environment.MachineName);
             store.StartSteps(pin.PinId, RunWorkflowEngine.Serialize(definition), definition.Steps);
-            var note = assigned is not null && !string.Equals(assigned, definition.Code, StringComparison.OrdinalIgnoreCase)
-                ? $"; wybrany przebieg „{assigned}” nieaktywny albo bez etapów – użyto „{definition.Code}”" : "";
+            var note = assigned is not null && !RunDefinitions.IsAssigned(definition.Id, definition.Code, assigned)
+                ? $"; wybrany przebieg „{RunDefinitions.AssignedName(headers, assigned)}” nieaktywny albo bez etapów – użyto „{definition.Code}”" : "";
             services.Journal.Add(Area, $"Przebieg {pin.Code} #{pin.PinNo} ({(week.IsClosing ? "zamykający okres" : "w środku okresu")}) rozpoczęty – "
                 + $"przebieg „{definition.Code}” ({definition.Steps.Count} etapów){note}", pin.Code);
             return Advance(pin, progress, cancellation);
@@ -127,7 +132,9 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
         {
             var steps = store.Steps(pinId);
             if (!RunWorkflowEngine.CanConfirm(steps, stepNo))
-                return Outcome(pin, steps, $"Etap {stepNo} nie wymaga potwierdzenia.");
+                return Outcome(pin, steps, steps.FirstOrDefault(s => s.StepNo == stepNo) is { Status: RunStepStatuses.Failed } rejected && RunActions.Rejects(rejected.Action)
+                    ? $"Błędów etapu „{rejected.Name}” nie można zaakceptować – przebieg odrzucony; popraw i „Wykonaj ponownie”."
+                    : $"Etap {stepNo} nie wymaga potwierdzenia.");
             if (string.IsNullOrWhiteSpace(comment))
                 return Outcome(pin, steps, "Potwierdzenie wymaga komentarza.");
             var step = steps.Single(s => s.StepNo == stepNo);
@@ -208,6 +215,13 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
             return Advance(pin, progress, cancellation);
         });
 
+    /// <summary>
+    /// Trwa import RABIT (ekran Import – pełny import wszystkich źródeł): przebiegi zablokowane – nowe uruchomienie odrzucone, etapy
+    /// uruchomień nie są wykonywane (przebieg nie może liczyć na zestawie plików w trakcie zapisu); null – import nie trwa.
+    /// </summary>
+    private string? ImportBusy() =>
+        imports?.Invoke()?.Busy() is { } holder ? $"Przebieg zablokowany – trwa import RABIT ({holder}); uruchom albo kontynuuj po jego zakończeniu" : null;
+
     /// <summary>Operacja na uruchomieniu pod blokadą przebiegu; przebieg zamrożony (zamknięcie okresu) – odrzucona, poza frozenAllowed.</summary>
     private RunOutcome WithPin(long pinId, Func<RunPinRow, RunOutcome> action, bool frozenAllowed = false)
     {
@@ -230,6 +244,8 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
     /// <summary>Wykonuje kolejne etapy, dopóki etap kończy się „Zakończony”; zatrzymuje się na bramce (Błąd, Wymaga akcji).</summary>
     private RunOutcome Advance(RunPinRow pin, IProgress<string>? progress, CancellationToken cancellation)
     {
+        if (ImportBusy() is { } busy)
+            return Outcome(pin, store.Steps(pin.PinId), busy);   // etapy bez zmian – „Kontynuuj” po zakończeniu importu
         var definition = RunWorkflowEngine.Deserialize(store.DefinitionOf(pin.PinId)) ?? RunDefinitions.BuiltIn;
         using var alive = services.Locks.TryAcquire(PinLock(pin.PinId), out _);
         if (alive is null)
@@ -292,9 +308,11 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
         RunDefinition definition) =>
         step.Action switch
         {
+            RunActions.Verify => VerifyStep(pin),
             RunActions.Import => ImportStep(pin, progress, cancellation),
             RunActions.Pin => PinStep(pin),
             RunActions.Checks => ChecksStep(pin, step, label, progress, cancellation),
+            RunActions.StartEtc => [.. CamNotifyStep(pin, definition), .. CamStartState(pin, definition)],
             RunActions.ApproveEtc => [.. step.Notify ? CamNotifyStep(pin, definition) : [], .. CamState(pin, definition).Issues],
             RunActions.Reconcile => ReconcileStep(pin, step),
             _ => [],
@@ -304,10 +322,28 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
     /// Cykl estymacji CAM programu w tygodniu uruchomienia: program tygodniowy (klocek Zatwierdzenie ETC z warunkiem „Każdy przebieg” –
     /// RunDefinitions.CamWeekly) – tydzień RRRR-Tnn, inaczej okres tygodnia RRRR-MM.
     /// </summary>
-    public CamCycle CamCycleOf(RunPinRow pin, RunDefinition definition, ICamReview source)
+    public CamCycle CamCycleOf(RunPinRow pin, RunDefinition definition, ICamReview source) => source.CycleOf(CamCycleCode(pin, definition));
+
+    /// <summary>Kod cyklu estymacji CAM uruchomienia (jak CamCycleOf, bez terminu); definicja – zapisana w uruchomieniu.</summary>
+    public string CamCycleCode(RunPinRow pin, RunDefinition? definition = null)
     {
         var week = store.RunWeek(pin.RunId);
-        return source.CycleOf(RunDefinitions.CamWeekly(definition) ? CamCycles.Week(week.Year, week.Week) : week.Period);
+        return RunDefinitions.CamWeekly(definition ?? DefinitionOf(pin)) ? CamCycles.Week(week.Year, week.Week) : week.Period;
+    }
+
+    /// <summary>
+    /// Cykl estymacji zamknięty: najnowsze uruchomienie programu w tym cyklu zamrożone („Zamknięcie okresu”) albo zakończone
+    /// (zakończony, z ostrzeżeniami, z błędami); otwarcie zamknięcia albo nowe uruchomienie w cyklu – znów otwarty.
+    /// </summary>
+    public bool CamCycleClosed(string project, string cycle)
+    {
+        foreach (var pin in store.Pins(project, 30))
+        {
+            if (!string.Equals(CamCycleCode(pin), cycle, StringComparison.OrdinalIgnoreCase))
+                continue;
+            return pin.IsFrozen || pin.Status is RunStatuses.Ok or RunStatuses.Warnings or RunStatuses.Errors;
+        }
+        return false;
     }
 
     /// <summary>Definicja zapisana w uruchomieniu (bez niej – wbudowana).</summary>
@@ -350,24 +386,96 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
             new(CamCheck, review.Approved == review.Required ? CheckLevel.Pass : CheckLevel.Warning, null, review.Summary),
         };
         issues.AddRange(review.Items.Where(i => i.Required && i.Status != CamStatuses.Approved).Select(i => new RunIssue(CamCheck, CheckLevel.Warning, i.Wp,
-            $"{i.Name} – CAM {i.Cam}: {i.Status.ToLowerInvariant()}" + (overdue && i.Status is CamStatuses.ToDo or CamStatuses.Draft ? " (po terminie cyklu)" : ""))));
+            $"{i.Name} – CAM {i.Cam}{(i.Part is { } part ? $" ({part})" : "")}: {i.Status.ToLowerInvariant()}" + (overdue && i.Status is CamStatuses.ToDo or CamStatuses.Draft ? " (po terminie cyklu)" : ""))));
         return (issues, review);
     }
 
-    // Import źródeł programu (słownik „Źródła danych”) – pliki zapisują się raz, wspólnie dla programów.
+    /// <summary>
+    /// Uruchomienie ETC – czekanie na estymacje CAM-ów: wymagane WP wysłane albo zatwierdzone – Pass; pozostałe (brak, szkic, zwrócona) –
+    /// WARNING na WP (bramka – potwierdzenie: „Kontynuuj bez brakujących” z komentarzem albo ponowne sprawdzenie etapu).
+    /// </summary>
+    private List<RunIssue> CamStartState(RunPinRow pin, RunDefinition definition)
+    {
+        if (cams?.Invoke() is not { } source)
+            return [new RunIssue(CamCheck, CheckLevel.Warning, null, "Moduł CAM niedostępny w tej aplikacji – nie można sprawdzić estymacji")];
+        var review = source.Program(pin.Project, CamCycleOf(pin, definition, source));
+        var waiting = review.Items.Where(i => i.Required && i.Status is not (CamStatuses.Sent or CamStatuses.Approved)).ToList();
+        var overdue = review.Overdue(DateOnly.FromDateTime(services.Clock.Now.LocalDateTime));
+        var issues = new List<RunIssue>
+        {
+            new(CamCheck, waiting.Count == 0 ? CheckLevel.Pass : CheckLevel.Warning, null,
+                waiting.Count == 0 ? $"Estymacje wysłane: {review.Required - waiting.Count} z {review.Required} wymaganych WP – Finanse mogą zatwierdzać"
+                    : $"Czeka na estymacje CAM: {waiting.Count} z {review.Required} wymaganych WP (cykl {review.Cycle.Period}"
+                      + (review.Cycle.Deadline is { } d ? $", termin {d:yyyy-MM-dd}" : "") + ") – sprawdź ponownie albo kontynuuj z komentarzem"),
+        };
+        issues.AddRange(waiting.Select(i => new RunIssue(CamCheck, CheckLevel.Warning, i.Wp,
+            $"{i.Name} – CAM {i.Cam}{(i.Part is { } part ? $" ({part})" : "")}: {i.Status.ToLowerInvariant()}" + (overdue ? " (po terminie cyklu)" : ""))));
+        return issues;
+    }
+
+    /// <summary>
+    /// Weryfikacja programu (etap stały 1): parametry wymagane do przebiegu – źródła danych programu (słownik „Źródła danych”: co najmniej
+    /// jedno, każde – aktywna definicja źródła z prefiksem plików), zestaw walutowy ACTUALS („Parametry programu” → „Pole kwoty ACTUALS”:
+    /// ustawiony i znany) – brak: ERROR (przebieg odrzucony, bez akceptacji; po poprawie „Wykonaj ponownie”); brak aktywnej lokalizacji RABIT
+    /// – WARNING (pliki tylko z folderu importu ręcznego).
+    /// </summary>
+    private List<RunIssue> VerifyStep(RunPinRow pin)
+    {
+        var issues = new List<RunIssue>();
+        var sources = store.ProjectSources(pin.Project);
+        var import = imports?.Invoke();
+        if (sources.Count == 0)
+            issues.Add(new RunIssue(Verified, CheckLevel.Error, "Źródła danych",
+                "Program nie ma źródeł danych – dodaj definicje źródeł (prefiksy plików ACTUALS) w słowniku programu „Źródła danych” (zakładka Konfiguracja)"));
+        else if (import is null)
+            issues.Add(new RunIssue(Verified, CheckLevel.Error, "Źródła danych", "Import źródeł niedostępny w tej aplikacji – nie można pobrać plików programu"));
+        else
+        {
+            var definitions = import.Definitions().Where(d => d.Active).ToDictionary(d => d.Code, StringComparer.OrdinalIgnoreCase);
+            foreach (var source in sources.Order(StringComparer.OrdinalIgnoreCase))
+                issues.Add(definitions.TryGetValue(source, out var definition) && definition.Prefix.Trim().Length > 0
+                    ? new RunIssue(Verified, CheckLevel.Pass, "Źródła danych", $"Źródło {source}: pliki {definition.Prefix.Trim()}…")
+                    : new RunIssue(Verified, CheckLevel.Error, "Źródła danych",
+                        $"Źródło {source} – definicja nie istnieje, jest nieaktywna albo bez prefiksu plików (Administracja → Definicje źródeł)"));
+            var locations = import.Locations();
+            issues.Add(locations.Count > 0
+                ? new RunIssue(Verified, CheckLevel.Pass, "Lokalizacje RABIT", $"Lokalizacje RABIT: {string.Join(", ", locations)}")
+                : new RunIssue(Verified, CheckLevel.Warning, "Lokalizacje RABIT",
+                    "Brak aktywnej lokalizacji RABIT – pliki tylko z folderu importu ręcznego (Administracja → Lokalizacje)"));
+        }
+        var amount = store.ActualsAmountSetting(pin.Project)?.Trim();
+        var set = ProjectSettings.ActualsSets.FirstOrDefault(a => string.Equals(a.Field, amount, StringComparison.OrdinalIgnoreCase));
+        issues.Add(set is not null
+            ? new RunIssue(Verified, CheckLevel.Pass, "Waluta ACTUALS", $"Zestaw walutowy ACTUALS: {set.Label}")
+            : new RunIssue(Verified, CheckLevel.Error, "Waluta ACTUALS", string.IsNullOrEmpty(amount)
+                ? $"Zestaw walutowy ACTUALS nieustawiony – ustaw „{ProjectSettings.ActualsAmount}” w „Parametry programu” (zakładka Konfiguracja)"
+                : $"Zestaw walutowy ACTUALS „{amount}” nieznany – dozwolone: {string.Join(", ", ProjectSettings.ActualsSets.Select(a => a.Field))}"));
+        var errors = issues.Count(i => i.Level == CheckLevel.Error);
+        issues.Insert(0, new RunIssue(Verified, errors > 0 ? CheckLevel.Error : CheckLevel.Pass, null, errors > 0
+            ? $"Przebieg odrzucony – program nie ma {errors} wymaganych parametrów; popraw i „Wykonaj ponownie”"
+            : "Parametry programu kompletne"));
+        return issues;
+    }
+
+    // Import źródeł programu (słownik „Źródła danych”) – pliki zapisują się raz, wspólnie dla programów; tylko kompletny zestaw: błąd
+    // któregokolwiek pliku (albo lokalizacji) wycofuje wszystkie pliki zapisane w tym imporcie i odrzuca przebieg (bez akceptacji błędów).
     private List<RunIssue> ImportStep(RunPinRow pin, IProgress<string>? progress, CancellationToken cancellation)
     {
         var sources = store.ProjectSources(pin.Project);
         if (sources.Count == 0)
-            return [new RunIssue("Import", CheckLevel.Warning, null, "Program nie ma źródeł danych (słownik „Źródła danych”) – przebieg na danych ostatniego importu")];
+            return [new RunIssue("Import", CheckLevel.Error, null, "Program nie ma źródeł danych (słownik „Źródła danych”) – przebieg odrzucony")];
         if (imports?.Invoke() is not { } import)
-            return [new RunIssue("Import", CheckLevel.Warning, null, "Import źródeł niedostępny w tej aplikacji – przebieg na danych ostatniego importu")];
+            return [new RunIssue("Import", CheckLevel.Error, null, "Import źródeł niedostępny w tej aplikacji – przebieg odrzucony")];
         progress?.Report($"Import źródeł programu ({string.Join(", ", sources.Order())})…");
-        var imported = import.Import(sources, progress, cancellation);
-        store.SetPinImport(pin.PinId, imported.BatchId == 0 ? null : imported.BatchId);
+        var imported = import.Import(sources, progress, cancellation, complete: true);
+        var errors = imported.Errors > 0 || imported.Issues.Any(i => i.Level == CheckLevel.Error);
+        store.SetPinImport(pin.PinId, imported.BatchId == 0 || imported.Withdrawn > 0 ? null : imported.BatchId);
         return
         [
-            new RunIssue("Import", imported.Errors > 0 ? CheckLevel.Error : CheckLevel.Pass, null, $"Import #{imported.BatchId}: {imported.Summary}"),
+            new RunIssue("Import", errors ? CheckLevel.Error : CheckLevel.Pass, null, errors
+                ? $"Przebieg odrzucony – import #{imported.BatchId} niekompletny: {imported.Summary}" +
+                  (imported.Withdrawn > 0 ? $"; wycofano wszystkie zapisane pliki ({imported.Withdrawn})" : "") + " – popraw pliki i „Wykonaj ponownie”"
+                : $"Import #{imported.BatchId}: {imported.Summary}"),
             .. imported.Issues.Where(i => i.Level == CheckLevel.Error).Take(Top).Select(i => new RunIssue("Import", CheckLevel.Error, i.Element, i.Message)),
         ];
     }

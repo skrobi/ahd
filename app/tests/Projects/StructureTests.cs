@@ -183,7 +183,8 @@ public sealed class StructureTests
 
         Assert.True(StructureEdits.CanEdit(node, StructureEdits.Name));
         Assert.True(StructureEdits.CanEdit(node, StructureEdits.P1s));
-        Assert.True(StructureEdits.CanEdit(node, StructureEdits.Wp));
+        // Jeden WP na ścieżce drzewa: węzeł z WP-1 w poddrzewie nie dostaje kolejnego WP.
+        Assert.False(StructureEdits.CanEdit(node, StructureEdits.Wp));
         Assert.True(StructureEdits.CanEdit(leaf, StructureEdits.CostCategory));
         Assert.True(StructureEdits.CanEdit(node, StructureEdits.BacHours));   // jeden WP w poddrzewie (WP-1)
         var two = ProjectService.Structure(Objectives(), Inputs(), [Wp("XYZ-1", "WP-1"), Wp("AC-CAB.6.38.01", "WP-2")], []);
@@ -199,9 +200,49 @@ public sealed class StructureTests
         var empty = ProjectService.Structure(Objectives(), Inputs(), [], []);
         Assert.True(StructureEdits.CanEditWithNewWp(Of(empty, "p1s:AC-CAB.6.38.07"), StructureEdits.Start));
         Assert.False(StructureEdits.CanEditWithNewWp(Of(empty, "p1s:AC-CAB.6.38.07"), StructureEdits.Cam));
-        // WP niżej nie przeszkadza – nowy WP wiersza ma własny budżet (np. węzeł spinający nad wydzieleniami).
-        Assert.True(StructureEdits.CanEditWithNewWp(Of(structure, "p1s:AC-CAB.6.38.07"), StructureEdits.Start));   // WP-1 niżej (XYZ-1)
+        // WP niżej (XYZ-1 – WP-1) – nowego WP w tym wierszu nie ma (jeden WP na ścieżce drzewa).
+        Assert.False(StructureEdits.CanEditWithNewWp(Of(structure, "p1s:AC-CAB.6.38.07"), StructureEdits.Start));
         Assert.False(StructureEdits.CanEditWithNewWp(leaf, StructureEdits.BacHours));   // ma już WP
+    }
+
+    /// <summary>Nakładka zapisana: węzeł wirtualny V (NodeId 50) nad elementem CES E1 (NodeId 51, P1S AC-CAB.6.38) i E2 (bez Legacy WBS).</summary>
+    private static PoTree Saved()
+    {
+        var tree = new PoTree();
+        tree.Add(new PoNode { Key = 50, NodeId = 50, Version = 1, IsVirtual = true, Name = "Wirtualny" });
+        tree.Add(new PoNode { Key = 51, NodeId = 51, Version = 1, ParentKey = 50, WbsElement = "E1", Name = "E1", LegacyWbs = "AC-CAB.6.38" });
+        tree.Add(new PoNode { Key = 52, NodeId = 52, Version = 1, ParentKey = 50, SortOrder = 1, WbsElement = "E2", Name = "E2" });
+        return tree;
+    }
+
+    [Fact]
+    public void Wp_on_virtual_node_covers_subtree_and_takes_its_costs()
+    {
+        var empty = ProjectService.Structure(Saved(), Inputs(), [], []);
+        var node = Of(empty, "po:50");
+        Assert.Equal("V-50", node.WpKey);   // numer wirtualny – węzeł bez kodu P1S
+        Assert.True(StructureEdits.CanEdit(node, StructureEdits.Wp));
+        Assert.Equal("V-52", Of(empty, "E2").WpKey);
+
+        var structure = ProjectService.Structure(Saved(), Inputs(), [Wp("V-50", "V-50")], [Budget("V-50", "100", bac: "1000")],
+            costs: new Dictionary<string, decimal> { ["E1"] = 10m, ["E2"] = 5m });
+        var virtualRow = Of(structure, "po:50");
+        Assert.Equal(("V-50", 1000m), (virtualRow.Wp, virtualRow.Bac));
+        // Poddrzewo pod WP: bez braku „bez WP”, bez kolejnego WP, koszt elementów do WP przodka.
+        var e1 = Of(structure, "E1");
+        Assert.Equal("V-50", e1.InheritedWp);
+        Assert.False(StructureEdits.CanEdit(e1, StructureEdits.Wp));
+        Assert.Null(e1.Gap);
+        Assert.Contains(structure.CostTargets!, t => t.WbsElement == "E1" && t.Wp == "V-50");
+        Assert.Contains(structure.CostTargets!, t => t.WbsElement == "E2" && t.Wp == "V-50");
+        Assert.Equal(15m, virtualRow.Acwp);
+
+        // WP zapisany pod WP przodka (sprzed reguły) – brak do poprawy.
+        var nested = ProjectService.Structure(Saved(), Inputs(), [Wp("V-50", "V-50"), Wp("AC-CAB.6.38", "WP-1")], []);
+        Assert.Contains("WP pod WP V-50", Of(nested, "E1").Gap);
+        // Numer wirtualny w zakresie programu („WP i CAM” – walidacja).
+        Assert.Equal("V-52", ObjectivesMapping.Scope(Saved(), Inputs()).RootOf("V-52"));
+        Assert.Null(ObjectivesMapping.Scope(Saved(), Inputs()).RootOf("V-999"));
     }
 
     [Fact]
@@ -213,6 +254,12 @@ public sealed class StructureTests
         var (added, _) = StructureEdits.WpCam(wpCam, "AC-CAB.6.38.07", new Dictionary<string, string?> { [StructureEdits.Wp] = "true", [StructureEdits.Cam] = "e123456" });
         Assert.Equal(2, added.Count);
         Assert.Equal(("AC-CAB.6.38.07", "AC-CAB.6.38.07", "e123456"), (added[1]["Element P1S"], added[1]["WP"], added[1]["CAM"]));
+
+        // CAM rodzaju kosztu (CAM Materials) – w „WP i CAM”, zaznacza WP; edycja jak CAM.
+        var (kindCam, _) = StructureEdits.WpCam(wpCam, "AC-CAB.6.38.07", new Dictionary<string, string?> { [StructureEdits.CamMaterials] = "e7" });
+        Assert.Equal(("AC-CAB.6.38.07", "e7", null), (kindCam[1]["WP"], kindCam[1][ProjectDictionaries.CamMaterialsColumn], kindCam[1]["CAM"]));
+        Assert.Equal("e7", Of(ProjectService.Structure(Objectives(), Inputs(), kindCam, []), "p1s:AC-CAB.6.38.07").CamMaterials);
+        Assert.Equal(("ETC OTHER", "CAM Hours"), (StructureEdits.DictionaryColumn(StructureEdits.OtherEtc), StructureEdits.DictionaryColumn(StructureEdits.CamHours)));
 
         // Zmiana CAM – dotychczasowy kod WP zostaje.
         var (changed, none) = StructureEdits.WpCam(wpCam, "xyz-1", new Dictionary<string, string?> { [StructureEdits.Cam] = "e123456" });
@@ -340,11 +387,12 @@ public sealed class StructureTests
 
     /// <summary>Wskaźniki EVM wiersza WP: godziny i koszty z produkcji, ACTUALS i budżetu; ETC z produkcji albo wpisane; ETC Cost ze stawki MPK.</summary>
     /// <summary>
-    /// Estymacja CAM na strukturze (ProjectService.WithCamEstimates): wymagany WP (z CAM-em, niezakończony) – kolor statusu, brak i szkic żółte
-    /// dopiero po terminie cyklu; WP bez CAM albo zakończony – tylko opis zapisanej estymacji, bez koloru; wiersz bez WP – bez zmian.
+    /// Estymacja CAM na strukturze (ProjectService.WithCamEstimates): wymagany WP (z CAM-em, niezakończony) – zielony, gdy każda część
+    /// wysłana albo zatwierdzona, inaczej czerwony; cykl zamknięty (Zamknięcie okresu albo przebieg zakończony) – bez koloru; WP bez CAM
+    /// albo zakończony – tylko opis zapisanej estymacji; wiersz bez WP – bez zmian.
     /// </summary>
     [Fact]
-    public void Cam_estimates_color_work_package_rows_by_status_and_deadline()
+    public void Cam_estimates_color_work_package_rows_red_until_every_part_is_sent()
     {
         var built = StructureBuilder.Build(Objectives(), Inputs().P1s, [Wp("AC-CAB.6.38.07", "WP-1")], []);
         var template = Of(built, "p1s:AC-CAB.6.38.07") with { Status = "w toku" };
@@ -358,16 +406,27 @@ public sealed class StructureTests
             Item("F", CamStatuses.Approved)];
         var cycle = new CamCycle("2026-10", new DateOnly(2026, 10, 30));
 
-        var before = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 10, 25));
-        var after = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 11, 2));
+        var open = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 11, 2));
+        var closed = ProjectService.WithCamEstimates(structure, cycle, saved, new DateOnly(2026, 11, 2), closed: true);
 
         static string Tones(ProjectStructure s) => string.Join(" ", s.Rows.Select(r => r.CamTone ?? "-"));
-        Assert.Equal("- ok info crit - - - -", Tones(before));            // przed terminem: szkic i brak bez koloru
-        Assert.Equal("- ok info crit warn warn - -", Tones(after));       // po terminie – żółte
-        Assert.Equal("Zatwierdzona 2026-10-21 · cykl 2026-10", before.Rows[1].CamEstimate);            // WP bez względu na wielkość liter
-        Assert.Equal(("Brak – po terminie · cykl 2026-10", "Zatwierdzona 2026-10-21 (niewymagana)"), (after.Rows[5].CamEstimate, after.Rows[6].CamEstimate));
-        Assert.Null(after.Rows[7].CamEstimate);                                                          // WP bez CAM, bez estymacji
-        Assert.Same(plain, after.Rows[0]);
+        Assert.Equal("- ok ok crit crit crit - -", Tones(open));             // wysłana i zatwierdzona – zielone; zwrócona, szkic, brak – czerwone
+        Assert.Equal("- - - - - - - -", Tones(closed));                        // cykl zamknięty – bez kolorów
+        Assert.Equal("Zatwierdzona 2026-10-21 · cykl 2026-10", open.Rows[1].CamEstimate);             // WP bez względu na wielkość liter
+        Assert.Equal(("Brak – po terminie · cykl 2026-10", "Zatwierdzona 2026-10-21 (niewymagana)"), (open.Rows[5].CamEstimate, open.Rows[6].CamEstimate));
+        Assert.Null(open.Rows[7].CamEstimate);                                                          // WP bez CAM, bez estymacji
+        Assert.Same(plain, open.Rows[0]);
+
+        // Estymacja dzielona (CAM Materials innego CAM-a): czerwony, dopóki każdy CAM nie wyśle swojej części; opis – stan każdej części.
+        var split = new ProjectStructure([WpRow("A") with { CamMaterials = "0577" }], built.Summary);
+        string Name(string cam) => cam == "0577" ? "Ewa Nowak" : cam;
+        var oneApproved = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved)], new DateOnly(2026, 10, 25), name: Name).Rows[0];
+        Assert.Equal(("crit", "Brakuje 1 z 2 · cykl 2026-10 · 0412 (godziny, narzut materiałowy, inne koszty, daty): Zatwierdzona 2026-10-21; Ewa Nowak (materiały): Brak estymacji"),
+            (oneApproved.CamTone, oneApproved.CamEstimate));
+        var both = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved), Item("A", CamStatuses.Sent) with { Cam = "0577" }],
+            new DateOnly(2026, 11, 2)).Rows[0];
+        Assert.Equal("ok", both.CamTone);
+        Assert.StartsWith("Komplet · cykl 2026-10", both.CamEstimate);
     }
 
     [Fact]
@@ -382,7 +441,7 @@ public sealed class StructureTests
         DictRow[] schedule =
         [
             Row(("WP", "WP-1"), ("BAC HOURS", "100"), ("BAC", "10000"), ("Baseline Start", "2026-10-05"), ("Baseline Koniec", "2026-10-16"),
-                ("Forecast Koniec", "2026-11-30")),
+                ("Forecast Koniec", "2026-11-30"), ("ETC OTHER", "300"), ("ETC MATERIAL OVERHEAD", "250")),
             Row(("WP", "WP-2"), ("BAC HOURS", "1"), ("ETC HOURS", "8"), ("ETC MATERIAL", "50")),
         ];
         var production = new ProductionData(new Dictionary<string, ProductionValues>
@@ -397,7 +456,7 @@ public sealed class StructureTests
         var rates = new EtcRates(new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["W30"] = 150m }, 2026, "PLN", 1, 4m, null);
         var structure = StructureBuilder.Build(Objectives(), Inputs().P1s, wpCam, schedule, costs, production, new DateOnly(2026, 10, 11),
             labor: new Dictionary<string, decimal> { ["4D06WP000001"] = 600m }, material: new Dictionary<string, decimal> { ["4D06WP000001"] = 200m },
-            rates: rates);
+            rates: rates, materialOverhead: new Dictionary<string, decimal> { ["4D06WP000001"] = 30m });
 
         var wp1 = Of(structure, "p1s:AC-CAB.6.38.07");
         Assert.Equal((100m, 50m, 50m, 50m), (wp1.OpsBacHours, wp1.EvHours, wp1.AcHours, wp1.PvHours));   // TECH 60+40, BCWP 30+20, CATS 40+10; BCWS 100 × 5/10
@@ -405,26 +464,28 @@ public sealed class StructureTests
         // Materiały vAPD w USD przeliczone na walutę projektu (PLN, kurs 4): wartość 400 → 1600, fee 40 → 160, dostarczone 100 → 400.
         Assert.Equal((1600m, 160m, 400m, 1200m, 25m, 5, 2, 2027),
             (wp1.MaterialValue, wp1.MaterialFee, wp1.ActualMaterial, wp1.MaterialEtc, wp1.PercentDelivered, wp1.Parts, wp1.PartsDelivered, wp1.NextDeliveryYear));
-        // ETC Cost: 30 h × 150 PLN + 1200 PLN (300 USD × 4) = 5700; BCWS / BCWP z BAC Cost 10 000 × 0,5.
-        Assert.Equal((5700m, 5000m, 5000m), (wp1.EtcCost, wp1.PvCost, wp1.EvCost));
+        // ETC Cost: 30 h × 150 PLN + 1200 PLN (300 USD × 4) + ETC MATERIAL OVERHEAD 250 + ETC OTHER 300 = 6250; BCWS / BCWP z BAC Cost 10 000 × 0,5.
+        Assert.Equal((6250m, 5000m, 5000m, 300m, 250m), (wp1.EtcCost, wp1.PvCost, wp1.EvCost, wp1.OtherEtc, wp1.MaterialOverheadEtc));
+        Assert.Equal(6250m + wp1.Acwp, wp1.Eac);
         Assert.Equal(("2026-11-30", "w toku", "W30"), (wp1.ForecastFinish, wp1.Status, wp1.Mpk));
         Assert.False(wp1.EtcHoursManual);
         // ETC z produkcji po planowanym roku (R) i plan zleceń (DATA_PLAN) – suma poddrzewa WP (101 i 102).
         Assert.Equal([(2026, 25m), (2027, 5m)], wp1.ProductionEtcByYear!.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)));
         Assert.Equal(("2026-09-01", "2027-02-01"), (wp1.PlanStart, wp1.PlanFinish));
 
-        // WP-2: ETC wpisane (8 h, 50 PLN – waluta projektu), bez MPK – ETC Cost pusty i brak „WP bez MPK”; ACWP węzła: Labor 600, Material 200, Other 100.
+        // WP-2: ETC wpisane (8 h, 50 PLN – waluta projektu), bez MPK – ETC Cost pusty i brak „WP bez MPK”; ACWP węzła: Labor 600, Material 200,
+        // Materials Overhead 30, Other 70.
         var wp2Row = Of(structure, "4D06WP000001");   // węzeł nakładki z kodem AC-CAB.6.38.01 – WP-2 w wierszu węzła
         Assert.Equal((8m, 50m, true, true), (wp2Row.EtcHours, wp2Row.MaterialEtc, wp2Row.EtcHoursManual, wp2Row.MaterialEtcManual));
         Assert.Null(wp2Row.EtcCost);
         Assert.Contains("WP bez MPK", wp2Row.Gap);
         var node = Of(structure, "4D06WP000001");
-        Assert.Equal((900m, 600m, 200m, 100m), (node.Acwp, node.AcwpLabor, node.AcwpMaterial, node.AcwpOther));
+        Assert.Equal((900m, 600m, 200m, 30m, 70m), (node.Acwp, node.AcwpLabor, node.AcwpMaterial, node.AcwpMaterialOverhead, node.AcwpOther));
         Assert.Null(node.Eac);   // WP-2 bez ETC Cost
 
         // Wskaźniki kosztowe z wartości wiersza.
         var row = wp1 with { Acwp = 4000m };
-        Assert.Equal((0m, 1000m, 1m, 1.25m, 9700m, 300m, 40m), (row.Sv, row.Cv, row.Spi, row.Cpi, row.Eac, row.Vac, row.PercentSpent));
+        Assert.Equal((0m, 1000m, 1m, 1.25m, 10250m, -250m, 40m), (row.Sv, row.Cv, row.Spi, row.Cpi, row.Eac, row.Vac, row.PercentSpent));   // EAC 4000 + ETC Cost 6250
     }
 
     [Fact]
@@ -767,5 +828,25 @@ public sealed class StructureTests
         Assert.NotNull(tree.Find(group.Key));
         Assert.Equal(current.Nodes.Count + 3, tree.Nodes.Count);
         Assert.Equal(0, ProjectService.AddNew(tree, imported).Added);
+    }
+
+    [Fact]
+    public void Same_p1s_code_as_ancestor_is_one_wp_marked_only_in_the_topmost_row()
+    {
+        // 4D06WP.RA i jego pierwsze dziecko 4D06WP.01 mają ten sam Legacy WBS AC-CAB.6.38 (jak w Excelu PO).
+        var structure = ProjectService.Structure(Objectives(), Inputs(), [Wp("AC-CAB.6.38", "AC-CAB.6.38")], []);
+        var parent = Of(structure, "4D06WP.RA");
+        var child = Of(structure, "4D06WP.01");
+        Assert.Equal(("AC-CAB.6.38", (string?)null), (parent.Wp, parent.SameCodeAs));
+        Assert.Equal(((string?)null, "AC-CAB.6.38", parent.Name), (child.Wp, child.InheritedWp, child.SameCodeAs));
+        Assert.Empty(child.Wps);
+        Assert.DoesNotContain("WP pod WP", child.Gap ?? "");
+        Assert.Equal(["AC-CAB.6.38"], structure.Rows.Where(r => r.Wp is not null).Select(r => r.Wp));
+        Assert.False(StructureEdits.CanHaveWp(child));
+
+        // Bez WP w węźle nadrzędnym – dziecko z jego kodem też nie dostaje własnego WP (podpowiedź: zaznacz w nadrzędnym).
+        var empty = ProjectService.Structure(Objectives(), Inputs(), [], []);
+        Assert.True(StructureEdits.CanHaveWp(Of(empty, "4D06WP.RA")));
+        Assert.StartsWith("Ten sam kod P1S (AC-CAB.6.38) co węzeł nadrzędny", StructureEdits.WpBlocked(Of(empty, "4D06WP.01")));
     }
 }

@@ -13,7 +13,10 @@ Słowniki, kreator projektu), `docs/zrodla-danych.md` (struktura P1S).
 
 - **Źródłem prawdy jest baza PZL-EV** (MS SQL, schemat `dict`). Edycja w aplikacji: tabela / formularz
   z polami typowanymi (data, liczba, wybór z listy); klucze WBS i numery zawsze jako tekst.
-- **Tabela słownika jak arkusz Excela** (ekran Słowniki i zakładka Słowniki projektu – ta sama tabela):
+- **Tabela słownika jak arkusz Excela** (ekran Słowniki i zakładki Słowniki programu / Konfiguracja – ta sama tabela; ekrany
+  webowe: `app/web/src/screens/dictionaries`, sprawdzanie wpisu w komórce i zapis – C# przez mostek `Dictionaries.*`,
+  reguły walidacji tylko w C#; Insert / Ctrl+Enter – nowy wiersz, Ctrl+H – historia wiersza, Ctrl+S – zapis; „Wczytaj z
+  Excela”, „Dodaj z HR”, „Uzupełnij z ACTUALS” i „Odśwież” – po zapisaniu albo odrzuceniu zmian słownika):
   pisanie zastępuje zawartość komórki, Enter / Tab – następna komórka, Esc – cofnięcie; zaznaczanie komórek,
   Ctrl+C / Ctrl+V – kopiowanie i wklejanie bloku (od bieżącej komórki, brakujące wiersze dopisywane), Delete –
   wyczyszczenie zaznaczonych, Ctrl+D – wypełnienie w dół. Kolumna z listą wartości – lista z możliwością wpisania;
@@ -62,7 +65,7 @@ Słowniki, kreator projektu), `docs/zrodla-danych.md` (struktura P1S).
 | Kalendarz okresów | okres (`RRRR-MM`); tygodnie okresu (numer, od – do); oznaczenie tygodnia zamykającego okres | tydzień | przebieg: okres i czy zamyka okres (P0); nazwy plików |
 | Stawki wydziałów | `MPK` (miejsce powstawania kosztów), `Department` (opis MPK, opcjonalny), `Year`, `Labor Rate`, `Overhead` (opcjonalny) | `MPK` + `Year` | łączenie źródeł – godziny na koszt (P3) |
 | Kursy walut | waluta, `Od` – `Do` (`Do` puste – bezterminowo), `Kurs` (do PLN: ile PLN za jednostkę), `Kurs CAS` (projekty CAS – rozdz. 6.1); wiersz ma Kurs albo Kurs CAS; okresy jednej waluty się nie nakładają (migracja 045 – wcześniej okres RRRR-MM); dane startowe 046 – przybliżone kursy USD 2024-01 … 2026-10 do zastąpienia kursami finansów | waluta + `Od` | Kurs – przeliczenia walut w strukturze projektu (kurs obowiązujący w dniu stanu), P3, P8; Kurs CAS – koszty projektów CAS |
-| Cost Category | numer elementu kosztowego → Opis, Obszar, Cost Category, Rozliczeniowy, Rodzaj kosztu (Hours / Materials / Other, puste – Other: podział ACWP na ACWP Hours / ACWP Materials / ACWP Other w strukturze projektu, suma = ACWP; migracja 038 – wstępnie wg Cost Category zawierającego „labor” / „material”; 040 – konta materiałowe 0051105550 PZL Mat Consump, 0051102550 PZL Mat Comsump-SAC, 0051103550 IC Profit Mat-SAC jako Materials), Grupa narzutowa CAS (wybór z „Grup narzutowych CAS” – zapisany identyfikator grupy) (rozdz. 6) | numer elementu kosztowego | walidacja (P2), łączenie źródeł (P3), raport kosztów CES |
+| Cost Category | numer elementu kosztowego → Opis, Obszar, Cost Category, Rozliczeniowy, Rodzaj kosztu (Hours / Materials / Materials Overhead / Other, puste – Other: podział ACWP na ACWP Hours / ACWP Materials / ACWP Materials Overhead / ACWP Other w strukturze projektu, suma = ACWP; migracja 038 – wstępnie wg Cost Category zawierającego „labor” / „material”; 040 – konta materiałowe 0051105550 PZL Mat Consump, 0051102550 PZL Mat Comsump-SAC, 0051103550 IC Profit Mat-SAC jako Materials), Grupa narzutowa CAS (wybór z „Grup narzutowych CAS” – zapisany identyfikator grupy) (rozdz. 6) | numer elementu kosztowego | walidacja (P2), łączenie źródeł (P3), raport kosztów CES |
 | Kategorie narzutu CAS | kategoria → `Kolejność` kolumny w raporcie, `Rodzaj` (Koszt – TOTAL COST, FCCOM – TOTAL FCCOM), opis (rozdz. 6.1) | kategoria | raport kosztów CES, formuły, wskaźniki |
 | Grupy narzutowe CAS | grupa narzutowa elementu kosztowego → opis (rozdz. 6.1) | grupa | raport kosztów CES, formuły, Cost Category |
 | Formuły narzutów CAS | grupa + kategoria → formuła z klocków; wiersz = kategoria naliczana w grupie; bez pozycji na liście ekranu Słowniki – edycja tylko w oknie „Formuły narzutów” (rozdz. 6.1) | grupa + kategoria | raport kosztów CES |
@@ -82,8 +85,9 @@ Słowniki – szablony (kafelki etapów) i reguły walidacji (edytor SQL z teste
 i walidacja przy zapisie; `docs/funkcjonalnosc.md`, rozdz. 2). Słowniki „Kontrole przebiegu” (047) i „Reguły uzgodnień” (049) –
 usunięte migracją 051 (reguły SQL, F5.7).
 
-Na ekranie Słowniki przycisk **„Struktura P1S (PZLPROD)”** otwiera drzewo `LOG.WBS` (Z_KAT_ZBIORCZA → Z_KATEGORIA →
-Z_OPIS → PROJORG → elementy) z wyszukiwarką – tylko do odczytu, to nie jest słownik (`docs/zrodla-danych.md`, rozdz. 5.3).
+Na ekranie Słowniki przycisk **„Struktura P1S (PZLPROD)”** otwiera widok `/dictionaries/p1s`: drzewo `LOG.WBS` (Z_KAT_ZBIORCZA → Z_KATEGORIA →
+Z_OPIS → PROJORG → elementy; nieaktywne i usunięte wyszarzone) z wyszukiwarką (od 2 znaków, kod albo nazwa, do 200 trafień)
+i „Odśwież” – tylko do odczytu (mostek `P1s.Get` / `P1s.Search`, `MasterData/Services/P1sApi`), to nie jest słownik (`docs/zrodla-danych.md`, rozdz. 5.3).
 
 ---
 
@@ -91,13 +95,13 @@ Z_OPIS → PROJORG → elementy) z wyszukiwarką – tylko do odczytu, to nie je
 
 | Słownik | Zawartość | Klucz |
 |---|---|---|
-| WP i CAM | element P1S projektu → WP, CAM, Cost Category (kategoria ze słownika „Kategorie WBS” projektu), MPK (lista MPK ze słownika „Stawki wydziałów” – stawka ETC Cost); powiązanie z nakładką przez `Legacy WBS` (`docs/performance-objectives.md`, rozdz. 4.1) | element P1S |
-| Harmonogram i budżet | WP → `BAC HOURS` (godziny), `BAC MATERIAL` (koszt materiałów), `BAC` (budżet kosztowy WP – kwota), Baseline Start, Baseline Koniec (RRRR-MM-DD; w plikach Excel rozpoznawane też nagłówki „Planowany Start/Koniec”) – baseline projektu; Actual Start, Actual Koniec – daty rzeczywiste WP nadpisujące daty z raportu produkcyjnego (puste – data z produkcji; `docs/performance-objectives.md`, rozdz. 4.2); Forecast Start, Forecast Koniec – prognoza; ETC HOURS, ETC MATERIAL – godziny i materiały do poniesienia nadpisujące wartości z produkcji (puste – z produkcji; zatwierdzenie estymacji w module CAM zapisuje tu sumę lat oraz Forecast Start / Koniec); kwoty (`BAC MATERIAL`, `BAC`, `ETC MATERIAL`) – w walucie projektu, `Waluta` – kod waluty projektu zapisywany automatycznie przy zmianie kwot (puste – waluta projektu; kwoty bez zmian – waluta wiersza zostaje; zmiana kwoty w wierszu w innej walucie – pozostałe kwoty wiersza przeliczone kursem bieżącym z „Kursy walut”, a bez kursu wiersz zostaje w swojej walucie); kod z trzech wielkich liter, inaczej ERROR | WP |
+| WP i CAM | element P1S projektu → WP, CAM, Cost Category (kategoria ze słownika „Kategorie WBS” projektu), MPK (lista MPK ze słownika „Stawki wydziałów” – stawka ETC Cost), CAM Hours, CAM Materials, CAM Materials Overhead, CAM Other – CAM estymujący dany rodzaj kosztu WP („Rodzaj kosztu” Hours / Materials / Materials Overhead / Other jak w Cost Category; lista osób; puste – CAM; spoza słownika Osoby – WARNING); estymacja dzielona – każdy CAM estymuje i jest powiadamiany o swoich rodzajach, CAM główny także o datach (`docs/funkcjonalnosc.md`, F11); powiązanie z nakładką przez `Legacy WBS` (`docs/performance-objectives.md`, rozdz. 4.1) | element P1S |
+| Harmonogram i budżet | WP → `BAC HOURS` (godziny), `BAC MATERIAL` (koszt materiałów), `BAC` (budżet kosztowy WP – kwota), Baseline Start, Baseline Koniec (RRRR-MM-DD; w plikach Excel rozpoznawane też nagłówki „Planowany Start/Koniec”) – baseline projektu; Actual Start, Actual Koniec – daty rzeczywiste WP nadpisujące daty z raportu produkcyjnego (puste – data z produkcji; `docs/performance-objectives.md`, rozdz. 4.2); Forecast Start, Forecast Koniec – prognoza; ETC HOURS, ETC MATERIAL – godziny i materiały do poniesienia nadpisujące wartości z produkcji (puste – z produkcji; zatwierdzenie estymacji w module CAM zapisuje tu sumę lat oraz Forecast Start / Koniec); ETC MATERIAL OVERHEAD – narzut materiałowy do poniesienia, ETC OTHER – inne koszty do poniesienia (bez wartości z produkcji; część ETC Cost i EAC; ujemne – ERROR); kwoty (`BAC MATERIAL`, `BAC`, `ETC MATERIAL`, `ETC MATERIAL OVERHEAD`, `ETC OTHER`) – w walucie projektu, `Waluta` – kod waluty projektu zapisywany automatycznie przy zmianie kwot (puste – waluta projektu; kwoty bez zmian – waluta wiersza zostaje; zmiana kwoty w wierszu w innej walucie – pozostałe kwoty wiersza przeliczone kursem bieżącym z „Kursy walut”, a bez kursu wiersz zostaje w swojej walucie); kod z trzech wielkich liter, inaczej ERROR | WP |
 | Kategorie WBS | kategorie elementów WBS indywidualne dla projektu: `Cost Category` (np. Production, Programs), `Opis` – lista wyboru kolumny Cost Category w strukturze projektu i w „WP i CAM”; raport po kategoriach (wiele elementów WBS w jednej kategorii); inne niż globalny słownik Cost Category (numer elementu kosztowego) – **opcjonalny** | Cost Category |
 | Cost Category – zmiany w projekcie | zmiany i uzupełnienia słownika globalnego Cost Category dla projektu (rozdz. 6) | numer elementu kosztowego |
 | Wykluczenia | elementy pomijane na późniejszym etapie analizy: kombinacja `Cost Element`, `WBS Element`, `Partner object` (co najmniej jedno z trzech) + wymagany opis (rozdz. 7) – **opcjonalny** | kombinacja trzech pól |
-| Źródła danych | definicje źródeł (Administracja) importowane dla projektu – „Importuj źródła projektu” importuje tylko ich pliki: `Definicja źródła` (lista aktywnych definicji), `Opis`; definicja nieistniejąca albo nieaktywna – WARNING – **opcjonalny** | Definicja źródła |
-| Parametry projektu | `Parametr`, `Wartość`, `Opis`; parametr `Pole kwoty ACTUALS` – **zestaw walutowy ACTUALS** (kwota i jej kolumna waluty) dla ACWP struktury, raportu kosztów, ETC Cost i przebiegu: `ValueObjCrcy` (Object Currency / Value in Obj. Crcy), `ValueRepCur` (Report currency / Val.in rep.cur.) – waluta transakcji (Value TranCurr) nie jest zestawem (kwoty w różnych walutach się nie sumują – decyzja finansów); ustawiany w kreatorze projektu (krok 1), zmiana – zakładka Konfiguracja; waluta projektu – kod z kolumny waluty zestawu w danych ACTUALS projektu (kilka kodów – ostrzeżenie, kwoty w różnych walutach się nie sumują); inna wartość – ERROR; brak wiersza – `ValueObjCrcy`; parametr `Przebieg` – szablon przebiegu programu (ekran Przebiegi; lista aktywnych szablonów z etapami), ustawiany w kreatorze (krok 1 – domyślnie szablon domyślny dla typu), zmiana – zakładka Konfiguracja; brak wiersza albo szablon nieaktywny – szablon domyślny dla typu programu (`docs/pipeline-fazy.md`, rozdz. 4.1) – **opcjonalny** | Parametr |
+| Źródła danych | definicje źródeł (Administracja) importowane dla projektu – „Importuj źródła projektu” importuje tylko ich pliki: `Definicja źródła` (lista aktywnych definicji), `Opis`; definicja nieistniejąca albo nieaktywna – WARNING – **opcjonalny** w słowniku, ale **wymagany do przebiegu** (etap Weryfikacja programu: co najmniej jedno źródło, każde – aktywna definicja z prefiksem; `docs/pipeline-fazy.md`, rozdz. 4.1) | Definicja źródła |
+| Parametry projektu | `Parametr`, `Wartość`, `Opis`; parametr `Pole kwoty ACTUALS` – **zestaw walutowy ACTUALS** (kwota i jej kolumna waluty) dla ACWP struktury, raportu kosztów, ETC Cost i przebiegu: `ValueObjCrcy` (Object Currency / Value in Obj. Crcy), `ValueRepCur` (Report currency / Val.in rep.cur.) – waluta transakcji (Value TranCurr) nie jest zestawem (kwoty w różnych walutach się nie sumują – decyzja finansów); ustawiany w kreatorze projektu (krok 1), zmiana – zakładka Konfiguracja; waluta projektu – kod z kolumny waluty zestawu w danych ACTUALS projektu (kilka kodów – ostrzeżenie, kwoty w różnych walutach się nie sumują); inna wartość – ERROR; brak wiersza – `ValueObjCrcy` (struktura, raporty), ale przebieg wymaga ustawionego parametru (etap Weryfikacja programu – brak wiersza: ERROR, przebieg odrzucony); parametr `Przebieg` – szablon przebiegu programu (ekran Przebiegi; lista aktywnych szablonów z etapami), ustawiany w kreatorze (krok 1 – domyślnie szablon domyślny dla typu), zmiana – zakładka Konfiguracja; brak wiersza albo szablon nieaktywny – szablon domyślny dla typu programu (`docs/pipeline-fazy.md`, rozdz. 4.1) – **opcjonalny**; w tabeli lista „Wartość” zależy od „Parametr” (`DictColumn.LookupBy`, pozycje pod kluczem `DictColumn.DependentKey`): pole kwoty – tylko zestawy walutowe, Przebieg – tylko szablony przebiegów, inny parametr – wpis tekstem | Parametr |
 
 - Słowniki projektu powstają w kreatorze projektu z plików Excel (szablon z elementami projektu – jeden
   plik z arkuszami albo osobne pliki / CSV) i są dalej utrzymywane w aplikacji (`docs/funkcjonalnosc.md`, F01, F03):
@@ -106,7 +110,7 @@ Z_OPIS → PROJORG → elementy) z wyszukiwarką – tylko do odczytu, to nie je
   w komórkach jak na ekranie Słowniki (dodaj / zmień / usuń wiersz, „Zapisz” z walidacją, „Odrzuć zmiany”, filtr)
   oraz pobranie i wczytanie z Excela z podglądem różnic (Cost Category w arkuszu „WP i CAM” – lista kategorii projektu
   w arkuszu „Listy”). „WP i CAM” oraz „Harmonogram i budżet” zmienia się też
-  w komórkach tabeli w zakładce Struktura – to te same słowniki (zapis od razu po zatwierdzeniu wiersza, z tą samą
+  w komórkach tabeli w zakładce Struktura – to te same słowniki (zapis przyciskiem „Zapisz strukturę”, z tą samą
   walidacją i historią; `docs/performance-objectives.md`, rozdz. 4.2).
 - Harmonogram i budżet mogą się zmieniać w trakcie projektu – każda zmiana jest w historii, a przebieg liczy
   na stanie z chwili przypięcia.
@@ -116,8 +120,8 @@ Z_OPIS → PROJORG → elementy) z wyszukiwarką – tylko do odczytu, to nie je
 ## 4. Typ projektu a słowniki
 
 Wszystkie typy projektów przechodzą ten sam przebieg (`docs/pipeline-fazy.md`). Typ wyznacza zestaw słowników
-pobieranych do przebiegu; czego przebieg wymaga, sprawdzają reguły walidacji etapów przebiegu (szablon programu), a nie kontrola
-przed startem:
+pobieranych do przebiegu; przed startem etap Weryfikacja programu sprawdza tylko źródła danych i zestaw walutowy ACTUALS,
+a czego przebieg wymaga dalej, sprawdzają reguły walidacji etapów przebiegu (szablon programu):
 
 | Typ | Słowniki projektu używane | Słowniki szczególne | Waluta wyniku | Wynik dodatkowy |
 |---|---|---|---|---|
@@ -151,6 +155,7 @@ Kontekst biznesowy typów – `readme.md`.
 |---|---|
 | element P1S należy do projektu (kod P1S elementu nakładki – `Legacy WBS` – albo pod nim, także w `LOG.WBS`) i nie należy do innego projektu | ERROR |
 | jeden WP na element P1S | ERROR |
+| klucz „Element P1S” węzła bez kodu P1S (węzeł wirtualny, element CES bez `Legacy WBS`) – numer wirtualny `V-{NodeId}` węzła nakładki; jeden WP na ścieżce drzewa – WP pod WP przodka to brak w strukturze (`docs/performance-objectives.md`, rozdz. 4.1) | – / brak |
 | WP bez CAM – zapis dozwolony (najpierw wskazuje się WP, CAM uzupełnia się później); w strukturze brak „WP bez CAM” | WARNING |
 | CAM wybierany z listy osób; przy wczytaniu z Excela CAM spoza listy osób | – / WARNING |
 | Cost Category spoza słownika „Kategorie WBS” projektu (sprawdzane, gdy słownik ma pozycje) | WARNING |
@@ -269,7 +274,9 @@ po Cost Elementach dla lat 2025–2026).
   Program nie zawiera reguł podstaw – dane startowe (migracja 034) odwzorowują formuły arkusza finansów, np. MFG labor:
   MFG OH = (Base + MFG Fringe) × wskaźnik MFG OH; Direct Materials: GS = Material Handling × wskaźnik GS,
   G&A = (Material Handling + GS) × wskaźnik G&A (suche koszty – bez kosztu bazowego).
-- **Okno „Formuły narzutów”** (ekran Słowniki, przycisk przy słownikach kategorii, grup i wskaźników): macierz – wiersze to
+- **Widok „Formuły narzutów CAS”** (ekran Słowniki, przycisk przy słownikach kategorii, grup i wskaźników; trasa
+  `/dictionaries/formulas`, mostek `CasFormulas.Get` / `Check` / `Save` – `MasterData/Services/CasFormulasApi`; reguły formuł
+  tylko w C#: `CasFormula`, `CasFormulaDraft`, `CasBurden`): macierz – wiersze to
   grupy, kolumny to kategorie; zaznaczone pole = kategoria naliczana w grupie, podpowiedź pokazuje formułę. Kliknięcie pola
   otwiera **edytor formuły z klocków**: paleta (operatory, koszt, narzuty kategorii, wskaźniki kategorii), formuła z klocków
   z kursorem wstawiania – klocek wstawia się kliknięciem albo przeciągnięciem, klocki formuły można przestawiać
@@ -277,7 +284,8 @@ po Cost Elementach dla lat 2025–2026).
   składnikami, nawiasy, klocek narzutu własnej kategorii niedozwolony). Pole puste (kategoria nienaliczana) otwiera
   edytor z pustą formułą – przycisk „Koszt × wskaźnik kategorii” wstawia formułę podstawową; „Kategoria nienaliczana
   w grupie” odznacza pole. Zmiany macierzy zapisuje „Zapisz” (historia
-  wersji; zapętlenie formuł w grupie – pole czerwone, zapis zablokowany).
+  wersji; zapętlenie formuł w grupie – pole czerwone, zapis zablokowany – sprawdzane ponownie przy zapisie); niezapisane
+  zmiany zostają przy przejściu do innego ekranu (kropka przy przycisku), „Odrzuć zmiany” wraca do wersji z bazy.
 - **Wskaźnik kolumny:** kolumna okresu (`Period MM/RRRR`) – wskaźnik obowiązujący w tym miesiącu; kolumna roku –
   w ostatnim miesiącu roku z danymi (bieżący rok – do ostatniego okresu danych). Projekt z kosztami z kilku lat ma
   blok na każdy rok, każdy z wskaźnikami swojego roku. Wskaźnik zmieniony w trakcie roku albo brak wskaźnika
@@ -294,7 +302,7 @@ po Cost Elementach dla lat 2025–2026).
   kolumna Kurs CAS – kurs zakupu waluty) obowiązującym w okresie kosztu (okresy 13–16 – grudzień), potem narzuty. Brak
   kursu CAS dla któregokolwiek okresu z kosztem – błąd z listą okresów (raport się nie tworzy, ACWP pusty). Narzuty
   w raporcie i w koszcie projektu liczy ta sama usługa (`CasCosts`, `CasBurden`): **ACWP projektu CAS = TOTAL COST**
-  (koszt + kategorie rodzaju Koszt, bez kategorii FCCOM), podział ACWP Hours / Materials / Other według rodzaju kosztu cost elementu
+  (koszt + kategorie rodzaju Koszt, bez kategorii FCCOM), podział ACWP Hours / Materials / Materials Overhead / Other według rodzaju kosztu cost elementu
   (narzut idzie za kosztem, od którego jest liczony); przebieg tygodniowy projektu CAS – na kosztach po narzutach
   (`docs/pipeline-fazy.md`, rozdz. 4.1). Dane – procedura `REP_ProjectCasCosts` (migracja 045). ETC, EAC i budżet
   projektu CAS z narzutami i kursem CAS – osobne zadanie (`tasks/F4.7-cas-etc-eac-z-narzutami.md`).

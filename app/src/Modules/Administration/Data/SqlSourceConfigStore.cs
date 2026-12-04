@@ -64,13 +64,19 @@ public sealed class SqlSourceConfigStore(SqlDatabase db, IClock clock, ICurrentU
     }
 
     public string? DeleteDefinition(long definitionId, int version) =>
-        db.InTransaction((connection, transaction) =>
-        {
-            var closed = connection.Execute(
-                $"UPDATE {_definitions} SET SupersededAt = @now, SupersededBy = @user WHERE DefinitionId = @definitionId AND Version = @version AND SupersededAt IS NULL",
-                new { now = clock.Now, user = user.Account, definitionId, version }, transaction);
-            return closed == 1 ? null : "Definicję zmieniono albo usunięto w międzyczasie – odśwież dane.";
-        });
+        Close(_definitions, "DefinitionId", definitionId, version) ? null : "Definicję zmieniono albo usunięto w międzyczasie – odśwież dane.";
+
+    public string? DeleteParser(long parserId, int version) =>
+        Close(_parsers, "ParserId", parserId, version) ? null : "Parser zmieniono albo usunięto w międzyczasie – odśwież dane.";
+
+    public string? DeleteLocation(long locationId, int version) =>
+        Close(_locations, "LocationId", locationId, version) ? null : "Lokalizację zmieniono albo usunięto w międzyczasie – odśwież dane.";
+
+    /// <summary>Usunięcie: zamyka bieżącą wersję o podanym numerze bez następnej; false – zmieniona albo usunięta w międzyczasie.</summary>
+    private bool Close(string table, string idColumn, long id, int version) =>
+        db.InTransaction((connection, transaction) => connection.Execute(
+            $"UPDATE {table} SET SupersededAt = @now, SupersededBy = @user WHERE {idColumn} = @id AND Version = @version AND SupersededAt IS NULL",
+            new { now = clock.Now, user = user.Account, id, version }, transaction) == 1);
 
     public IReadOnlyList<ParserRow> Parsers() =>
         QueryParsers($"SELECT {SqlParserRow.Columns} FROM {_parsers} WHERE SupersededAt IS NULL ORDER BY Code", null);

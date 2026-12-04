@@ -517,7 +517,9 @@ public sealed partial class CasCostReportTests : IDisposable
         var service = new ProjectService(store, new SqlDictionaryStore(database.Sql, services.Clock, services.User, [.. GlobalDictionaries.Tables, .. ProjectDictionaries.Tables]),
             app.Journal, new ProjectFolders(Path.Combine(_folder, "Projekty")), null);
         var tree = new PoTree();
-        tree.AddElement(null, "2DI473", "PAF2", null);
+        var root = tree.AddElement(null, "2DI473", "PAF2", null);
+        foreach (var element in new[] { "2DI473001001", "2DI473001002" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(store.Create("PAF", "PAF", ProjectTypes.Cas, tree).Success);
         var dictionaries = new DictionaryService(new SqlDictionaryStore(database.Sql, services.Clock, services.User, [.. GlobalDictionaries.Tables, .. ProjectDictionaries.Tables]), app.Journal);
         var groupSpec = GlobalDictionaries.Get(GlobalDictionaries.CasBurdenGroups);
@@ -637,7 +639,9 @@ public sealed partial class CasCostReportTests : IDisposable
         var service = new ProjectService(store, new SqlDictionaryStore(database.Sql, services.Clock, services.User, [.. GlobalDictionaries.Tables, .. ProjectDictionaries.Tables]),
             app.Journal, new ProjectFolders(Path.Combine(_folder, "Projekty")), null);
         var tree = new PoTree();
-        tree.AddElement(null, "4D05QG", "Test 1", null);
+        var root = tree.AddElement(null, "4D05QG", "Test 1", null);
+        foreach (var element in new[] { "4D05QG000001", "4D05QG000002", "4D05QG000003" })   // migracja 063: koszty programu – elementy struktury
+            tree.AddElement(root.Key, element, element, null);
         Assert.True(store.Create("T1", "Test 1", ProjectTypes.Cas, tree).Success);
 
         // Wskaźniki 2024 – w danych startowych są 2025 i 2026; dopisane w słowniku (pula wybrana po nazwie, zapis – identyfikator).

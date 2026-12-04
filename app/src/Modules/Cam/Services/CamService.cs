@@ -47,11 +47,13 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
     {
         weekly ??= wps.Any(w => w.WeeklyCycle) ? Cycle(true) : null;
         var saved = new[] { monthly, weekly }.OfType<CamCycle>().Select(c => c.Period).Distinct()
-            .SelectMany(c => store.Estimates(c)).ToDictionary(e => (e.Project.ToUpperInvariant(), e.Wp.ToUpperInvariant(), e.Cycle));
+            .SelectMany(c => store.Estimates(c)).ToDictionary(e => (e.Project.ToUpperInvariant(), e.Wp.ToUpperInvariant(), e.Cycle, e.Cam.ToUpperInvariant()));
         return wps.Select(wp =>
             {
                 var cycle = wp.WeeklyCycle ? weekly! : monthly;
-                var estimate = saved.GetValueOrDefault((wp.Project.ToUpperInvariant(), wp.Wp.ToUpperInvariant(), cycle.Period)) ?? Fresh(wp, cycle);
+                var estimate = saved.GetValueOrDefault((wp.Project.ToUpperInvariant(), wp.Wp.ToUpperInvariant(), cycle.Period, wp.Cam.ToUpperInvariant())) is { } stored
+                    ? Complete(wp, stored)
+                    : Fresh(wp, cycle);
                 return new CamWorkItem(wp, estimate, CamEstimates.Checklist(wp, estimate));
             })
             .OrderBy(i => CamStatuses.Order(i.Estimate.Status)).ThenBy(i => i.Wp.Project, StringComparer.OrdinalIgnoreCase)
@@ -62,12 +64,30 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
     private CamEstimate Fresh(CamWorkPackage wp, CamCycle cycle)
     {
         var fresh = CamEstimates.New(wp, cycle.Period, Today);
-        return cycle.Weekly && store.LastApproved(wp.Project, wp.Wp, cycle.Period) is { } last ? CamEstimates.Continue(fresh, last, Today) : fresh;
+        return cycle.Weekly && store.LastApproved(wp.Project, wp.Wp, cycle.Period, wp.Cam) is { } last ? CamEstimates.Continue(fresh, last, Today) : fresh;
     }
 
-    /// <summary>Zapis szkicu (submit false) albo wysyłka do zatwierdzenia (walidacja CamEstimates.Validate); estymacja wysłana lub zatwierdzona – bez zmian.</summary>
+    /// <summary>
+    /// Estymacja do edycji bez wierszy rodzaju części CAM-a (np. szkic sprzed nowego rodzaju kosztu albo zmiana CAM-ów rodzajów) – wiersze
+    /// brakujących rodzajów z propozycji systemu; wysłana i zatwierdzona – bez zmian.
+    /// </summary>
+    private CamEstimate Complete(CamWorkPackage wp, CamEstimate estimate)
+    {
+        if (!CamStatuses.Editable(estimate.Status) || wp.Parts.All(estimate.Has))
+            return estimate;
+        var missing = CamEstimates.New(wp, estimate.Cycle, Today).Lines.Where(l => !estimate.Has(l.Kind));
+        return estimate with { Lines = [.. estimate.Lines.Concat(missing).OrderBy(l => l.Kind).ThenBy(l => l.Year)] };
+    }
+
+    /// <summary>
+    /// Zapis szkicu (submit false) albo wysyłka do zatwierdzenia (walidacja CamEstimates.Validate); estymacja wysłana lub zatwierdzona – bez zmian.
+    /// Część CAM-a: tylko wiersze jego rodzajów kosztu, daty – tylko CAM główny WP.
+    /// </summary>
     public CamOutcome Save(CamWorkPackage wp, CamEstimate estimate, bool submit)
     {
+        estimate = estimate with { Lines = [.. estimate.Lines.Where(l => wp.Has(l.Kind))] };
+        if (!wp.Main)
+            estimate = estimate with { ForecastStart = null, ForecastFinish = null, ActualStart = null, ActualFinish = null };
         if (!CamStatuses.Editable(estimate.Status))
             return new CamOutcome(false, $"Estymacja jest {estimate.Status.ToLowerInvariant()} – edycja zablokowana do decyzji analityka.");
         if (submit && CamEstimates.Validate(wp, estimate) is { Count: > 0 } errors)
@@ -75,7 +95,7 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
         var now = services.Clock.Now;
         var user = services.User.Account;
         var status = submit ? CamStatuses.Sent : CamStatuses.Draft;
-        var previous = estimate.EstimateId is null ? null : store.Estimate(estimate.Project, estimate.Wp, estimate.Cycle);
+        var previous = estimate.EstimateId is null ? null : store.Estimate(estimate.Project, estimate.Wp, estimate.Cycle, estimate.Cam);
         var next = estimate with
         {
             Status = status, Currency = wp.Currency ?? estimate.Currency,
@@ -100,7 +120,8 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
         store.Estimates(cycle.Period).Where(e => e.Status == CamStatuses.Sent).OrderBy(e => e.SubmittedAt).ToList();
 
     /// <summary>
-    /// Zatwierdzenie: „Harmonogram i budżet” programu (ETC HOURS, ETC MATERIAL, Forecast Start / Koniec – ICamWorkPackages.ApplyEstimate),
+    /// Zatwierdzenie: „Harmonogram i budżet” programu (rodzaje kosztu części CAM-a: ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER; daty – część
+    /// CAM-a głównego: Forecast Start / Koniec, Actual Start / Koniec – ICamWorkPackages.ApplyEstimate),
     /// potem status Zatwierdzona i historia; błąd zapisu słownika – estymacja zostaje wysłana. Estymacja zmieniona od wczytania
     /// (np. zwrócona i wysłana ponownie) – odmowa przed zapisem słownika, żeby do struktury nie trafiły nieaktualne wartości.
     /// </summary>
@@ -108,17 +129,25 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
     {
         if (estimate.Status != CamStatuses.Sent)
             return new CamOutcome(false, "Zatwierdzić można tylko estymację wysłaną przez CAM-a.");
-        if (store.Estimate(estimate.Project, estimate.Wp, estimate.Cycle) is not { Status: CamStatuses.Sent } current || current.UpdatedAt != estimate.UpdatedAt)
+        if (store.Estimate(estimate.Project, estimate.Wp, estimate.Cycle, estimate.Cam) is not { Status: CamStatuses.Sent } current || current.UpdatedAt != estimate.UpdatedAt)
             return new CamOutcome(false, $"Estymację WP {estimate.Wp} zmieniono w międzyczasie – odśwież listę i sprawdź ją ponownie.");
         if (packages() is not { } source)
             return new CamOutcome(false, "Moduł Projekty niedostępny – nie można zapisać estymacji w „Harmonogram i budżet”.");
-        var hours = estimate.Total(CamLineKinds.Hours);
-        var material = estimate.Total(CamLineKinds.Material);
+        decimal? Total(char kind) => estimate.Has(kind) ? estimate.Total(kind) : null;
+        var (hours, material, other) = (Total(CamLineKinds.Hours), Total(CamLineKinds.Material), Total(CamLineKinds.Other));
+        var overhead = Total(CamLineKinds.MaterialOverhead);
         if (source.ApplyEstimate(estimate.Project, estimate.Wp, hours, material, estimate.Currency, estimate.ForecastStart, estimate.ForecastFinish,
-                estimate.ActualStart, estimate.ActualFinish) is { } error)
+                estimate.ActualStart, estimate.ActualFinish, other, overhead) is { } error)
             return new CamOutcome(false, $"Nie zatwierdzono – {error}");
+        var applied = new[]
+        {
+            hours is { } h ? $"ETC HOURS {h:0.##}" : null,
+            material is { } m ? $"ETC MATERIAL {m:0.##} {estimate.Currency}" : null,
+            overhead is { } v ? $"ETC MATERIAL OVERHEAD {v:0.##} {estimate.Currency}" : null,
+            other is { } o ? $"ETC OTHER {o:0.##} {estimate.Currency}" : null,
+        }.OfType<string>().ToList();
         return Review(estimate, CamStatuses.Approved, null,
-            $"zatwierdzona – „Harmonogram i budżet”: ETC HOURS {hours:0.##}, ETC MATERIAL {material:0.##} {estimate.Currency}");
+            $"zatwierdzona – „Harmonogram i budżet”: {(applied.Count == 0 ? "daty" : string.Join(", ", applied))}");
     }
 
     /// <summary>Zwrot do CAM-a z wymaganą uwagą analityka (min. CamEstimates.JustificationLength znaków).</summary>
@@ -132,7 +161,7 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
     }
 
     /// <summary>
-    /// Estymacje programu w cyklu (etap przebiegu „Estymacje CAM”): wymagane WP – z CAM-em, niezakończone (bez zapisanej estymacji –
+    /// Estymacje programu w cyklu (etap przebiegu „Estymacje CAM”): wymagane części WP (część na każdego CAM-a – CamParts) – z CAM-em, niezakończone (bez zapisanej estymacji –
     /// Do uzupełnienia, bez wartości) i zapisane estymacje pozostałych WP (Required false).
     /// </summary>
     public CamReview Program(string project, CamCycle cycle) => Review(packages()?.ProjectWorkPackages(project) ?? [], cycle, project);
@@ -202,29 +231,33 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
 
     /// <summary>Decyzja o estymacji z listy przebiegu: estymacja z bazy, a zmieniona od wczytania listy (Version) – odmowa.</summary>
     public CamOutcome Decide(CamReviewItem item, Func<CamEstimate, CamOutcome> decision) =>
-        store.Estimate(item.Project, item.Wp, item.Period) is { } current && item.Version is not null && current.UpdatedAt == item.Version
+        store.Estimate(item.Project, item.Wp, item.Period, item.Cam) is { } current && item.Version is not null && current.UpdatedAt == item.Version
             ? decision(current)
             : new CamOutcome(false, $"Estymację WP {item.Wp} zmieniono w międzyczasie albo jej nie zapisano – odśwież listę i sprawdź ją ponownie.");
 
     private CamReview Review(IReadOnlyList<CamWorkPackage> wps, CamCycle cycle, string? project)
     {
-        var saved = store.Estimates(cycle.Period, project: project).ToDictionary(e => (e.Project.ToUpperInvariant(), e.Wp.ToUpperInvariant()));
+        var saved = store.Estimates(cycle.Period, project: project)
+            .ToDictionary(e => (e.Project.ToUpperInvariant(), e.Wp.ToUpperInvariant(), e.Cam.ToUpperInvariant()));
         var items = new List<CamReviewItem>();
         foreach (var wp in wps)
         {
-            var key = (wp.Project.ToUpperInvariant(), wp.Wp.ToUpperInvariant());
-            items.Add(saved.Remove(key, out var stored) ? Item(stored, wp.Name, !wp.Finished)
+            var key = (wp.Project.ToUpperInvariant(), wp.Wp.ToUpperInvariant(), wp.Cam.ToUpperInvariant());
+            items.Add(saved.Remove(key, out var stored) ? Item(stored, wp.Name, !wp.Finished) with { Part = CamParts.Text(wp.Kinds) }
                 : new CamReviewItem(wp.Project, wp.Wp, cycle.Period, wp.Name, wp.Cam, !wp.Finished, CamStatuses.ToDo, 0, 0, wp.Currency, null, null, null,
-                    null, null, null, null, null));
+                    null, null, null, null, null, CamParts.Text(wp.Kinds)));
         }
         items.AddRange(saved.Values.Select(e => Item(e, e.Wp, false)));
-        return new CamReview(cycle, items.OrderBy(i => i.Project, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Wp, StringComparer.OrdinalIgnoreCase).ToList());
+        return new CamReview(cycle, items.OrderBy(i => i.Project, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Wp, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(i => i.Cam, StringComparer.OrdinalIgnoreCase).ToList());
     }
 
     /// <summary>Pozycja przeglądu z zapisanej estymacji (po decyzji – z wymagalnością i nazwą pozycji z listy).</summary>
     public static CamReviewItem Item(CamEstimate e, string name, bool required) =>
         new(e.Project, e.Wp, e.Cycle, name, e.Cam, required, e.Status, e.Total(CamLineKinds.Hours), e.Total(CamLineKinds.Material), e.Currency,
-            e.ForecastFinish, e.Justification, e.ReviewNote, e.SubmittedAt, e.SubmittedBy, e.ReviewedAt, e.ReviewedBy, e.EstimateId is null ? null : e.UpdatedAt);
+            e.ForecastFinish, e.Justification, e.ReviewNote, e.SubmittedAt, e.SubmittedBy, e.ReviewedAt, e.ReviewedBy, e.EstimateId is null ? null : e.UpdatedAt,
+            CamParts.Text(e.Kinds), e.Has(CamLineKinds.Other) ? e.Total(CamLineKinds.Other) : null,
+            e.Has(CamLineKinds.MaterialOverhead) ? e.Total(CamLineKinds.MaterialOverhead) : null);
 
     /// <summary>Zatwierdzone estymacje cyklu (wszyscy CAM-owie) – do ponownego otwarcia.</summary>
     public IReadOnlyList<CamEstimate> Approved(CamCycle cycle) =>
@@ -248,7 +281,7 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
     public IReadOnlyList<CamEstimateEvent> History(CamEstimate estimate) => estimate.EstimateId is { } id ? store.Events(id) : [];
 
     /// <summary>Ostatnia zatwierdzona estymacja WP z wcześniejszego cyklu (punkt odniesienia w formularzu).</summary>
-    public CamEstimate? LastApproved(CamEstimate estimate) => store.LastApproved(estimate.Project, estimate.Wp, estimate.Cycle);
+    public CamEstimate? LastApproved(CamEstimate estimate) => store.LastApproved(estimate.Project, estimate.Wp, estimate.Cycle, estimate.Cam);
 
     private CamOutcome Review(CamEstimate estimate, string status, string? note, string summary)
     {

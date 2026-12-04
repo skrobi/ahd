@@ -49,7 +49,8 @@ Powiązane: `docs/funkcjonalnosc.md` (F01 – kreator projektu), `docs/zrodla-da
     (elementy o tym samym `WBS element` zachowują identyfikator i historię; węzły wirtualne i ręczne zmiany nie są
     przenoszone). Zapis „Zapisz Performance Objectives” tworzy nowe wersje zmienionych węzłów, „Anuluj” odrzuca zmiany.
     Tabela edytora na ekranie projektu sięga do dołu okna (jak tabela struktury); w kreatorze – stała wysokość;
-  - w tabeli struktury zmienia się nazwę węzła i `Legacy WBS` (zapis od razu, z historią).
+  - w tabeli struktury zmienia się nazwę węzła i `Legacy WBS` – na ekranie
+    webowym (rozdz. 4.2a) nazwa i P1S węzła są częścią zmian drzewa i zapisują się przyciskiem „Zapisz strukturę”.
 - **Element CES należy do co najwyżej jednej nakładki** (jednego projektu) – element z nakładki innego projektu
   jest odrzucany przy wczytaniu i zapisie (ERROR z kodem projektu, który go ma).
 - **Elementy w strukturze:** przenoszenie z poddrzewem (przeciągnięcie na inny węzeł albo na korzeń, zmiana kolejności:
@@ -84,8 +85,19 @@ Powiązane: `docs/funkcjonalnosc.md` (F01 – kreator projektu), `docs/zrodla-da
   jego kod zaczyna się od kodu z kropką (np. `AC-CAB.6.38.01` pod `AC-CAB.6.38`).
 - WP ze słownika „WP i CAM” podpina się pod węzeł nakładki, którego kod P1S obejmuje element (najdłuższy pasujący
   kod; przy kilku węzłach z tym kodem – pod najgłębszy). Węzeł wirtualny ma WP swoich elementów; sumy węzła obejmują jego poddrzewo, każdy WP liczony raz.
-- Element nakładki, pod którym nie ma żadnego WP, jest brakiem w bazie analitycznej (kreator, krok 5).
-- Element CES bez `Legacy WBS` nie ma kodu P1S – kolumna Braki w strukturze;
+- **WP na każdym poziomie, jeden na ścieżce drzewa:** WP (znacznik tak / nie) można zaznaczyć w elemencie P1S, w węźle
+  nakładki z dziećmi i w węźle wirtualnym. WP węzła obejmuje cały węzeł z poddrzewem (budżet kontrolowany na tym poziomie:
+  koszty i godziny węzła i dzieci sumują się do tego WP), więc pod nim nie zaznacza się WP, a nad WP – też nie (WP
+  w poddrzewie). Kluczem WP w słowniku „WP i CAM” (kolumna „Element P1S”) jest kod P1S węzła, a węzeł bez kodu P1S (węzeł
+  wirtualny, element CES bez `Legacy WBS`) ma **numer wirtualny `V-{NodeId}`** (`ObjectivesMapping.WpKeyOf`; NodeId
+  z globalnej sekwencji – unikalny, bez zmiany schematu). **Kod P1S to jeden WP:** węzeł z tym samym kodem P1S co przodek
+  (np. wiersz grupy i jego pierwsze dziecko z tym samym `Legacy WBS` w Excelu PO) nie ma własnego WP – WP z tym kodem
+  pokazuje się tylko w najwyższym wierszu z kodem, niżej – jako WP nadrzędny (↑); zaznaczenie WP w takim wierszu jest
+  zablokowane z podpowiedzią „Ten sam kod P1S … co węzeł nadrzędny …” (`StructureRow.SameCodeAs`). Węzeł jeszcze niezapisany nie ma numeru – WP po „Zapisz
+  strukturę”. Numer wirtualny należy do zakresu projektu (`P1sScope`). Zagnieżdżone WP sprzed tej reguły – brak „WP pod
+  WP … – usuń jeden z nich”.
+- Element nakładki, pod którym i nad którym nie ma żadnego WP, jest brakiem w bazie analitycznej (kreator, krok 5).
+- Element CES bez `Legacy WBS` nie ma kodu P1S (bez godzin z produkcji, WP tylko z numerem wirtualnym) – kolumna Braki w strukturze;
   brak PZLPROD – WARNING z powodem (zakres P1S bez poddrzew `LOG.WBS`).
 
 ### 4.2 Struktura projektu (ekran Projekt)
@@ -106,15 +118,15 @@ i budżetem (`StructureBuilder`).
 
   | Grupa | Kolumny |
   |---|---|
-  | WBS Attributes | WBS Name (drzewo, zamrożona; poziom – wcięcie), Braki, CES Element, Legacy Element (P1S) i Performance Obligation (domyślnie schowane – „+” w nagłówku WBS Name), WP (checkbox), CAM (lista osób), Estymacja CAM (tylko odczyt – status estymacji WP w bieżącym cyklu modułu CAM; kolor wiersza WP: zielony zatwierdzona, niebieski wysłana, czerwony zwrócona, żółty brak albo szkic po terminie cyklu; wymagany WP – z CAM-em, niezakończony), Cost Category (lista kategorii projektu), MPK (lista MPK ze „Stawek wydziałów” – „WP i CAM”) |
+  | WBS Attributes | WBS Name (drzewo, zamrożona; poziom – wcięcie i linie drzewa łączące węzeł z rodzicem; ikona: Σ – węzeł sumujący węzły podrzędne (wirtualny – w kolorze akcentu), paczka i znacznik „WP” z pogrubioną nazwą – WP, wyciszona ikona i nazwa – wiersz wchodzący do WP nadrzędnego, warstwy – element P1S, plik – liść, iskra – nowy element z ACTUALS), Braki, CES Element, Legacy Element (P1S) i Performance Obligation (domyślnie schowane – „+” w nagłówku WBS Name), WP (checkbox), CAM (CAM główny i CAM-owie rodzajów kosztu po przecinku; klik w trybie edycji – okno „CAM WP”: CAM główny, Godziny, Materiały, Narzut materiałowy, Inne koszty – CAM Hours, CAM Materials, CAM Materials Overhead, CAM Other z „WP i CAM”, lista osób, puste – CAM główny; bez osobnych kolumn w tabeli), Estymacja CAM (tylko odczyt – status estymacji WP w bieżącym cyklu modułu CAM; kolor wiersza WP: czerwony – niekompletna (któryś CAM WP nie wysłał swojej części: brak, szkic albo zwrócona), zielony – komplet (każda część wysłana albo zatwierdzona); bez koloru – cykl zamknięty (w przebiegu cyklu zatwierdzone „Zamknięcie okresu” albo przebieg zakończony) albo WP niewymagający estymacji (bez CAM, zakończony); opis – stan części każdego CAM-a; wymagany WP – z CAM-em, niezakończony; `IRunLauncher.CamCycleClosed`), Cost Category (lista kategorii projektu), MPK (lista MPK ze „Stawek wydziałów” – „WP i CAM”) |
   | Baseline (wpisywane) | Baseline Start, Baseline Finish, BAC Hours, BAC Material, BAC Cost (z wyceny) – „Harmonogram i budżet” |
   | Schedule | Actual Start, Actual Finish – data wpisana dla WP w „Harmonogram i budżet” (Actual Start / Actual Koniec), a bez niej z produkcji: start – najwcześniejszy `GSTRI` zleceń, koniec – najpóźniejszy `LTRMI`, gdy wszystkie zlecenia zamknięte (inaczej puste); element wirtualny – `DATA_REAL` operacji; Forecast Start, Forecast Finish (wpisywane); Status (zakończony / w toku / nie rozpoczęty – z dat rzeczywistych) |
   | Operational EV | TECH Hours (AHD: TECH ÷ produktywność IPT + DJK), BCWS Hours (TECH Hours WP rozłożone liniowo na dni robocze pn–pt baseline, stan na dziś), BCWP Hours (TECH_PON ÷ produktywność + DJK), % Complete (BCWP Hours ÷ TECH Hours × 100 – jak EV ÷ BAC raportu S70MR), ACWP Hours (CATS), ETC Hours (wpisane – „ETC HOURS”, a bez nich TECH_DO_PON ÷ produktywność + DJK), EAC Hours (ACWP Hours + ETC Hours), SPI (h), CPI (h) |
   | Materials (vAPD: USD → waluta projektu, kurs bieżący) | Material Value (wszystkie części, bez fee), Material Fee (narzut Z_CLO), Material Delivered (dostarczone / wydane), Material ETC (wpisane – „ETC MATERIAL”, a bez nich Value − Delivered), % Delivered, PN / Delivered (liczba numerów części), Next Delivery (najbliższy rok planowanej dostawy) |
-  | Financial EV | BCWS (BAC Cost × udział dni roboczych baseline), BCWP (BAC Cost × BCWP Hours ÷ TECH Hours, najwyżej BAC Cost), ACWP Hours, ACWP Materials, ACWP Other (rodzaj kosztu Hours / Materials / Other cost elementu w Cost Category; suma = ACWP), ACWP, Actual DLH, Δ DLH vs CATS, SV, CV, SPI, CPI, ETC Cost, EAC (ACWP + ETC Cost), VAC (BAC Cost − EAC), % Spent (ACWP ÷ BAC Cost) |
+  | Financial EV | BCWS (BAC Cost × udział dni roboczych baseline), BCWP (BAC Cost × BCWP Hours ÷ TECH Hours, najwyżej BAC Cost), ACWP Hours, ACWP Materials, ACWP Materials Overhead, ACWP Other (rodzaj kosztu Hours / Materials / Materials Overhead / Other cost elementu w Cost Category; suma = ACWP), ACWP, Actual DLH, Δ DLH vs CATS, SV, CV, SPI, CPI, Material Overhead ETC (wpisywane – „ETC MATERIAL OVERHEAD”: narzut materiałowy do poniesienia), Other ETC (wpisywane – „ETC OTHER”: inne koszty do poniesienia), ETC Cost, EAC (ACWP + ETC Cost), VAC (BAC Cost − EAC), % Spent (ACWP ÷ BAC Cost) |
 
   **ETC Cost** WP = ETC Hours × stawka MPK (Labor Rate × Overhead – brak Overhead: 1; słownik „Stawki wydziałów”, bieżący
-  rok, PLN) × kurs + Material ETC – w walucie projektu: kod z kolumny waluty zestawu walutowego ACTUALS („Parametry
+  rok, PLN) × kurs + Material ETC + Material Overhead ETC + Other ETC – w walucie projektu: kod z kolumny waluty zestawu walutowego ACTUALS („Parametry
   projektu”) w danych projektu (nagłówek ekranu: „Waluta: …”), kursy do PLN ze słownika „Kursy walut” (najnowszy okres nie
   późniejszy niż bieżący). Brak MPK – ETC Cost pusty i brak „WP bez MPK”; brak stawki MPK na rok, kursu albo kilka walut
   w kolumnie waluty zestawu – powód w brakach.
@@ -126,9 +138,8 @@ i budżetem (`StructureBuilder`).
   wpisywane w tabeli struktury (wartość z produkcji – wyszarzona, wyczyszczenie przywraca produkcję).
 
   **Wiersz z własnym WP** pokazuje ten WP: budżet i daty (edytowalne, także gdy pod nim są inne WP), godziny z PZLPROD
-  przypisane do WP oraz PV / EV. Godziny elementu trafiają do najbliższego WP w górę drzewa (własnego albo przodka) – WP
-  zagnieżdżony (np. wydzielenie z własnym CAM) ma swoje godziny, WP nadrzędny („spinający”) – resztę, bez podwójnego
-  liczenia. **Wiersz bez własnego WP** – sumy WP i elementów poddrzewa (każdy element raz; kilka węzłów z tym samym kodem –
+  przypisane do WP oraz PV / EV. Godziny i koszty elementu trafiają do WP w górę drzewa (własnego albo przodka – jeden
+  WP na ścieżce, rozdz. 4.1). **Wiersz bez własnego WP** – sumy WP i elementów poddrzewa (każdy element raz; kilka węzłów z tym samym kodem –
   w najgłębszym).
   **Wydzielenia godzin** (np. malowanie, kontrola, obróbka z jednego elementu P1S): węzeł wirtualny nakładki (edycja
   Performance Objectives – „+ węzeł wirtualny”, albo kolumna Legacy Element w wierszu węzła) z kodem P1S
@@ -151,9 +162,11 @@ i budżetem (`StructureBuilder`).
   źródło ACTUALS struktury i waluta – pierwszy wiersz zakładki Wskaźniki („Status”). Komunikaty (operacja w toku – „Trwa…”,
   wynik zapisu, wczytania, wklejenia) – jedna linia o stałej wysokości pod nagłówkiem projektu (pełna treść w podpowiedzi); pokazanie i ukrycie
   komunikatu nie przesuwa zakładek ani tabeli.
-- **WP** to znacznik elementu P1S (wiersz z kodem P1S), który wskażą finansiści: zaznaczony element jest pakietem pracy
-  i ma mieć koszty i budżet. Kodem nowego WP jest kod elementu P1S (WP zapisany już w słowniku zachowuje swój
-  kod). WP nie jest osobnym poziomem drzewa.
+- **WP** to znacznik wiersza (element P1S, węzeł nakładki, węzeł wirtualny), który wskażą finansiści: zaznaczony wiersz
+  jest pakietem pracy i ma mieć koszty i budżet – z całym poddrzewem (rozdz. 4.1). Kodem nowego WP jest kod P1S wiersza,
+  a bez kodu – numer wirtualny `V-{NodeId}` (WP zapisany już w słowniku zachowuje swój kod). WP nie jest osobnym poziomem
+  drzewa. Pod WP i nad WP znacznika nie można zaznaczyć, w wierszu z kodem P1S przodka – też nie (zaznacza się go w
+  najwyższym wierszu z tym kodem); podpowiedź komórki podaje powód (`StructureEdits.WpBlocked`).
 - **CAM** wybiera się z listy osób z wyszukiwaniem po fragmencie USRID albo imienia i nazwiska (słownik Osoby wczytywany
   z HR – `docs/slowniki.md`, rozdz. 2; ta sama lista co w tabeli słownika): zapisywany jest USRID, wyświetlane imię
   i nazwisko. CAM zapisany spoza słownika jest na liście pod swoją wartością.
@@ -172,13 +185,16 @@ i budżetem (`StructureBuilder`).
   projektu i bez cost elementów oznaczonych „Rozliczeniowy” w słowniku Cost Category (słownik efektywny projektu,
   bez względu na klasę obiektu partnera); procedura `REP_ProjectCostsByElement`, `docs/model-danych.md`,
   migracje 016–017, 043). Projekt CAS – ACWP to koszt PLN z ACTUALS po narzutach CAS (TOTAL COST), w walucie projektu
-  kursem CAS okresu kosztu; ACWP Hours / Materials / Other – według rodzaju kosztu cost elementu z jego narzutami;
+  kursem CAS okresu kosztu; ACWP Hours / Materials / Materials Overhead / Other – według rodzaju kosztu cost elementu z jego narzutami;
   brak kursu CAS – ACWP pusty z błędem (`docs/slowniki.md`, rozdz. 6.1). Bez oznaczenia cost elementów rozliczeniowych element WBS rozliczany co miesiąc ma ACWP 0. Koszt elementu CES trafia
-  do WP na kodzie P1S jego węzła, a bez niego – do jedynego WP pod węzłem. Brak WP („koszt bez WP”) albo kilka WP pod
+  do WP jego węzła (kod P1S albo numer wirtualny), a bez niego – do WP przodka, a bez niego – do jedynego WP pod węzłem. Brak WP („koszt bez WP”) albo kilka WP pod
   węzłem („koszt niejednoznaczny” – reguła rozdziału to O45) – koszt bez przypisania, w kolumnie Braki. Wiersz węzła
-  pokazuje koszt elementów CES swojego poddrzewa, wiersz elementu P1S – koszt przypisany do WP poddrzewa. Koszt
-  elementu CES projektu, którego nie ma w nakładce – „spoza nakładki”. Kafelki ACWP i „Koszt bez WP” w zakładce
-  Wskaźniki. Koszty są czytane przy otwarciu projektu i „Odśwież P1S i koszty” (nie po każdym zapisie wiersza).
+  pokazuje koszt elementów CES swojego poddrzewa, wiersz elementu P1S – koszt przypisany do WP poddrzewa. **Do programu
+  należą tylko wiersze ACTUALS elementów CES struktury** (WBS element węzła; wiersz bez WBS elementu – jego Project
+  definition; migracja 063) – Project definition zapisany w węźle nie wybiera danych, więc program może łączyć kilka
+  projektów CES pod węzłami wirtualnymi. PSP spoza struktury nie liczy się do programu (ACWP, raporty, przebieg) – edycja
+  struktury pokazuje go jako nowy element do decyzji. Kafelki ACWP i „Koszt bez WP” w zakładce
+  Wskaźniki. Koszty są czytane przy pierwszym otwarciu projektu w sesji aplikacji, na „Odśwież” i po zakończonym przebiegu (nie po każdym zapisie wiersza ani przy przejściu między zakładkami – rozdz. 4.2a).
   **Z kiedy są dane** – w statusie zakładki Wskaźniki (pierwszy wiersz): „Dane RABIT z … · import … · sprawdzone …” – data raportu w RABIT
   (modyfikacja pliku ACTUALS), data importu i ostatniego pobrania z RABIT; podpowiedź – każdy plik osobno. Ponowne
   pobranie raportu z tą samą treścią (import „pominięty” / „duplikat”) nie zmienia danych, ale przesuwa datę „dane z” na
@@ -244,6 +260,77 @@ i budżetem (`StructureBuilder`).
   z budżetem lub datami wymaga potwierdzenia (usuwa harmonogram WP).
 
 ---
+
+### 4.2a Struktura na ekranie webowym
+
+Zakładka **Struktura** ekranu programu (ekran webowy, `docs/architektura.md`, rozdz. 5.4) to ta sama tabela-drzewo
+(wiersze, kolumny w grupach, edycja komórek i reguły jak w rozdz. 4.2) z edycją drzewa nakładki w tej samej tabeli –
+bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, grupy kolumn, filtr) i TanStack Virtual
+(tylko widoczne wiersze); `app/web/src/screens/projects/structure/`.
+
+- **Dane** – `Projects.GetStructure {code, refresh}` (`StructureApi`, `StructureSession` – odczyt słowników, kosztów
+  i P1S, pamiętany do zapisu albo „Odśwież P1S i koszty”): wiersze z listą kolumn edytowalnych w wierszu,
+  kolumny i grupy, listy CAM / Cost Category / MPK, węzły nakładki.
+- **Jedna sesja programu** – zakładki Wskaźniki (`Projects.GetOverview {code, refresh}`) i Struktura korzystają z tej samej
+  sesji struktury (`StructureApi.Session`): koszty ACTUALS, produkcja PZLPROD i struktura są czytane raz przy pierwszym
+  otwarciu programu; przejście między zakładkami i powrót z menu nie czytają ich ponownie („Stan z …” w zakładce Wskaźniki –
+  chwila odczytu). Ponowny odczyt: „Odśwież” w nagłówku programu, „Odśwież P1S i koszty” w Strukturze, zakończony przebieg
+  programu (sesja oznaczona jako nieaktualna), import źródeł z ekranu programu. Struktura P1S (`LOG.WBS`) – raz na sesję
+  aplikacji, ponownie tylko na „Odśwież”. Koszty ACTUALS (baza PZL_EV) czytane równolegle z odczytami PZLPROD (P1S,
+  produkcja); czasy kroków – log `Program <kod>: przegląd / struktura (ekran webowy) …`.
+- **Komórki czekają lokalnie do „Zapisz strukturę”** – zmiana WP, CAM, budżetu, dat… nie wywołuje zapisu ani
+  przeliczenia tabeli (wcześniej każdy klik zapisywał i budował strukturę od nowa). Zmieniona komórka – żółta z paskiem;
+  jedna pozycja na komórkę (powrót do wartości z bazy ją usuwa); zmiany przeżywają przełączanie zakładek (jak wersja
+  robocza drzewa). „Zapisz strukturę” wysyła wszystkie komórki jedną paczką (`Projects.SaveStructureCells` – reguły
+  i zapis `ProjectService.SaveStructureEdits`, jedno przeliczenie tabeli), potem zmiany drzewa; komórki odrzucone przez
+  serwer zostają w zmianach z powodem w podpowiedzi. Jeden WP na ścieżce także w zmianach niezapisanych: WP nie zaznaczy
+  się pod / nad WP zaznaczonym przed zapisem (`model.ts`, `wpConflict`); WP pod odznaczonym, jeszcze niezapisanym WP –
+  po zapisie. „Wczytaj strukturę z Excela” i „Importuj źródła” wymagają zapisania albo odrzucenia komórek. Edycja: dwuklik, F2, Enter albo pisanie;
+  listy z wyszukiwaniem (CAM, kategoria, MPK); WP – spacja albo klik (odznaczenie WP z budżetem – potwierdzenie);
+  zaznaczenie zakresu (Shift, mysz), Ctrl+C / Ctrl+V (TSV – z Excela), Ctrl+D (wypełnij w dół), Delete (wyczyść);
+  stan komórki (niezapisana / zapisywanie / błąd z powodem w podpowiedzi).
+- **Drzewo zapisuje się przyciskiem „Zapisz strukturę”** (`Projects.ValidateObjectives` w trakcie edycji,
+  `Projects.SaveObjectives` – `ObjectivesApi`, zapis jak „Zapisz Performance Objectives”; konflikt wersji – komunikat
+  z „Wczytaj aktualną”). Polecenia: przeciągnięcie wiersza za uchwyt ⋮⋮ (górna część wiersza – przed, dolna – za,
+  środek – do węzła; linia / podświetlenie celu), węzeł wirtualny, element CES, grupuj (Ctrl+G), przenieś do… (Ctrl+M,
+  okno z wyszukiwaniem węzła), wyżej / niżej (Alt+↑/↓), poziom wyżej (Alt+Shift+←), usuń węzeł (Ctrl+Delete – elementy
+  poziom wyżej), cofnij / ponów (Ctrl+Z / Ctrl+Y – zmiany drzewa i komórek w wersji roboczej). Zmienione węzły – kropka przy nazwie;
+  „Odrzuć” – powrót do zapisanej struktury i komórek z bazy.
+- **Podgląd i tryb edycji.** Zakładka otwiera się w podglądzie: przeglądanie, wyszukiwanie, kopiowanie, rozwijanie,
+  „Pobierz do Excela”, kolumny, „?” i „Zmiany ACWP” (dwuklik w kolumnie ACWP / PPM); komórki, wklejanie, przeciąganie
+  i polecenia drzewa są wyłączone (komunikat „Podgląd – zmiany wprowadza się w trybie edycji”). „Edytuj strukturę” włącza
+  tryb edycji (pamiętany per program przy przełączaniu zakładek; niezapisane zmiany drzewa – zawsze edycja): pasek
+  „Zakończ edycję”, Cofnij / Ponów, „Dodaj” (węzeł wirtualny, element CES, wszystkie nowe z ACTUALS), „Excel”, „Importuj
+  źródła”. „Zakończ edycję” przy niezapisanych zmianach (drzewa albo komórek) pyta: zapisz / odrzuć / zostań.
+- **Menu prawego przycisku (PPM)** zastępuje przyciski poleceń drzewa (skróty zostają; także klawisz menu / Shift+F10):
+  zaznacz / odznacz WP, zmień nazwę (F2), nowy węzeł wirtualny obok (Insert) / wewnątrz, nowy element CES, grupuj
+  (Ctrl+G), przenieś do… (Ctrl+M), wyżej / niżej (Alt+↑/↓), na początek / na koniec (Alt+Home / Alt+End), poziom wyżej
+  (Alt+Shift+←), usuń węzeł (Ctrl+Delete), kopiuj, „Zmiany ACWP” (kolumny ACWP), rozwiń / zwiń wszystko; polecenia
+  działają na zaznaczonych wierszach. Upuszczenie pod ostatnim wierszem (strefa w trakcie przeciągania) – najwyższy
+  poziom, na koniec. Esc – odznacz zakres. W trybie edycji element CES węzła niewirtualnego zmienia się w komórce (drzewo
+  robocze; duplikat w nakładce – odrzucony). Nowy węzeł / grupa – od razu edycja nazwy.
+- **Nowe elementy PSP z ACTUALS** (tryb edycji): elementy z ACTUALS spoza struktury każdego programu, z tym samym Project
+  definition (z danych ACTUALS) co elementy struktury programu – np. `4D075E000002` obok `4D075E000001`
+  (`IProjectStore.NewElements`, `StructureApi.Candidates`, `StructureView.Candidates`). Miejsce propozycji: pod najgłębszym
+  węzłem niewirtualnym, od którego elementu z kropką zaczyna się kod; bez niego – węzeł z elementem = Project definition,
+  a bez niego obok najpłytszego elementu z tym Project definition (pod jego rodzicem). Do czasu dodania nie liczą się do
+  kosztów programu – wiersze „nowy” (kreskowane tło, ACWP i godziny) pod węzłem. Propozycją jest każdy taki element
+  z wierszem ACTUALS – także tylko z kontem rozliczeniowym albo wykluczonym (np. `4D075D.01` z samym 41011001 Sales Billed);
+  ACWP i godziny propozycji – jak koszty programu, bez kont rozliczeniowych i wykluczeń (wtedy 0).
+  PPM „Dodaj do struktury” / „Dodaj wszystkie nowe pod …” / „Dodaj wszystkie nowe z ACTUALS” albo „Dodaj” → „Wszystkie
+  nowe z ACTUALS” dodaje je do drzewa roboczego jako elementy CES (nazwa = element, do zmiany) – bez ponownego wczytania
+  Excela; zapis – „Zapisz strukturę”.
+- **Excel, import źródeł, „Zmiany ACWP”** – metody mostka; okna plików, logowania i „Zmiany ACWP” otwiera C# (frontend nie
+  dotyka plików): `Projects.ExportStructure` (pobierz – też w podglądzie), `Projects.ReadStructureFile` → podsumowanie
+  (nowe WP, CAM, kategorie, budżet, uwagi) z tokenem → `Projects.ApplyStructureFile` (zapis jak komórki),
+  `Projects.ReadObjectivesFile` (`add` – „Dołóż elementy z Excela”, `replace` – „Wczytaj Excel – podmiana” z potwierdzeniem:
+  zwraca drzewo do wersji roboczej, zapis – „Zapisz strukturę”), „Wyczyść nakładkę” (wersja robocza, potwierdzenie),
+  `Projects.ImportSources`, `Projects.AcwpScope` (dwuklik w ACWP / ACWP Hours / Materials / Materials Overhead / Other – ekran „Zmiany ACWP”, `/projects/<kod>/acwp`).
+- **Ustawienia użytkownika – per program:** zwinięte grupy kolumn, szerokości i ukryte kolumny zapamiętywane dla użytkownika
+  i programu (`structure.layout.<program>` – `{ hidden, collapsedGroups, widths }`; plik ustawień w profilu Windows), wczytywane
+  przy każdym otwarciu struktury programu. Program bez własnego układu – ostatnio wybrany w dowolnym programie
+  (`structure.hiddenColumns`, `structure.collapsedGroups`, `structure.widths`), potem domyślny (ukryta Performance Obligation).
+  Limit ustawień ekranu – 200 (`CommonBridgeMethods.MaxSettings`).
 
 ## 5. Układ Excela
 

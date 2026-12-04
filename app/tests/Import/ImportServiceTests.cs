@@ -103,6 +103,70 @@ public sealed class ImportServiceTests : IDisposable
         Assert.Equal(FileDecisions.Skipped, Assert.Single(second.Files).Decision);
     }
 
+    /// <summary>
+    /// Wymuszony import jednego pliku (Import RABIT, „Pobierz” przy pliku): plik bez zmian metadanych (ten sam rozmiar i data),
+    /// ale z inną treścią – pełny import go pomija, wymuszony pobiera i zapisuje nową wersję; inne pliki lokalizacji nietknięte.
+    /// Treść identyczna z zapisaną – duplikat (wersja pliku jedna na treść); brak pliku – błąd importu.
+    /// </summary>
+    [SqlFact]
+    public void Forced_file_import_reads_an_unchanged_file_again_and_only_that_file()
+    {
+        Use();
+        var path = CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+        CopySample(ImportFolder, "ACTUALS_CES_01.csv");
+        _import.Run();
+        var modified = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(path, File.ReadAllText(path).Replace("4 800,00;USD", "4 900,00;USD"));   // ta sama długość
+        File.SetLastWriteTimeUtc(path, modified);
+
+        Assert.Equal(FileDecisions.Skipped, _import.Run().Files.Single(f => f.FileName == "ACTUALS_PAF_01.csv").Decision);
+        var forced = _import.RunFile("Do_importu", "actuals_paf_01.csv");
+        var again = _import.RunFile("Do_importu", "ACTUALS_PAF_01.csv");
+        var missing = _import.RunFile("Do_importu", "BRAK.csv");
+
+        var file = Assert.Single(forced.Files);
+        Assert.Equal(("ACTUALS_PAF_01.csv", FileDecisions.Imported), (file.FileName, file.Decision));
+        Assert.Equal(FileDecisions.Duplicate, Assert.Single(again.Files).Decision);
+        Assert.Empty(missing.Files);
+        Assert.Contains(missing.Issues, i => i.Message.Contains("BRAK.csv"));
+        Assert.Contains(_app.Journal.Recent(10), e => e.Message.Contains("wymuszony import pliku"));
+    }
+
+    /// <summary>
+    /// Ostatnie dane w bazie i „Usuń” (ekran Import RABIT): najnowsza wersja każdego pliku; usunięcie wersji z danymi
+    /// kanonicznymi i zestawieniem ACTUALS – odczyty biorą poprzednią wersję, plik wraca przy kolejnym imporcie; nie w trakcie importu.
+    /// </summary>
+    [SqlFact]
+    public void Deleted_file_version_leaves_database_and_is_imported_again()
+    {
+        Use();
+        var path = CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+        _import.Run();
+        var first = _store.LatestFiles(10).Single(f => f.FileName == "ACTUALS_PAF_01.csv");
+        File.AppendAllText(path, "2DI473;2DI473001003;51105550;x;x;PLN;1,00;PLN;1,00;USD;0,25;0,000;;;;;;;;2026;2026-03-31;3;\r\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        _import.Run();
+
+        var latest = _store.LatestFiles(10);
+        var second = Assert.Single(latest);   // jedna wersja na plik – najnowsza
+        Assert.NotEqual(first.Id, second.Id);
+        var other = _services.App(_root, _database!.Sql);   // import u innej osoby
+        using (other.Locks.TryAcquire(ImportService.LockName, out _))
+            Assert.StartsWith("Nie usunięto – trwa import", _import.DeleteFile(second.Id));
+
+        Assert.Null(_import.DeleteFile(second.Id));
+
+        Assert.Null(_store.File(second.Id));
+        Assert.Empty(Canonical(second.Id));
+        using var connection = _database.Sql.Open();
+        Assert.Equal(0, Dapper.SqlMapper.ExecuteScalar<int>(connection, $"SELECT COUNT(*) FROM {_database.Sql.Table(DbTables.ActualsBalance)} WHERE FileId = @id", new { id = second.Id }));
+        Assert.Equal(first.Id, _store.LatestFiles(10).Single(f => f.FileName == "ACTUALS_PAF_01.csv").Id);   // poprzednia wersja
+        Assert.Contains(_app.Journal.Recent(10), e => e.Message.StartsWith("Usunięto dane pliku") && e.Message.Contains("/ ACTUALS_PAF_01.csv (wersja #"));
+        Assert.StartsWith("Nie usunięto", _import.DeleteFile(second.Id));
+        var again = _import.Run().Files.Single(f => f.FileName == "ACTUALS_PAF_01.csv");
+        Assert.Equal(FileDecisions.Imported, again.Decision);   // bez zmian w pliku – wraca, bo jego wersji nie ma w bazie
+    }
+
     [SqlFact]
     public void Same_content_under_another_name_is_a_duplicate()
     {
@@ -116,6 +180,35 @@ public sealed class ImportServiceTests : IDisposable
         var duplicate = run.Files.Single(f => f.FileName == "ACTUALS_PAF_02.csv");
         Assert.Equal(FileDecisions.Duplicate, duplicate.Decision);
         Assert.Contains("ACTUALS_PAF_01.csv", duplicate.Description);
+    }
+
+    /// <summary>
+    /// Import RABIT – kompletny zestaw każdego źródła: dwa pliki ACTUALS_PAF, pierwszy zapisany, w drugim błąd wartości – pierwszy wycofany
+    /// (decyzja „wycofany”, wersja usunięta z bazy, wraca przy kolejnym imporcie); plik innego źródła (ACTUALS_CES) zostaje.
+    /// </summary>
+    [SqlFact]
+    public void Rabit_import_withdraws_files_of_a_source_whose_set_has_an_error()
+    {
+        Use();
+        var good = CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+        File.WriteAllText(Path.Combine(ImportFolder, "ACTUALS_PAF_02.csv"), File.ReadAllText(good).Replace("1 254,51", "abc"));
+        File.WriteAllText(Path.Combine(ImportFolder, "ACTUALS_CES_01.csv"), File.ReadAllText(good).Replace("2DI473001001", "2DI473001099"));
+
+        var run = _import.Run();
+
+        Assert.Equal([("ACTUALS_CES_01.csv", FileDecisions.Imported), ("ACTUALS_PAF_01.csv", FileDecisions.Withdrawn), ("ACTUALS_PAF_02.csv", FileDecisions.Error)],
+            run.Files.OrderBy(f => f.FileName).Select(f => (f.FileName, f.Decision)));
+        Assert.Equal("zakończony z błędami – wycofane źródła niekompletne", _store.Batches(1).Single().Status);
+        Assert.Contains(run.Issues, i => i.Level == CheckLevel.Error && i.Message.StartsWith("Wycofano 1 zapisanych plików") && i.Message.Contains("(źródła: ACTUALS_PAF)"));
+        var seen = _store.Seen(run.BatchId);
+        Assert.Null(_store.FindByHash(seen.Single(f => f.FileName == "ACTUALS_PAF_01.csv").Sha256!));
+        Assert.NotNull(_store.FindByHash(seen.Single(f => f.FileName == "ACTUALS_CES_01.csv").Sha256!));
+
+        // Poprawiony drugi plik – kolejny import zapisuje cały zestaw źródła (wycofany plik nie jest pomijany).
+        File.WriteAllText(Path.Combine(ImportFolder, "ACTUALS_PAF_02.csv"), File.ReadAllText(good).Replace("2DI473001001", "2DI473001098"));
+        var again = _import.Run();
+        Assert.Equal(FileDecisions.Imported, again.Files.Single(f => f.FileName == "ACTUALS_PAF_01.csv").Decision);
+        Assert.Equal(FileDecisions.Imported, again.Files.Single(f => f.FileName == "ACTUALS_PAF_02.csv").Decision);
     }
 
     [SqlFact]

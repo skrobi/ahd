@@ -6,7 +6,7 @@ using PzlEv.Shared.Utils.Data.Sql;
 
 namespace PzlEv.Modules.Cam.Data;
 
-/// <summary>Estymacje CAM na MS SQL (migracja 056) – Dapper; cykl z dict.Calendar (wiersze globalne, bieżące wersje).</summary>
+/// <summary>Estymacje CAM na MS SQL (migracje 056, 062 – estymacja WP w cyklu osobno dla każdego CAM-a) – Dapper; cykl z dict.Calendar (wiersze globalne, bieżące wersje).</summary>
 public sealed class SqlCamStore(SqlDatabase db) : ICamStore
 {
     private string EstimateTable => db.Table("cam.Estimate");
@@ -50,20 +50,21 @@ public sealed class SqlCamStore(SqlDatabase db) : ICamStore
         return WithLines(connection, headers);
     }
 
-    public CamEstimate? Estimate(string project, string wp, string cycle)
-    {
-        using var connection = db.Open();
-        var header = connection.QuerySingleOrDefault<Row>($"SELECT {Columns} FROM {EstimateTable} WHERE Project = @project AND Wp = @wp AND Cycle = @cycle",
-            new { project, wp, cycle });
-        return header is null ? null : WithLines(connection, [header]).Single();
-    }
-
-    public CamEstimate? LastApproved(string project, string wp, string beforeCycle)
+    public CamEstimate? Estimate(string project, string wp, string cycle, string? cam = null)
     {
         using var connection = db.Open();
         var header = connection.QueryFirstOrDefault<Row>(
-            $"SELECT TOP (1) {Columns} FROM {EstimateTable} WHERE Project = @project AND Wp = @wp AND Cycle <> @beforeCycle AND Status = @status ORDER BY ReviewedAt DESC",
-            new { project, wp, beforeCycle, status = CamStatuses.Approved });
+            $"SELECT TOP (1) {Columns} FROM {EstimateTable} WHERE Project = @project AND Wp = @wp AND Cycle = @cycle AND (@cam IS NULL OR Cam = @cam) ORDER BY EstimateId",
+            new { project, wp, cycle, cam });
+        return header is null ? null : WithLines(connection, [header]).Single();
+    }
+
+    public CamEstimate? LastApproved(string project, string wp, string beforeCycle, string? cam = null)
+    {
+        using var connection = db.Open();
+        var header = connection.QueryFirstOrDefault<Row>(
+            $"SELECT TOP (1) {Columns} FROM {EstimateTable} WHERE Project = @project AND Wp = @wp AND Cycle <> @beforeCycle AND Status = @status AND (@cam IS NULL OR Cam = @cam) ORDER BY ReviewedAt DESC",
+            new { project, wp, beforeCycle, status = CamStatuses.Approved, cam });
         return header is null ? null : WithLines(connection, [header]).Single();
     }
 
@@ -107,7 +108,7 @@ public sealed class SqlCamStore(SqlDatabase db) : ICamStore
             long id;
             if (estimate.EstimateId is null)
             {
-                if (connection.ExecuteScalar<int>($"SELECT COUNT(*) FROM {EstimateTable} WITH (UPDLOCK, HOLDLOCK) WHERE Project = @Project AND Wp = @Wp AND Cycle = @Cycle",
+                if (connection.ExecuteScalar<int>($"SELECT COUNT(*) FROM {EstimateTable} WITH (UPDLOCK, HOLDLOCK) WHERE Project = @Project AND Wp = @Wp AND Cycle = @Cycle AND Cam = @Cam",
                         args, transaction) > 0)
                     throw new CamConflictException($"Estymację WP {estimate.Wp} w cyklu {estimate.Cycle} zapisał w międzyczasie ktoś inny – odśwież.");
                 id = connection.ExecuteScalar<long>(

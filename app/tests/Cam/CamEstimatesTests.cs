@@ -22,6 +22,64 @@ public sealed class CamEstimatesTests
             undelivered ?? new Dictionary<int, decimal>(), rates ?? new Dictionary<int, decimal> { [2026] = 152, [2027] = 158 }, toPln, toUsd, null,
             etcByYear, planStart, planFinish);
 
+    /// <summary>
+    /// Estymacja dzielona (CAM per rodzaj kosztu): części WP z „WP i CAM” (CAM Hours / Materials / Other, puste – CAM główny); część CAM-a ma
+    /// tylko swoje rodzaje kosztu, daty – CAM główny; EAC części – bieżące ETC pozostałych rodzajów; wiadomość opisuje część.
+    /// </summary>
+    [Fact]
+    public void Split_estimate_gives_each_cam_own_cost_kinds_and_dates_only_to_main_cam()
+    {
+        static IEnumerable<(string, string?, bool)> Parts(string? main, string? hours, string? materials, string? other) =>
+            CamParts.Split(main, hours, materials, other).Select(p => (p.Cam, CamParts.Text(p.Kinds), p.Main));
+        Assert.Equal([("0412", (string?)null, true)], Parts("0412", null, "0412", " "));                       // jeden CAM – cały WP
+        Assert.Equal([("0412", "godziny, narzut materiałowy, inne koszty", true), ("0577", "materiały", false)], Parts("0412", null, "0577", null));
+        Assert.Equal([("0412", "narzut materiałowy", true), ("A", "godziny", false), ("B", "materiały", false), ("C", "inne koszty", false)], Parts("0412", "A", "B", "C"));
+        Assert.Equal([("0577", "godziny", false)], Parts(null, "0577", null, null));                            // bez CAM-a głównego – tylko rodzaj z CAM-em
+        Assert.Equal([("0412", (string?)null, true)], Parts("0412", "0412", "0412", "0412"));
+        // Narzut materiałowy (CAM Materials Overhead) – osobny rodzaj kosztu.
+        Assert.Equal([("0412", "godziny, materiały, inne koszty", true), ("0700", "narzut materiałowy", false)],
+            CamParts.Split("0412", null, null, null, "0700").Select(p => (p.Cam, CamParts.Text(p.Kinds), p.Main)));
+        var overhead = Wp() with { Cam = "0700", Kinds = [CamParts.MaterialOverhead], Main = false, MaterialOverheadEtc = 400, OtherEtc = 1000 };
+        var overheadEstimate = CamEstimates.New(overhead, "2026-10", Today);
+        Assert.Equal(400m, overheadEstimate.Total(CamLineKinds.MaterialOverhead));                              // propozycja – ETC MATERIAL OVERHEAD rozłożone
+        Assert.All(overheadEstimate.Lines, l => Assert.Equal(CamLineKinds.MaterialOverhead, l.Kind));
+        Assert.Equal(["Narzut materiałowy"], CamEstimates.Checklist(overhead, overheadEstimate).Select(c => c.Item));
+        Assert.Contains("narzut materiałowy 400", CamEstimates.Describe(overheadEstimate, null));
+        var overheadSummary = CamEstimates.Summary(overhead, overheadEstimate);
+        // EAC: poniesione + robocizna z ETC Cost (bez materiałów, narzutu i innych) + bieżące materiały + narzut części + bieżące inne.
+        Assert.Equal((400m, overhead.Acwp + (529970m - 69750m - 400m - 1000m) + 69750m + 400m + 1000m), (overheadSummary.MaterialOverhead, overheadSummary.Eac));
+
+        var materials = Wp() with { Cam = "0577", Kinds = [CamParts.Materials], Main = false, OtherEtc = 1000 };
+        var estimate = CamEstimates.New(materials, "2026-10", Today);
+        Assert.All(estimate.Lines, l => Assert.Equal(CamLineKinds.Material, l.Kind));
+        Assert.Equal(("0577", (DateOnly?)null, (DateOnly?)null), (estimate.Cam, estimate.ForecastStart, estimate.ForecastFinish));
+        Assert.Equal(["Materiały"], CamEstimates.Checklist(materials, estimate).Select(c => c.Item));
+        Assert.Equal([CamLineKinds.Material], estimate.Kinds!);
+        // EAC: poniesione + robocizna z bieżącego ETC Cost (bez materiałów i innych) + materiały części + bieżące inne koszty.
+        Assert.Equal(materials.Acwp + (529970m - 69750m - 1000m) + estimate.Total(CamLineKinds.Material) + 1000m, CamEstimates.Summary(materials, estimate).Eac);
+        Assert.DoesNotContain("ETC", CamEstimates.Describe(estimate, null));                                     // opis tylko materiałów
+        Assert.Contains("materiały", CamEstimates.Describe(estimate, null));
+
+        var other = Wp() with { Cam = "0600", Kinds = [CamParts.Other], Main = false, OtherEtc = 1000 };
+        var otherEstimate = CamEstimates.New(other, "2026-10", Today);
+        Assert.Equal(1000m, otherEstimate.Total(CamLineKinds.Other));                                          // propozycja – ETC OTHER rozłożone
+        Assert.Equal(["Inne koszty"], CamEstimates.Checklist(other, otherEstimate).Select(c => c.Item));
+        Assert.Contains("inne koszty", CamEstimates.Describe(otherEstimate, null));
+
+        var main = Wp() with { Kinds = [CamParts.Hours], Main = true };
+        var mainEstimate = CamEstimates.New(main, "2026-10", Today);
+        Assert.Equal(new DateOnly(2028, 3, 31), mainEstimate.ForecastFinish);                                  // CAM główny – daty
+        Assert.Equal(["Daty", "Godziny"], CamEstimates.Checklist(main, mainEstimate).Select(c => c.Item));
+        // Tygodniowa kontynuacja – tylko rodzaje części (wartość innego rodzaju z zatwierdzonej nie przechodzi).
+        var last = mainEstimate with { Lines = [.. mainEstimate.Lines, new CamEstimateLine(CamLineKinds.Material, 2026, null, 99)] };
+        Assert.All(CamEstimates.Continue(mainEstimate, last, Today).Lines, l => Assert.Equal(CamLineKinds.Hours, l.Kind));
+
+        var item = new CamReviewItem("PAF", "WP-1", "2026-10", "Montaż kadłuba", "0577", true, CamStatuses.ToDo, 0, 0, "PLN", null, null, null, null, null,
+            null, null, null, "materiały");
+        var (_, body) = CamEstimates.Notification("PAF", new CamCycle("2026-10", null), new CamPerson("0577", "Jan Kowalski"), [item]);
+        Assert.Contains("WP-1 Montaż kadłuba (Twoja część: materiały)", body);
+    }
+
     [Fact]
     public void Split_spreads_over_working_days_by_year_and_keeps_the_total()
     {

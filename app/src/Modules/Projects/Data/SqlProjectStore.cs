@@ -125,7 +125,10 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                     if (!current.TryGetValue(node.NodeId!.Value, out var existing))
                         return StoreResult.Rejected($"Węzeł „{node.Name}” został w międzyczasie usunięty – odśwież nakładkę.");
                     if (existing.Version != node.Version)
-                        return StoreResult.Rejected($"Węzeł „{node.Name}” zmienił {existing.RecordedBy} ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – odśwież nakładkę.");
+                        return StoreResult.Rejected(string.Equals(existing.RecordedBy, user.Account, StringComparison.OrdinalIgnoreCase)
+                            // Ten sam użytkownik – wcześniejszy zapis tej nakładki (np. drugie okno aplikacji, zapis z innego ekranu).
+                            ? $"Węzeł „{node.Name}” zapisano już z Twojego konta ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – ta wersja robocza jest starsza (np. drugie okno aplikacji); odśwież nakładkę."
+                            : $"Węzeł „{node.Name}” zmienił {existing.RecordedBy} ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – odśwież nakładkę.");
                 }
                 if (OwnerConflict(connection, transaction, code, objectives) is { } conflict)
                     return StoreResult.Rejected(conflict);
@@ -285,14 +288,62 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
     public ElementActuals CostsAndHoursByElement(string code, string value, string hours, DateTimeOffset? asOf = null)
     {
         using var connection = db.Open();
-        var rows = connection.Query<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material)>(
+        var rows = connection.Query<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material, decimal? MaterialOverhead)>(
                 db.Table("rep.ProjectCostsByElement"), new { Project = code, Value = value, Hours = hours, AsOf = asOf },
                 commandType: System.Data.CommandType.StoredProcedure, commandTimeout: 600)
             .ToList();
-        IReadOnlyDictionary<string, decimal> Of(Func<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material), decimal?> value) =>
+        IReadOnlyDictionary<string, decimal> Of(Func<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material, decimal? MaterialOverhead), decimal?> value) =>
             rows.Where(r => value(r) is not null).ToDictionary(r => r.WbsElement, r => value(r)!.Value, StringComparer.OrdinalIgnoreCase);
         return new ElementActuals(rows.ToDictionary(r => r.WbsElement, r => r.Amount ?? 0, StringComparer.OrdinalIgnoreCase),
-            Of(r => r.Hours), Of(r => r.Labor), Of(r => r.Material));
+            Of(r => r.Hours), Of(r => r.Labor), Of(r => r.Material), Of(r => r.MaterialOverhead));
+    }
+
+    public NewElementsData NewElements(string code, string value, DateTimeOffset? asOf = null)
+    {
+        if (value is not ("ValueObjCrcy" or "ValueRepCur"))
+            throw new ArgumentException($"Nieznane pole kwoty {value}", nameof(value));
+        using var connection = db.Open();
+        using var grid = connection.QueryMultiple(
+            $"""
+            SELECT DISTINCT po.WbsElement AS Code INTO #elements FROM {db.Table("meta.PerformanceObjective")} po
+            WHERE po.Project = @code AND po.SupersededAt IS NULL AND po.WbsElement IS NOT NULL;
+            SELECT b.ProjectDefinition, ISNULL(b.WbsElement, b.ProjectDefinition) AS Element, b.CostElement, b.PartnerObject, b.WbsElement,
+                   b.{value} AS Amount, b.TotalQuantity
+            INTO #latest
+            FROM {db.Table("can.LatestFiles")}('ACTUALS', NULL, @asOf) f
+            JOIN {db.Table(DbTables.ActualsBalance)} b ON b.FileId = f.FileId;
+            SELECT DISTINCT l.Element AS WbsElement, l.ProjectDefinition INTO #known
+            FROM #latest l JOIN #elements e ON e.Code = l.Element WHERE l.ProjectDefinition IS NOT NULL;
+            -- Cost elementy rozliczeniowe – słownik efektywny programu (jak REP_ProjectCostsByElement).
+            SELECT c.CostElement INTO #settlement
+            FROM (SELECT CostElement, IsSettlement,
+                         ROW_NUMBER() OVER (PARTITION BY CostElement ORDER BY CASE WHEN Project IS NULL THEN 1 ELSE 0 END) AS rn
+                  FROM {db.Table("dict.CostCategory")} WHERE SupersededAt IS NULL AND (Project = @code OR Project IS NULL)) c
+            WHERE c.rn = 1 AND c.IsSettlement = 1;
+
+            -- Propozycja: każdy element z wierszem ACTUALS (także tylko z kontami rozliczeniowymi albo wykluczonymi – decyzja
+            -- analityka); kwota i godziny jak koszty programu – bez kont rozliczeniowych i wykluczeń.
+            SELECT l.Element AS WbsElement, l.ProjectDefinition,
+                   ISNULL(SUM(CASE WHEN c.Counted = 1 THEN l.Amount END), 0) AS Amount,
+                   ISNULL(SUM(CASE WHEN c.Counted = 1 THEN l.TotalQuantity END), 0) AS Hours
+            FROM #latest l
+            CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM #settlement s WHERE s.CostElement = l.CostElement)
+                                       OR EXISTS (
+                                           SELECT 1 FROM {db.Table("dict.Exclusion")} x
+                                           WHERE x.Project = @code AND x.SupersededAt IS NULL
+                                             AND (x.CostElement IS NULL OR x.CostElement = l.CostElement)
+                                             AND (x.WbsElement IS NULL OR x.WbsElement = l.WbsElement)
+                                             AND (x.PartnerObject IS NULL OR x.PartnerObject = l.PartnerObject))
+                                     THEN 0 ELSE 1 END AS Counted) c
+            WHERE l.ProjectDefinition IN (SELECT k.ProjectDefinition FROM #known k UNION SELECT e.Code FROM #elements e)
+              AND NOT EXISTS (SELECT 1 FROM {db.Table("meta.PerformanceObjective")} po WHERE po.SupersededAt IS NULL AND po.WbsElement = l.Element)
+            GROUP BY l.Element, l.ProjectDefinition
+            ORDER BY 1;
+            SELECT WbsElement, ProjectDefinition FROM #known ORDER BY 1;
+            """, new { code, asOf }, commandTimeout: 600);
+        var rows = grid.Read<NewElementActuals>().ToList();
+        var known = grid.Read<ElementDefinition>().ToList();
+        return new NewElementsData(rows, known);
     }
 
     public IReadOnlyList<CasCostRow> CasCosts(string code, DateTimeOffset? asOf = null)
@@ -332,7 +383,7 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
             $"""
             SELECT DISTINCT b.{column}
             FROM (SELECT DISTINCT LTRIM(RTRIM(value)) AS Code FROM STRING_SPLIT(@codes, '|') WHERE LTRIM(RTRIM(value)) <> N'') d
-            JOIN {db.Table("can.ActualsBalance")} b ON b.ProjectDefinition = d.Code
+            JOIN {db.Table("can.ActualsBalance")} b ON ISNULL(b.WbsElement, b.ProjectDefinition) = d.Code
             JOIN {db.Table("can.LatestFiles")}('ACTUALS', NULL, NULL) f ON f.FileId = b.FileId
             WHERE b.{column} IS NOT NULL AND b.{column} <> N''
             ORDER BY 1
@@ -346,10 +397,9 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         return connection.Query<string>(
             $"""
             SELECT DISTINCT b.{column}
-            FROM (SELECT DISTINCT v.Code FROM {db.Table("meta.PerformanceObjective")} po
-                  CROSS APPLY (VALUES (po.ProjectDefinition), (po.WbsElement)) v(Code)
-                  WHERE po.Project = @code AND po.SupersededAt IS NULL AND v.Code IS NOT NULL) d
-            JOIN {db.Table("can.ActualsBalance")} b ON b.ProjectDefinition = d.Code
+            FROM (SELECT DISTINCT po.WbsElement AS Code FROM {db.Table("meta.PerformanceObjective")} po
+                  WHERE po.Project = @code AND po.SupersededAt IS NULL AND po.WbsElement IS NOT NULL) d
+            JOIN {db.Table("can.ActualsBalance")} b ON ISNULL(b.WbsElement, b.ProjectDefinition) = d.Code
             JOIN {db.Table("can.LatestFiles")}('ACTUALS', NULL, NULL) f ON f.FileId = b.FileId
             WHERE b.{column} IS NOT NULL AND b.{column} <> N''
             ORDER BY 1

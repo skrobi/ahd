@@ -533,6 +533,34 @@ przebiegu). Wymaga aplikacji 0.64.0.
 koszt elementu WBS z danych uruchomienia (tabela „ev”) przypisany do WP, CAM i Cost Category jak w strukturze programu; `Wp` NULL –
 koszt bez przypisania, `Gap` – powód. Usunięcie programu usuwa jego wiersze. Wymaga aplikacji 0.65.0.
 
+**Migracja `sql/mssql/060_naprawa_057.sql`:** naprawa bazy, w której migrację 057 wykonano w pierwszej wersji (bez
+`DICT_RunStep.Notify` i `CAM_Estimate.ActualStart` / `ActualFinish` – błąd „Invalid column name 'Notify'” przy szablonach
+przebiegów i estymacjach CAM): brakujące kolumny są dodawane; w bazie z pełną 057 – bez zmian. Wymaga aplikacji 0.65.0.
+
+**Migracja `sql/mssql/061_przebieg_programu_id.sql`:** „Parametry programu” → `Przebieg` (`DICT_ProjectSetting`, Name `Przebieg`)
+wskazuje szablon identyfikatorem – RowId bieżącego wiersza `DICT_RunDefinition` – zamiast nazwy, więc nazwę szablonu można
+zmieniać. Zapisane nazwy zamieniane są na identyfikatory nową wersją wiersza (historia: stara wersja zamknięta, `RecordedBy`
+„migracja 061 – przebieg programu identyfikatorem”); nazwa bez szablonu zostaje. Wymaga aplikacji 0.66.0.
+
+**Migracja `sql/mssql/062_cam_per_rodzaj_kosztu.sql`:** CAM per rodzaj kosztu i estymacja dzielona – `DICT_WpCam.CamHours`,
+`CamMaterials`, `CamOther` („WP i CAM”: CAM Hours / Materials / Other), `DICT_ScheduleBudget.EtcOther` (ETC OTHER – część ETC Cost),
+`CAM_EstimateLine.Kind` także `O` (inne koszty), `CAM_Estimate` – klucz `(Project, Wp, Cycle, Cam)`: estymacja WP w cyklu osobno
+dla każdego CAM-a. Wymaga aplikacji 0.67.0.
+
+**Migracja `sql/mssql/063_actuals_po_elementach_struktury.sql`:** ACTUALS programu po elementach CES struktury – do programu
+należą tylko wiersze zestawienia, których `ISNULL(WbsElement, ProjectDefinition)` jest elementem (`WBS element`) węzła
+nakładki; Project definition zapisany w węźle nie wybiera już danych (program łączy kilka projektów CES pod węzłami
+wirtualnymi, PSP spoza struktury nie liczy się do programu). `REP_ProjectCostsByElement`, `REP_ProjectCasCosts`,
+`REP_ProjectCosts`, `RUN_PinBalance`, `CAN_LatestImport @Project` – zmieniony tylko zakres wierszy (`#elements`); opis
+Project definition raportów jak dotąd. Indeks `IX_CAN_ActualsBalance_File` także z `WbsElement`. Ten sam zakres w C#:
+waluta programu (`ProjectCurrencies`, `CurrenciesOf`), pliki przypięcia (`PinFiles`); nowe elementy PSP – `NewElements`
+(`docs/performance-objectives.md`, rozdz. 4.2a). Wymaga aplikacji 0.67.0.
+
+**Migracja `sql/mssql/064_narzut_materialowy.sql`:** czwarty rodzaj kosztu Materials Overhead (Cost Category → Rodzaj kosztu) –
+`DICT_WpCam.CamMaterialOverhead` („WP i CAM”: CAM Materials Overhead), `DICT_ScheduleBudget.EtcMaterialOverhead` (ETC MATERIAL
+OVERHEAD – część ETC Cost), `CAM_EstimateLine.Kind` także `V` (narzut materiałowy), `REP_ProjectCostsByElement` – kolumna
+`MaterialOverhead` (ACWP Materials Overhead; ACWP Other – reszta). Wymaga aplikacji 0.68.0.
+
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód
 braku danych (źródło bez parsera).

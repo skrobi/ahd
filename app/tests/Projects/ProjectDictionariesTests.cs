@@ -192,4 +192,13 @@ public sealed class ProjectDictionariesTests
         // Pozycja globalna zmieniona w projekcie – tylko wiersz projektu; pozostałe globalne – dziedziczone.
         Assert.Equal([(1L, true), (7L, false), (8L, false)], rows.Select(r => (r.Row.RowId!.Value, r.Inherited)));
     }
+
+    [Fact]
+    public void Fix_target_finds_program_or_global_dictionary()
+    {
+        Assert.Equal(new FixTargetView("program", ProjectDictionaries.WpCam, "dictionaries"), ProjectDictionaryScope.FixTarget(" wp i cam "));
+        Assert.Equal(new FixTargetView("program", ProjectDictionaries.Settings, "configuration"), ProjectDictionaryScope.FixTarget(ProjectDictionaries.Settings));
+        Assert.Equal(new FixTargetView("global", GlobalDictionaries.Calendar, null), ProjectDictionaryScope.FixTarget(GlobalDictionaries.Calendar));
+        Assert.Equal("NotFound", Assert.Throws<PzlEv.Shared.Utils.Web.BridgeException>(() => ProjectDictionaryScope.FixTarget("Nieznany")).Code);
+    }
 }

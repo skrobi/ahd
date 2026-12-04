@@ -117,6 +117,7 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
         var conflict = _store.SaveObjectives("M28", stale);
         Assert.False(conflict.Success);
         Assert.Contains("odśwież", conflict.Conflict);
+        Assert.Contains("zapisano już z Twojego konta", conflict.Conflict);   // ten sam użytkownik – starsza wersja robocza, nie „ktoś inny”
     }
 
     [SqlFact]
@@ -599,10 +600,12 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
         Assert.Contains(_service.Rows(ProjectDictionaries.WpCam, "M28"), r => r["Element P1S"] == "AC-CAB.6.38.02.01" && r["CAM"] == "e123456");
 
         // Wklejenie WP z budżetem za jednym razem: nowy WP i jego harmonogram w jednym zapisie wiersza.
-        var pasted = _service.SaveStructureEdit("M28", inputs, Row("4D06WP000003"), new Dictionary<string, string?>
+        // 4D06WP.02 – najwyższy wiersz z kodem AC-CAB.6.38.03 (dziecko 4D06WP000003 ma ten sam kod – WP tylko w najwyższym, SameCodeAs).
+        Assert.NotNull(StructureEdits.WpBlocked(Row("4D06WP000003")));
+        var pasted = _service.SaveStructureEdit("M28", inputs, Row("4D06WP.02"), new Dictionary<string, string?>
             { [StructureEdits.Wp] = "true", [StructureEdits.Cam] = "e123456", [StructureEdits.BacHours] = "40", [StructureEdits.Start] = "2026-02-01" });
         Assert.True(pasted.Saved, pasted.Message);
-        var newWp = Row("4D06WP000003");
+        var newWp = Row("4D06WP.02");
         Assert.Equal((40m, "2026-02-01"), (newWp.BacHours, newWp.Start));
         Assert.True(newWp.OwnsBudget);
         Assert.True(_service.SaveStructureEdit("M28", inputs, newWp, new Dictionary<string, string?> { [StructureEdits.Wp] = "false" }).Saved);
@@ -621,5 +624,29 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
             { [StructureEdits.P1s] = null, [StructureEdits.Cam] = "e999" });
         Assert.False(cleared.Saved);
         Assert.Contains("osobno", cleared.Message);
+    }
+
+    [SqlFact]
+    public void Overview_and_structure_tab_share_one_program_session()
+    {
+        Assert.True(_store.Create("M28", "M28", ProjectTypes.Internal, Objectives()).Success);
+        var api = new StructureApi(_service);
+        var overview = new ProjectOverviewService(_service, api.Session);
+
+        var first = overview.Read("M28", DateOnly.FromDateTime(DateTime.Today))!;
+        var session = api.Session("m28");
+        var loaded = session.Structure;
+        Assert.NotNull(loaded);
+        Assert.Equal(session.LoadedAt, first.ReadAt);
+
+        // Ponowne wejście (zakładka, powrót z menu) – ta sama struktura, bez ponownego odczytu kosztów i produkcji.
+        Assert.Same(loaded, session.Load(refresh: false));
+        Assert.Equal(first.ReadAt, overview.Read("M28", DateOnly.FromDateTime(DateTime.Today))!.ReadAt);
+
+        // „Odśwież” i zakończony przebieg – odczyt od nowa.
+        Assert.NotSame(loaded, session.Load(refresh: true));
+        var refreshed = session.Structure;
+        api.Stale("M28");
+        Assert.NotSame(refreshed, session.Load(refresh: false));
     }
 }

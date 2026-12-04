@@ -13,5 +13,7 @@ public sealed record ImportRunResult(long BatchId, IReadOnlyList<FileResult> Fil
     public string Summary =>
         $"Pliki: {Files.Count} · zaimportowane {Count(Shared.Models.Db.FileDecisions.Imported)} · pominięte {Count(Shared.Models.Db.FileDecisions.Skipped)} · " +
         $"duplikaty {Count(Shared.Models.Db.FileDecisions.Duplicate)} · nierozpoznane {Count(Shared.Models.Db.FileDecisions.Unrecognized)} · " +
-        $"błędy {Count(Shared.Models.Db.FileDecisions.Error)}{(Cancelled ? " · PRZERWANY" : "")}";
+        $"błędy {Count(Shared.Models.Db.FileDecisions.Error)}" +
+        (Count(Shared.Models.Db.FileDecisions.Withdrawn) is > 0 and var withdrawn ? $" · wycofane {withdrawn} (zestaw niekompletny)" : "") +
+        (Cancelled ? " · PRZERWANY" : "");
 }

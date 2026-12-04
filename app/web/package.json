@@ -1,0 +1,29 @@
+{
+  "name": "pzl-ev-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PZL-EV – ekrany webowe (React + TypeScript) osadzane w WebView2; docs/architektura.md, rozdz. 5.4",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:demo": "tsc --noEmit && vite build --config vite.demo.config.ts && node scripts/inline-demo.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-table": "8.21.3",
+    "@tanstack/react-virtual": "3.14.21",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@vitejs/plugin-react": "4.7.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
+  }
+}

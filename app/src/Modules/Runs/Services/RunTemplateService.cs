@@ -33,28 +33,34 @@ public sealed class RunTemplateService(DictionaryService dictionaries, IRunStore
         var assignments = store.DefinitionAssignments();
         return headers.OrderBy(h => h.Code, StringComparer.CurrentCulture)
             .Select(h => new RunTemplate(RunDefinitions.Build(h, steps, elements), h.IsActive,
-                assignments.Where(a => string.Equals(a.Value, h.Code, StringComparison.OrdinalIgnoreCase)).Select(a => a.Key).Order().ToList()))
+                assignments.Where(a => h.IsAssigned(a.Value)).Select(a => a.Key).Order().ToList()))
             .ToList();
     }
 
     /// <summary>
-    /// Zapis szablonu (nowy albo zmieniony – nazwa bez zmian): kontrola struktury (RunDefinitions.Validate), potem szablon, etapy i
-    /// elementy kontrolne – wiersze o tym samym kluczu zachowują historię. Ostrzeżenia słowników nie blokują zapisu (w wyniku).
+    /// Zapis szablonu (nowy albo zmieniony): kontrola struktury (RunDefinitions.Validate), potem szablon, etapy i elementy kontrolne –
+    /// wiersze o tym samym kluczu zachowują historię. previous – dotychczasowa nazwa (zmiana nazwy): wiersze szablonu dostają nową
+    /// nazwę z zachowaniem identyfikatora (programy wskazują szablon identyfikatorem). Ostrzeżenia słowników nie blokują zapisu (w wyniku).
     /// </summary>
-    public SaveOutcome Save(RunDefinition definition, bool isActive)
+    public SaveOutcome Save(RunDefinition definition, bool isActive, string? previous = null)
     {
         var numbered = definition with { Code = definition.Code.Trim(), Steps = [.. definition.Steps.OrderBy(s => s.No).Select((s, i) => s with { No = i + 1, Name = s.Name.Trim() })] };
         var structure = RunDefinitions.Validate(numbered, Rules().Rules.Select(r => r.Name).ToList());
         if (structure.Any(i => i.Level == CheckLevel.Error))
             return new SaveOutcome(SaveStatus.Rejected, structure, "Szablon ma błędy – nic nie zapisano.");
+        var renamed = previous is not null && !string.Equals(previous.Trim(), numbered.Code, StringComparison.OrdinalIgnoreCase);
         return SaveRows(numbered.Code, [RunDefinitionRows.Header(numbered, isActive)], RunDefinitionRows.StepValues(numbered),
-            RunDefinitionRows.ElementValues(numbered), $"Szablon „{numbered.Code}” zapisany ({numbered.Steps.Count} etapów).");
+            RunDefinitionRows.ElementValues(numbered),
+            $"Szablon „{numbered.Code}” zapisany ({numbered.Steps.Count} etapów)." + (renamed ? $" Dotychczasowa nazwa: „{previous!.Trim()}” – programy zostają przy szablonie." : ""),
+            previous);
     }
 
     /// <summary>Usunięcie szablonu (historia zostaje); szablon wybrany w programach – odmowa.</summary>
     public SaveOutcome Delete(string code)
     {
-        var programs = store.DefinitionAssignments().Where(a => string.Equals(a.Value, code, StringComparison.OrdinalIgnoreCase)).Select(a => a.Key).Order().ToList();
+        var header = RunDefinitionRows.Headers(dictionaries.Load(HeaderSpec)).FirstOrDefault(h => string.Equals(h.Code, code.Trim(), StringComparison.OrdinalIgnoreCase));
+        var programs = store.DefinitionAssignments().Where(a => header?.IsAssigned(a.Value) ?? string.Equals(a.Value, code, StringComparison.OrdinalIgnoreCase))
+            .Select(a => a.Key).Order().ToList();
         if (programs.Count > 0)
             return new SaveOutcome(SaveStatus.Rejected, [Issue.Error($"Szablon wybrany w programach: {string.Join(", ", programs)}")],
                 "Szablon jest używany – najpierw zmień przebieg w tych programach (Konfiguracja → Parametry programu) albo wyłącz szablon.");
@@ -136,7 +142,7 @@ public sealed class RunTemplateService(DictionaryService dictionaries, IRunStore
 
     // Kolejność: szablon (dodanie przed etapami), etapy, elementy; przy usuwaniu – odwrotnie (najpierw elementy, na końcu szablon).
     private SaveOutcome SaveRows(string code, IReadOnlyList<IReadOnlyDictionary<string, string?>> header, IReadOnlyList<IReadOnlyDictionary<string, string?>> steps,
-        IReadOnlyList<IReadOnlyDictionary<string, string?>> elements, string message)
+        IReadOnlyList<IReadOnlyDictionary<string, string?>> elements, string message, string? previous = null)
     {
         (DictionarySpec Spec, IReadOnlyList<IReadOnlyDictionary<string, string?>> Values)[] parts =
             [(HeaderSpec, header), (StepSpec, steps), (ElementSpec, elements)];
@@ -146,7 +152,7 @@ public sealed class RunTemplateService(DictionaryService dictionaries, IRunStore
         var saved = false;
         foreach (var (spec, values) in parts)
         {
-            var (working, removed) = RunDefinitionRows.Replace(spec, dictionaries.Load(spec), code, values);
+            var (working, removed) = RunDefinitionRows.Replace(spec, dictionaries.Load(spec), code, values, previous);
             var outcome = dictionaries.Save(spec, working, removed, confirmWarnings: true);
             if (outcome.Status is not (SaveStatus.Saved or SaveStatus.NoChanges))
                 return outcome with { Message = $"{spec.Name}: {outcome.Message}" + (saved ? " Część zmian zapisana – popraw i zapisz ponownie." : "") };
