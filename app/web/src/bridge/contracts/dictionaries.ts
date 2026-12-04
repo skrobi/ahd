@@ -5,7 +5,7 @@
 import type { LookupOption } from './structure';
 
 export type DictionaryGroup = 'global' | 'dictionaries' | 'configuration';
-export type DictionaryAction = 'hr' | 'actuals' | 'formulas';
+export type DictionaryAction = 'hr' | 'actuals' | 'formulas' | 'source';
 
 export type DictionaryListItem = {
   code: string;
@@ -29,7 +29,12 @@ export type DictionaryColumn = {
   lookup: string | null;
   /** Opis kolumny jak komentarz nagłówka w Excelu. */
   note: string;
+  /** Kolumna wiersza, od której zależy lista wyboru (np. „Wartość” według „Parametr”) – pozycje pod kluczem dependentKey(lookup, wartość). */
+  lookupBy?: string | null;
 };
+
+/** Klucz pozycji listy zależnej w lookups tabeli (C#: DictColumn.DependentKey). */
+export const dependentKey = (lookup: string, value: string) => `${lookup}|${value}`;
 
 export type ProblemLevel = 'error' | 'warning';
 export type CellProblem = { column: number; level: ProblemLevel; message: string };
@@ -91,7 +96,6 @@ export type PersonCandidate = { usrid: string; name: string; details: string; bl
 export type PersonSearchResult = { available: boolean; message: string | null; persons: PersonCandidate[] };
 
 /** Definicja źródła programu (Administracja) – zakładka Konfiguracja, tylko odczyt. */
-export type SourceDefinition = { code: string; prefix: string; reportType: string; parser: string; active: boolean };
 
 /** Klocek formuły w zapisie słownika: „base”, „p:<id>” – narzut puli, „r:<id>” – wskaźnik puli, + - * / ( ). */
 export type CasToken = string;
@@ -136,7 +140,6 @@ export type DictionariesMethods = {
   'P1s.Get': { params: { refresh: boolean }; result: P1sTree };
   'P1s.Search': { params: { text: string }; result: string[] };
   // Ekran programu – zakładka Konfiguracja
-  'Projects.GetSourceDefinitions': { params: { code: string }; result: SourceDefinition[] };
 };
 
 export type DictionariesEvents = {

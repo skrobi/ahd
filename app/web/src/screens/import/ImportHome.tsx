@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ImportBatch, ImportSeenFile } from '../../bridge/contracts/import';
 import { useBridgeQuery } from '../../bridge/hooks';
 import { buildHref } from '../../router/match';
@@ -6,7 +6,7 @@ import { Alert, Button, CollapseToggle, EmptyState, LoadingIndicator, PageHeader
 import { formatDuration } from '../../ui/format';
 import { dayLabel } from '../dashboard/dashboard';
 import { batchKind, batchView, Decisions, durationSeconds, fileStage, formatSize, stageView, statusDetail, type FileStage } from './importStatus';
-import type { ImportSession } from './useImportSession';
+import type { ImportFileRef, ImportSession } from './useImportSession';
 
 /** „dziś 14:05”, „wczoraj 18:35”, „poniedziałek 30.11, 09:10”, „20.11.2026, 09:10”. */
 function when(iso: string): string {
@@ -78,6 +78,7 @@ export function ImportHome({ session }: { session: ImportSession }) {
         <CheckPreview
           files={freshCheck.files}
           checkedAt={freshCheck.checkedAt}
+          onImportFile={disabled ? undefined : (f) => void session.runFile(f)}
           onClose={lastBatch ? () => setDismissedAt(freshCheck.checkedAt) : undefined}
         />
       ) : lastBatch && isToday(lastBatch.startedAt) ? (
@@ -132,14 +133,14 @@ function RunProgress({ session }: { session: ImportSession }) {
 
   const files = useMemo(() => {
     const rows = (session.check?.files ?? [])
-      .filter((f) => fileStage(f.note) === 'toImport')
+      .filter((f) => (session.forced ? f.location === session.forced.location && f.fileName === session.forced.fileName : fileStage(f.note) === 'toImport'))
       .map((f) => ({ location: f.location, fileName: f.fileName, size: f.size, status: session.live.get(`${f.location}/${f.fileName}`)?.status }));
     for (const f of session.live.values())
       if (!rows.some((r) => r.location === f.location && r.fileName === f.fileName) && fileStage(f.status) !== 'skipped')
         rows.push({ location: f.location, fileName: f.fileName, size: 0, status: f.status });
     const rank = (s?: string) => (!s ? 1 : fileStage(s) === 'running' ? 0 : 2);
     return rows.sort((a, b) => rank(a.status) - rank(b.status));
-  }, [session.check, session.live]);
+  }, [session.check, session.live, session.forced]);
 
   const { done, total } = session.progress;
   return (
@@ -198,7 +199,24 @@ function RunProgress({ session }: { session: ImportSession }) {
 }
 
 /** Po „Sprawdź źródła”: co zostanie pobrane, a co nie (bez zmian od ostatniego importu). */
-function CheckPreview({ files, checkedAt, onClose }: { files: { location: string; fileName: string; size: number; note: string }[]; checkedAt: string; onClose?: () => void }) {
+function CheckPreview({ files, checkedAt, onClose, onImportFile }: {
+  files: { location: string; fileName: string; size: number; note: string }[];
+  checkedAt: string;
+  onClose?: () => void;
+  /** „Pobierz” przy pliku – wymuszony import tylko tego pliku (także bez zmian); undefined – przycisk wyłączony. */
+  onImportFile?: (file: ImportFileRef) => void;
+}) {
+  const action = (f: ImportFileRef, unchanged: boolean) => (
+    <Button
+      size="sm"
+      icon="download"
+      disabled={!onImportFile}
+      onClick={() => onImportFile?.({ location: f.location, fileName: f.fileName })}
+      title={unchanged ? 'Pobierz ten plik ponownie mimo braku zmian (np. po imporcie z błędem)' : 'Pobierz tylko ten plik'}
+    >
+      Pobierz
+    </Button>
+  );
   const toImport = files.filter((f) => fileStage(f.note) === 'toImport');
   const unchanged = files.filter((f) => fileStage(f.note) !== 'toImport');
   return (
@@ -211,12 +229,12 @@ function CheckPreview({ files, checkedAt, onClose }: { files: { location: string
           </Button>
         )}
       </div>
-      <FileGroup title="Zostaną pobrane" tone="info" items={toImport.map((f) => ({ key: `${f.location}/${f.fileName}`, name: f.fileName, location: f.location, reason: formatSize(f.size) }))} empty="Brak nowych ani zmienionych plików." />
+      <FileGroup title="Zostaną pobrane" tone="info" items={toImport.map((f) => ({ key: `${f.location}/${f.fileName}`, name: f.fileName, location: f.location, reason: formatSize(f.size), action: action(f, false) }))} empty="Brak nowych ani zmienionych plików." />
       <FileGroup
         title="Nie zostaną pobrane – bez zmian"
         tone="neutral"
         collapsedByDefault
-        items={unchanged.map((f) => ({ key: `${f.location}/${f.fileName}`, name: f.fileName, location: f.location, reason: statusDetail(f.note) }))}
+        items={unchanged.map((f) => ({ key: `${f.location}/${f.fileName}`, name: f.fileName, location: f.location, reason: statusDetail(f.note), action: action(f, true) }))}
       />
     </div>
   );
@@ -284,7 +302,7 @@ function SummaryTile({ value, label, tone }: { value: number; label: string; ton
   );
 }
 
-type GroupItem = { key: string; name: string; location: string; reason: string };
+type GroupItem = { key: string; name: string; location: string; reason: string; action?: ReactNode };
 
 /** Grupa plików z liczbą; powód przy każdym pliku. Długie grupy (bez zmian) – zwinięte. */
 function FileGroup({ title, tone, items, empty, collapsedByDefault = false }: { title: string; tone: Tone; items: GroupItem[]; empty?: string; collapsedByDefault?: boolean }) {
@@ -307,6 +325,7 @@ function FileGroup({ title, tone, items, empty, collapsedByDefault = false }: { 
                 <span className="muted">{i.location}</span>
               </div>
               <div className="import-group__reason">{i.reason}</div>
+              {i.action && <div className="import-group__action">{i.action}</div>}
             </li>
           ))}
         </ul>

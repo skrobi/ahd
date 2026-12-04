@@ -12,7 +12,8 @@ namespace PzlEv.Modules.Import.Services;
 /// <summary>
 /// Metody mostka ekranu webowego Import RABIT (docs/architektura.md, rozdz. 5.4) – przebieg:
 /// „Importuj” = czy nikt inny nie importuje → logowanie do SharePoint → sprawdzenie źródeł → import
-/// (ImportService.Run) z postępem plików; „Sprawdź źródła” – bez importu; „Anuluj” – przerwanie importu.
+/// (ImportService.Run) z postępem plików; „Pobierz” przy pliku sprawdzenia (Import.RunFile) – ten sam przebieg dla jednego
+/// pliku, wymuszony także gdy plik jest bez zmian (ImportService.RunFile); „Sprawdź źródła” – bez importu; „Anuluj” – przerwanie importu.
 /// Import działa w tle: wynik od razu (Import.Run), dalej zdarzenia Import.Progress, Import.Checked, Import.Completed,
 /// Import.Error. Jedna operacja ekranu naraz (Busy). signIn – logowanie do SharePoint (okno WinForms, moduł).
 /// Pliki, których nazwa nie pasuje do maski żadnej definicji źródła (nierozpoznane), ekran nie pokazuje: nie ma ich
@@ -45,7 +46,13 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
             Task.FromResult(store.Batches(Math.Clamp(request.Count, 1, MaxHistory))));
         router.Register<BatchRequest, ImportBatchDetails>("Import.GetBatchDetails", (request, _) => Task.FromResult(Details(request.BatchId)));
         router.Register("Import.CheckSources", ct => CheckSources(router, ct));
-        router.Register("Import.Run", _ => Task.FromResult(Start(router)));
+        router.Register("Import.Run", _ => Task.FromResult(Start(router, null)));
+        router.Register<ImportFileRequest, ImportStarted>("Import.RunFile", (request, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Location) || string.IsNullOrWhiteSpace(request.FileName))
+                throw new BridgeException(BridgeErrorCodes.InvalidParams, "Brak lokalizacji albo nazwy pliku");
+            return Task.FromResult(Start(router, request));
+        });
         router.Register("Import.Cancel", _ => Task.FromResult(Cancel()));
     }
 
@@ -93,7 +100,8 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
         }
     }
 
-    private ImportStarted Start(BridgeRouter router)
+    /// <param name="file">Wymuszony import jednego pliku (Import.RunFile); null – pełny import.</param>
+    private ImportStarted Start(BridgeRouter router, ImportFileRequest? file)
     {
         if (operations.RunningImport() is { } holder)
             throw new BridgeException("Busy", $"Import nie rozpoczęty – trwa import: {holder.Text}.");
@@ -107,11 +115,11 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
             _startedAt = clock.Now;
             _message = "Logowanie do SharePoint…";
         }
-        Completion = Task.Run(() => RunImport(router, cancellation));
+        Completion = Task.Run(() => RunImport(router, cancellation, file));
         return new ImportStarted(_startedAt);
     }
 
-    private async Task RunImport(BridgeRouter router, CancellationTokenSource cancellation)
+    private async Task RunImport(BridgeRouter router, CancellationTokenSource cancellation, ImportFileRequest? file)
     {
         try
         {
@@ -127,7 +135,9 @@ public sealed class ImportApi(IImportOperations operations, IImportStore store, 
                 _lastCheck = check;
             router.Publish("Import.Checked", check);
             var progress = new SyncProgress(p => OnProgress(router, p));
-            var result = operations.Run(progress, cancellation.Token);
+            var result = file is null
+                ? operations.Run(progress, cancellation.Token)
+                : operations.RunFile(file.Location, file.FileName, progress, cancellation.Token);
             var unrecognized = result.Count(FileDecisions.Unrecognized);
             router.Publish("Import.Completed", new ImportCompletedEvent(
                 result.BatchId, result.Cancelled, result.NotStarted, result.Summary, result.Files.Count - unrecognized,

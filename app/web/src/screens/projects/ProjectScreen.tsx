@@ -8,7 +8,6 @@ import { formatDateTime } from '../../ui/format';
 import { Icon } from '../../ui/icons';
 import { plural } from '../dashboard/dashboard';
 import { DictionaryWorkspace } from '../dictionaries/DictionaryWorkspace';
-import { SourceDefinitions } from '../dictionaries/SourceDefinitions';
 import { RunTab } from './run/RunTab';
 import { StructureTab } from './structure/StructureTab';
 import { runName, runState, runStateView } from './projects';
@@ -65,7 +64,7 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
         {data && tab === 'structure' && <StructureTab code={code} />}
         {data && tab === 'reports' && <ReportsTab data={data} />}
         {data && tab === 'dictionaries' && <DictionaryWorkspace project={code} groups={['dictionaries']} />}
-        {data && tab === 'configuration' && <DictionaryWorkspace project={code} groups={['configuration']} footer={<SourceDefinitions code={code} />} />}
+        {data && tab === 'configuration' && <DictionaryWorkspace project={code} groups={['configuration']} />}
         {data && tab === 'run' && <RunTab code={code} />}
         {data && tab === 'folders' && <FoldersTab data={data} onChanged={overview.reload} />}
       </div>

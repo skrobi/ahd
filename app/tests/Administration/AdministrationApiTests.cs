@@ -49,6 +49,22 @@ public sealed class AdministrationApiTests : IDisposable
                      "Kolumn parsera nie ma w pliku: Old Column – wyczyść „Kolumna w pliku” albo usuń pole. Zapisz parser.", columns.Message);
     }
 
+    /// <summary>Ekran programu (Konfiguracja → „Nowe źródło…”): tylko okno definicji źródła – Admin.Get i Admin.SaveDefinition, bez reszty Administracji.</summary>
+    [SqlFact]
+    public async Task Definition_editor_on_another_screen_exposes_only_get_and_save_definition()
+    {
+        _database = new TestDatabase();
+        var service = new SourceConfigService(new SqlSourceConfigStore(_database.Sql, _services.Clock, _services.User),
+            new SqlJournal(_database.Sql, _services.Clock, _services.User));
+        var router = new BridgeRouter(ModuleKeys.Projects);
+
+        new AdministrationApi(service).RegisterDefinitionEditor(router);
+
+        Assert.True((await Call(router, "Admin.Get")).GetProperty("ok").GetBoolean());
+        Assert.False((await Call(router, "Admin.DeleteDefinition", """{"definitionId":1,"version":1}""")).GetProperty("ok").GetBoolean());
+        Assert.False((await Call(router, "Admin.SaveLocation", """{"name":"X","path":"C:\\x"}""")).GetProperty("ok").GetBoolean());
+    }
+
     [Fact]
     public void Field_from_screen_parses_numbers_and_required_needs_column()
     {

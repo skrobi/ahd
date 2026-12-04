@@ -204,6 +204,9 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             [GlobalDictionaries.Persons] = persons, [ProjectDictionaries.WbsCategories] = categories, [ProjectDictionaries.Sources] = sources ?? [],
             [GlobalDictionaries.CasBurdenGroups] = burdenGroups ?? [], [GlobalDictionaries.DepartmentRates] = mpks ?? [],
             [ProjectDictionaries.Settings] = [.. CurrencySetOptions, .. RunTemplateOptions(runTemplates ?? [])],
+            // „Wartość” według „Parametr” – na liście tylko wartości wybranego parametru.
+            [DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.ActualsAmount)] = CurrencySetOptions,
+            [DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.RunDefinition)] = RunTemplateOptions(runTemplates ?? []),
         };
 
     /// <summary>

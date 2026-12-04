@@ -76,6 +76,8 @@ export type ImportMethods = {
   'Import.GetBatchDetails': { params: { batchId: number }; result: ImportBatchDetails };
   'Import.CheckSources': { params: void; result: ImportCheck };
   'Import.Run': { params: void; result: { startedAt: string } };
+  /** Wymuszony import jednego pliku ze sprawdzenia (także bez zmian od ostatniego importu) – ImportService.RunFile. */
+  'Import.RunFile': { params: { location: string; fileName: string }; result: { startedAt: string } };
   'Import.Cancel': { params: void; result: boolean };
 };
 

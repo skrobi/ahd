@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { DictionaryColumn, DictionaryIssue } from '../../bridge/contracts/dictionaries';
+import { dependentKey, type DictionaryColumn, type DictionaryIssue } from '../../bridge/contracts/dictionaries';
 import type { LookupOption } from '../../bridge/contracts/structure';
 import { Icon } from '../../ui/icons';
 import { normalizeText } from '../../ui/table';
@@ -44,8 +44,12 @@ type Cell = { r: number; c: number };
 const widthOf = (column: DictionaryColumn) =>
   column.lookup ? 220 : column.type === 'boolean' ? 90 : column.type === 'date' ? 120 : Math.max(110, Math.min(280, column.name.length * 8 + 48));
 
-/** Lista wyboru komórki: pozycje słownika powiązanego, wartości dozwolone, tak / nie; null – wpis tekstowy. */
-export function optionsOf(column: DictionaryColumn, lookups: Record<string, LookupOption[]>): LookupOption[] | null {
+/**
+ * Lista wyboru komórki: pozycje słownika powiązanego (lista zależna – tylko pozycje dla wartości kolumny lookupBy wiersza; bez nich – wpis
+ * tekstowy), wartości dozwolone, tak / nie; null – wpis tekstowy.
+ */
+export function optionsOf(column: DictionaryColumn, lookups: Record<string, LookupOption[]>, parent?: string | null): LookupOption[] | null {
+  if (column.lookup && column.lookupBy) return lookups[dependentKey(column.lookup, parent ?? '')] ?? null;
   if (column.lookup) return lookups[column.lookup] ?? [];
   if (column.type === 'choice' && column.choices) return column.choices.map((v) => ({ value: v, label: v }));
   if (column.type === 'boolean') return [{ value: 'tak', label: 'tak' }, { value: 'nie', label: 'nie' }];
@@ -353,7 +357,7 @@ export function DictionaryGrid(props: Props) {
                       <CellEditor
                         column={column}
                         value={editing.value}
-                        options={optionsOf(column, lookups)}
+                        options={optionsOf(column, lookups, column.lookupBy ? row.cells[columns.findIndex((x) => x.name === column.lookupBy)] : null)}
                         onChange={(v) => setEditing({ ...editing, value: v })}
                         onCommit={commitEdit}
                         onCancel={() => {

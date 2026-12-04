@@ -47,6 +47,15 @@ public class ImportApiTests
                 [Issue.Warning("Kolumna dodatkowa", "ACTUALS_M28.xlsx"), Issue.Warning(ImportService.UnrecognizedPrefix + "notatki.txt", "Koszty CES")],
                 cancellation.IsCancellationRequested);
         }
+
+        public (string Location, string FileName)? Forced { get; private set; }
+
+        public ImportRunResult RunFile(string location, string fileName, IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default)
+        {
+            Forced = (location, fileName);
+            progress?.Report(new ImportProgress("plik", 10, location, fileName, "zaimportowany – 120 wierszy"));
+            return new ImportRunResult(10, [new FileResult(location, fileName, FileDecisions.Imported, "ACTUALS", 120, "120 wierszy")], [], false);
+        }
     }
 
     private sealed class FakeStore : IImportStore
@@ -189,6 +198,23 @@ public class ImportApiTests
         Assert.DoesNotContain(events, e => e.GetProperty("payload").TryGetProperty("fileName", out var f) && f.GetString() == "notatki.txt");
         var fileEvents = events.Where(e => e.GetProperty("event").GetString() == "Import.Progress" && e.GetProperty("payload").GetProperty("fileName").ValueKind == JsonValueKind.String);
         Assert.Equal("zaimportowany – 120 wierszy", fileEvents.Last().GetProperty("payload").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Run_file_imports_only_the_chosen_file()
+    {
+        var (router, api, ops, events) = Create();
+
+        var started = await Call(router, "Import.RunFile", """{"location":"Koszty CES","fileName":"ACTUALS_M28.xlsx"}""");
+        await api.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        var missing = await Call(router, "Import.RunFile", """{"location":"Koszty CES","fileName":" "}""");
+
+        Assert.True(started.GetProperty("ok").GetBoolean());
+        Assert.Equal(("Koszty CES", "ACTUALS_M28.xlsx"), ops.Forced);
+        var completed = events.Last().GetProperty("payload");
+        Assert.Equal(10, completed.GetProperty("batchId").GetInt64());
+        Assert.Equal(1, completed.GetProperty("imported").GetInt32());
+        Assert.Equal(BridgeErrorCodes.InvalidParams, missing.GetProperty("error").GetProperty("code").GetString());
     }
 
     [Fact]

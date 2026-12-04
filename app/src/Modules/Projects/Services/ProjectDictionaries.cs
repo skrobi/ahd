@@ -102,7 +102,7 @@ public static class ProjectDictionaries
         Columns =
         [
             new("Parametr", ColumnType.Choice, Key: true, Choices: [ProjectSettings.ActualsAmount, ProjectSettings.RunDefinition]),
-            new("Wartość", ColumnType.Text, Required: true, Lookup: Settings),
+            new("Wartość", ColumnType.Text, Required: true, Lookup: Settings, LookupBy: "Parametr"),
             new("Opis", ColumnType.Text),
         ],
     };

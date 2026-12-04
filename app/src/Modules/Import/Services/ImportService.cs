@@ -195,7 +195,20 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     /// <summary>Import źródeł; complete – „wszystko albo nic”.</summary>
     /// <param name="complete">Import „wszystko albo nic” (przebieg): plik z błędem, lokalizacja niedostępna albo przerwanie – wszystkie pliki
     /// zapisane w tym imporcie są wycofywane (Withdraw; decyzja „wycofany”) – tylko kompletny zestaw plików daje poprawną kalkulację.</param>
-    public ImportRunResult Run(IProgress<ImportProgress>? progress, CancellationToken cancellation, IReadOnlySet<string>? sources, bool complete)
+    public ImportRunResult Run(IProgress<ImportProgress>? progress, CancellationToken cancellation, IReadOnlySet<string>? sources, bool complete) =>
+        Run(progress, cancellation, sources, complete, forced: null);
+
+    /// <summary>
+    /// Wymuszony import jednego pliku (ekran Import RABIT, przycisk przy pliku po „Sprawdź źródła”): tylko ten plik lokalizacji,
+    /// także gdy bez zmian od ostatniego importu (te same metadane) – plik jest pobierany i czytany od nowa. Treść identyczna
+    /// z zapisaną wersją pozostaje duplikatem (wersja pliku jest jedna na treść; zatwierdzone przebiegi czytają zapisane wersje).
+    /// Ta sama blokada, wpis importu i dziennik co pełny import; problemy wcześniejszych importów nie są rozwiązywane.
+    /// </summary>
+    public ImportRunResult RunFile(string location, string fileName, IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default) =>
+        Run(progress, cancellation, null, complete: false, forced: (location, fileName));
+
+    private ImportRunResult Run(IProgress<ImportProgress>? progress, CancellationToken cancellation, IReadOnlySet<string>? sources, bool complete,
+        (string Location, string FileName)? forced)
     {
         IDisposable? lease = null;
         if (sources is null)
@@ -222,7 +235,8 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             store.FinishBatch(batchId, services.Clock.Now, 0, 0, 0, 0, 0, 0, ImportBatchStatus.Abandoned);
             return new ImportRunResult(batchId, [], [Issue.Error(refused, "import")], false) { NotStarted = refused };
         }
-        var scope = sources is null ? "" : $" – źródła: {string.Join(", ", sources.Order())}";
+        var scope = forced is { } one ? $" – wymuszony import pliku {one.Location} / {one.FileName}"
+            : sources is null ? "" : $" – źródła: {string.Join(", ", sources.Order())}";
         services.Journal.Add(Area, $"Import #{batchId} rozpoczęty ({services.User.Account}, {Environment.MachineName}){scope}");
         Logger.Information("Import #{Batch} start – {User} na {Machine}, wersja {Version}", batchId, services.User.Account, Environment.MachineName, services.AppVersion);
         progress?.Report(new ImportProgress($"Import #{batchId} rozpoczęty…", BatchId: batchId));
@@ -242,13 +256,16 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             services.Problems.Add(Area, check, issue, reference);
         }
 
-        if (store.ActiveLocations().Count == 0)
+        if (store.ActiveLocations().Count == 0 && forced is null)
         {
             Logger.Warning(NoRabitLocation);
             Problem("brak lokalizacji RABIT", Issue.Warning(NoRabitLocation, "RABIT"));
         }
 
-        foreach (var location in Locations())
+        var targets = Locations().Where(l => forced is not { } f || string.Equals(l.Name, f.Location, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (forced is { } wanted && targets.Count == 0)
+            Problem("brak pliku", Issue.Error($"Nie ma lokalizacji {wanted.Location} – sprawdź źródła ponownie.", wanted.Location));
+        foreach (var location in targets)
         {
             if (cancellation.IsCancellationRequested)
             {
@@ -273,6 +290,12 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                 progress?.Report(new ImportProgress($"{location.Name}: niedostępna"));
                 continue;
             }
+            if (forced is { } single)
+            {
+                files = files.Where(f => string.Equals(f.Name, single.FileName, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (files.Count == 0)
+                    Problem("brak pliku", Issue.Error($"Nie ma pliku {single.FileName} w lokalizacji – sprawdź źródła ponownie.", location.Name));
+            }
 
             var position = 0;
             foreach (var file in files)
@@ -292,7 +315,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                 {
                     try
                     {
-                        result = ImportFile(batchId, location, file, definitions, fetch, Problem, stage, cancellation);
+                        result = ImportFile(batchId, location, file, definitions, fetch, Problem, stage, cancellation, force: forced is not null);
                     }
                     catch (Exception ex) when (cancellation.IsCancellationRequested && ex is not OutOfMemoryException)
                     {
@@ -359,7 +382,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
 
         var run = new ImportRunResult(batchId, results, issues, cancelled);
         services.Journal.Add(Area, $"Import #{batchId}{scope}: {run.Summary}");
-        if (!cancelled && sources is null)
+        if (!cancelled && sources is null && forced is null)
             ResolveEarlierProblems(batchId, reference);
         Logger.Information("Import #{Batch} koniec: {Summary}", batchId, run.Summary);
         return run;
@@ -368,7 +391,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
     /// <param name="downloader">Pobieranie plików bieżącego importu – lokalne dla wywołania Run: instancja ImportService (kontrakt
     /// ISourceImport) jest wspólna dla przebiegów różnych projektów, które importują równolegle.</param>
     private FileResult ImportFile(long batchId, ImportLocation location, SourceFile file, IReadOnlyList<SourceDefinitionRow> definitions,
-        FileDownloader downloader, Action<string, Issue> problem, StageReporter stage, CancellationToken cancellation)
+        FileDownloader downloader, Action<string, Issue> problem, StageReporter stage, CancellationToken cancellation, bool force = false)
     {
         var modified = new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero);
         string? sha = null;
@@ -387,7 +410,7 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                 description = "brak pasującego prefiksu w definicjach źródeł – plik nie jest importowany";
                 problem(UnrecognizedCheck, Issue.Warning($"{UnrecognizedPrefix}{file.Name}", location.Name));
             }
-            else if (last is not null && last.Size == file.Length && last.ModifiedAt == modified)
+            else if (!force && last is not null && last.Size == file.Length && last.ModifiedAt == modified)
             {
                 sourceCode = definition.Code;
                 sha = last.Sha256;

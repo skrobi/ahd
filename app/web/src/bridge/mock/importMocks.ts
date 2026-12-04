@@ -155,71 +155,79 @@ export const importMocks: Record<string, MockHandler> = {
       busy = null;
     }
   },
-  'Import.Run': (_params, emit) => {
-    if (busy) throw new MockError('Busy', `Trwa ${busy} – poczekaj na zakończenie.`);
-    busy = 'import';
-    const controller = new AbortController();
-    run = { batchId: null, startedAt: now(), message: 'Logowanie do SharePoint…', files: new Map(), controller };
-    const current = run;
-    const progress = (message: string, extra: { batchId?: number; location?: string; fileName?: string; status?: string } = {}) => {
-      current.message = message;
-      if (extra.batchId) current.batchId = extra.batchId;
-      if (extra.fileName) current.files.set(`${extra.location}/${extra.fileName}`, { location: extra.location!, fileName: extra.fileName, status: extra.status! });
-      emit('Import.Progress', { message, batchId: extra.batchId ?? null, location: extra.location ?? null, fileName: extra.fileName ?? null, status: extra.status ?? null, at: now() });
-    };
-    void (async () => {
-      const batchId = (history[0]?.id ?? 0) + 1;
-      const counts = { imported: 0, skipped: 0, unrecognized: 0, errors: 0 };
-      let cancelled = false;
-      try {
-        progress('Logowanie do SharePoint (pzlsp.intl.lmco.com)…');
-        await delay(700, controller.signal);
-        progress('Sprawdzanie źródeł…');
-        await delay(700, controller.signal);
-        lastCheck = check();
-        emit('Import.Checked', lastCheck);
-        progress(`Import #${batchId} rozpoczęty…`, { batchId });
-        for (const [index, t] of templates.filter((x) => x.matches).entries()) {
-          const label = `[${index + 1}] ${t.location} / ${t.file}`;
-          const file = { location: t.location, fileName: t.file };
-          if (t.matches && t.outcome !== 'skipped') {
-            progress(`${label}: 1/4 pobieranie na dysk`, { ...file, status: `1/4 pobieranie na dysk – ${Math.round(t.size / 1_000_000)} MB` });
-            await delay(450, controller.signal);
-            progress(`${label}: 3/4 odczyt i zapis wierszy`, { ...file, status: `3/4 odczyt i zapis wierszy do bazy – ${Math.round((t.rows ?? 5000) / 2).toLocaleString('pl-PL')} wierszy · 4 s` });
-            await delay(650, controller.signal);
-          } else {
-            await delay(120, controller.signal);
-          }
-          const tt = t;
-          counts[t.outcome === 'imported' ? 'imported' : t.outcome === 'skipped' ? 'skipped' : t.outcome === 'unrecognized' ? 'unrecognized' : 'errors']++;
-          progress(`${label}: ${decisionOf(tt)}`, { ...file, status: `${decisionOf(tt)} – ${descriptionOf(tt)}` });
-        }
-      } catch {
-        cancelled = true;
-        for (const f of current.files.values()) if (/^[1-4]\/4/.test(f.status)) progress('przerwany', { location: f.location, fileName: f.fileName, status: 'przerwany – plik nie zapisany' });
-      }
-      counts.unrecognized = templates.filter((t) => !t.matches).length;
-      const files = counts.imported + counts.skipped + counts.unrecognized + counts.errors;
-      const status = cancelled ? 'przerwany' : counts.errors > 0 ? 'zakończony z błędami' : 'zakończony';
-      history = [{ id: batchId, startedAt: current.startedAt, finishedAt: now(), user: 'PZL\\programista', machine: 'PZL-NB-DEMO', appVersion: '0.60.0', files, imported: counts.imported, skipped: counts.skipped, duplicates: 0, unrecognized: counts.unrecognized, errors: counts.errors, status }, ...history];
-      busy = null;
-      run = null;
-      emit('Import.Completed', {
-        batchId,
-        cancelled,
-        notStarted: null,
-        summary: `Pliki: ${files} · zaimportowane ${counts.imported} · pominięte ${counts.skipped} · duplikaty 0 · nierozpoznane ${counts.unrecognized} · błędy ${counts.errors}${cancelled ? ' · PRZERWANY' : ''}`,
-        files: files - counts.unrecognized,
-        ...counts,
-        duplicates: 0,
-        issues: cancelled ? [] : [{ level: 'error', message: 'CES_COSTS_S70.csv: 14 wierszy z datą księgowania spoza okresu 2026-11 – plik nie został zapisany', element: 'Koszty CES' }],
-      });
-    })();
-    return { startedAt: current.startedAt };
-  },
+  'Import.Run': (_params, emit) => startRun(emit, null),
+  // Wymuszony import jednego pliku – także „bez zmian” (outcome skipped → zaimportowany).
+  'Import.RunFile': (params, emit) => startRun(emit, params as { location: string; fileName: string }),
   'Import.Cancel': () => {
     if (!run) return false;
     run.controller.abort();
     return true;
   },
 };
+
+/** Import w tle (Import.Run, Import.RunFile): postęp plików i wynik zdarzeniami; only – jeden plik. */
+function startRun(emit: Parameters<MockHandler>[1], only: { location: string; fileName: string } | null) {
+  if (busy) throw new MockError('Busy', `Trwa ${busy} – poczekaj na zakończenie.`);
+  busy = 'import';
+  const controller = new AbortController();
+  run = { batchId: null, startedAt: now(), message: 'Logowanie do SharePoint…', files: new Map(), controller };
+  const current = run;
+  const progress = (message: string, extra: { batchId?: number; location?: string; fileName?: string; status?: string } = {}) => {
+    current.message = message;
+    if (extra.batchId) current.batchId = extra.batchId;
+    if (extra.fileName) current.files.set(`${extra.location}/${extra.fileName}`, { location: extra.location!, fileName: extra.fileName, status: extra.status! });
+    emit('Import.Progress', { message, batchId: extra.batchId ?? null, location: extra.location ?? null, fileName: extra.fileName ?? null, status: extra.status ?? null, at: now() });
+  };
+  void (async () => {
+    const batchId = (history[0]?.id ?? 0) + 1;
+    const counts = { imported: 0, skipped: 0, unrecognized: 0, errors: 0 };
+    let cancelled = false;
+    try {
+      progress('Logowanie do SharePoint (pzlsp.intl.lmco.com)…');
+      await delay(700, controller.signal);
+      progress('Sprawdzanie źródeł…');
+      await delay(700, controller.signal);
+      lastCheck = check();
+      emit('Import.Checked', lastCheck);
+      progress(`Import #${batchId} rozpoczęty…`, { batchId });
+      const chosen = templates
+        .filter((x) => x.matches && (!only || (x.location === only.location && x.file === only.fileName)))
+        .map((x): Template => (only && x.outcome === 'skipped' ? { ...x, outcome: 'imported', rows: x.rows ?? 5000 } : x));
+      for (const [index, t] of chosen.entries()) {
+        const label = `[${index + 1}] ${t.location} / ${t.file}`;
+        const file = { location: t.location, fileName: t.file };
+        if (t.matches && t.outcome !== 'skipped') {
+          progress(`${label}: 1/4 pobieranie na dysk`, { ...file, status: `1/4 pobieranie na dysk – ${Math.round(t.size / 1_000_000)} MB` });
+          await delay(450, controller.signal);
+          progress(`${label}: 3/4 odczyt i zapis wierszy`, { ...file, status: `3/4 odczyt i zapis wierszy do bazy – ${Math.round((t.rows ?? 5000) / 2).toLocaleString('pl-PL')} wierszy · 4 s` });
+          await delay(650, controller.signal);
+        } else {
+          await delay(120, controller.signal);
+        }
+        const tt = t;
+        counts[t.outcome === 'imported' ? 'imported' : t.outcome === 'skipped' ? 'skipped' : t.outcome === 'unrecognized' ? 'unrecognized' : 'errors']++;
+        progress(`${label}: ${decisionOf(tt)}`, { ...file, status: `${decisionOf(tt)} – ${descriptionOf(tt)}` });
+      }
+    } catch {
+      cancelled = true;
+      for (const f of current.files.values()) if (/^[1-4]\/4/.test(f.status)) progress('przerwany', { location: f.location, fileName: f.fileName, status: 'przerwany – plik nie zapisany' });
+    }
+    counts.unrecognized = only ? 0 : templates.filter((t) => !t.matches).length;
+    const files = counts.imported + counts.skipped + counts.unrecognized + counts.errors;
+    const status = cancelled ? 'przerwany' : counts.errors > 0 ? 'zakończony z błędami' : 'zakończony';
+    history = [{ id: batchId, startedAt: current.startedAt, finishedAt: now(), user: 'PZL\\programista', machine: 'PZL-NB-DEMO', appVersion: '0.60.0', files, imported: counts.imported, skipped: counts.skipped, duplicates: 0, unrecognized: counts.unrecognized, errors: counts.errors, status }, ...history];
+    busy = null;
+    run = null;
+    emit('Import.Completed', {
+      batchId,
+      cancelled,
+      notStarted: null,
+      summary: `Pliki: ${files} · zaimportowane ${counts.imported} · pominięte ${counts.skipped} · duplikaty 0 · nierozpoznane ${counts.unrecognized} · błędy ${counts.errors}${cancelled ? ' · PRZERWANY' : ''}`,
+      files: files - counts.unrecognized,
+      ...counts,
+      duplicates: 0,
+      issues: cancelled ? [] : [{ level: 'error', message: 'CES_COSTS_S70.csv: 14 wierszy z datą księgowania spoza okresu 2026-11 – plik nie został zapisany', element: 'Koszty CES' }],
+    });
+  })();
+  return { startedAt: current.startedAt };
+}

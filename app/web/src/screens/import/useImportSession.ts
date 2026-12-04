@@ -7,6 +7,7 @@ import { useNotify } from '../../ui/components';
 import { fileStage, finalStages } from './importStatus';
 
 export type LiveFile = { location: string; fileName: string; status: string };
+export type ImportFileRef = { location: string; fileName: string };
 
 export type ImportSession = {
   loaded: boolean;
@@ -28,8 +29,12 @@ export type ImportSession = {
   /** Zmienia się po każdym zakończonym imporcie – historia odświeża listę. */
   historyVersion: number;
   progress: { done: number; total: number };
+  /** Wymuszony import jednego pliku (Import.RunFile); null – pełny import albo brak. */
+  forced: ImportFileRef | null;
   checkSources: () => Promise<void>;
   runImport: () => Promise<void>;
+  /** „Pobierz” przy pliku sprawdzenia: tylko ten plik, także bez zmian od ostatniego importu. */
+  runFile: (file: ImportFileRef) => Promise<void>;
   cancel: () => Promise<void>;
   reload: () => void;
 };
@@ -55,6 +60,7 @@ export function useImportSession(): ImportSession {
   const [live, setLive] = useState<Map<string, LiveFile>>(new Map());
   const [result, setResult] = useState<ImportCompletedEvent | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [forced, setForced] = useState<ImportFileRef | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [version, setVersion] = useState(0);
 
@@ -134,13 +140,14 @@ export function useImportSession(): ImportSession {
     }
   }, [notifyError]);
 
-  const runImport = useCallback(async () => {
+  const start = useCallback(async (file: ImportFileRef | null) => {
     setFailure(null);
     setResult(null);
     setLive(new Map());
     setBatchId(null);
+    setForced(file);
     try {
-      const started = await bridge().call('Import.Run');
+      const started = file ? await bridge().call('Import.RunFile', file) : await bridge().call('Import.Run');
       setStartedAt(started.startedAt);
       setBusy('import');
     } catch (error) {
@@ -150,19 +157,21 @@ export function useImportSession(): ImportSession {
       } else notifyError('Import nie rozpoczęty', error);
     }
   }, [notifyError, reload]);
+  const runImport = useCallback(() => start(null), [start]);
+  const runFile = useCallback((file: ImportFileRef) => start(file), [start]);
 
   const cancel = useCallback(async () => {
     await bridge().call('Import.Cancel').catch((error) => notifyError('Anulowanie nie powiodło się', error));
   }, [notifyError]);
 
   const progress = useMemo(() => {
-    const total = check?.files.filter((f) => fileStage(f.note) === 'toImport').length ?? 0;
+    const total = forced ? 1 : check?.files.filter((f) => fileStage(f.note) === 'toImport').length ?? 0;
     const done = [...live.values()].filter((f) => finalStages.has(fileStage(f.status)) && fileStage(f.status) !== 'skipped').length;
     return { done: Math.min(done, total), total };
-  }, [check, live]);
+  }, [check, live, forced]);
 
   return {
-    loaded, loadError, locations, runningElsewhere, busy, batchId, startedAt, message, check, lastBatch, live, result, failure, historyVersion, progress,
-    checkSources, runImport, cancel, reload,
+    loaded, loadError, locations, runningElsewhere, busy, batchId, startedAt, message, check, lastBatch, live, result, failure, historyVersion, progress, forced,
+    checkSources, runImport, runFile, cancel, reload,
   };
 }

@@ -144,10 +144,6 @@
 .de-persons__name { font-weight: 600; }
 .de-persons__blocked { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
 
-.dw-sources { font-size: var(--fs-sm); }
-.dw-sources table { border-collapse: collapse; min-width: 480px; }
-.dw-sources th,
-.dw-sources td { padding: 5px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; }
 
 /* ---------- tabela słownika ---------- */
 

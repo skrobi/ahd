@@ -19,8 +19,12 @@ public sealed record DictionaryListItem(string Code, string Name, string Descrip
 /// <summary>Słownik do otwarcia z filtrem tabeli („Popraw w aplikacji” przy wyniku kontroli przebiegu) – Dictionaries.TakeOpen.</summary>
 public sealed record DictionaryOpen(string Dictionary, string? Filter);
 
-/// <summary>Kolumna słownika: typ, klucz, wymagana, lista wyboru, słownik powiązany (klucz w Lookups tabeli), opis jak w komentarzu Excela.</summary>
-public sealed record DictionaryColumnView(string Name, ColumnType Type, bool Key, bool Required, IReadOnlyList<string>? Choices, string? Lookup, string Note);
+/// <summary>
+/// Kolumna słownika: typ, klucz, wymagana, lista wyboru, słownik powiązany (klucz w Lookups tabeli), opis jak w komentarzu Excela,
+/// kolumna, od której zależy lista wyboru (LookupBy – pozycje pod kluczem DictColumn.DependentKey).
+/// </summary>
+public sealed record DictionaryColumnView(string Name, ColumnType Type, bool Key, bool Required, IReadOnlyList<string>? Choices, string? Lookup, string Note,
+    string? LookupBy = null);
 
 /// <summary>
 /// Wiersz tabeli: komórki jako tekst do edycji (jak tabela WPF – wartość do wyświetlenia), Inherited – pozycja słownika

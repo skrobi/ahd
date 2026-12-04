@@ -20,10 +20,9 @@ public sealed class AdministrationApi(SourceConfigService service, Func<string, 
 
     public void Register(BridgeRouter router)
     {
-        router.Register("Admin.Get", ct => Task.Run(() => Get(), ct));
+        RegisterDefinitionEditor(router);
         router.Register<AdminIdRequest, IReadOnlyList<SourceDefinitionRow>>("Admin.DefinitionHistory", (r, ct) =>
             Task.Run(() => (IReadOnlyList<SourceDefinitionRow>)service.DefinitionHistory(r.Id).Reverse().ToList(), ct));
-        router.Register<DefinitionInput, ConfigSaveResult>("Admin.SaveDefinition", (r, ct) => Task.Run(() => service.SaveDefinition(Clean(r)), ct));
         router.Register<AdminDeleteDefinitionRequest, ConfigSaveResult>("Admin.DeleteDefinition", (r, ct) =>
             Task.Run(() => service.DeleteDefinition(r.DefinitionId, r.Version), ct));
         router.Register<AdminDeleteRequest, ConfigSaveResult>("Admin.DeleteParser", (r, ct) => Task.Run(() => service.DeleteParser(r.Id, r.Version), ct));
@@ -34,6 +33,13 @@ public sealed class AdministrationApi(SourceConfigService service, Func<string, 
             Task.Run(() => (IReadOnlyList<ParserRow>)service.ParserHistory(r.Id).Reverse().ToList(), ct));
         router.Register<AdminParserRequest, ConfigSaveResult>("Admin.SaveParser", (r, ct) => Task.Run(() => service.SaveParser(Parser(r)), ct));
         router.Register<AdminColumnsRequest, AdminColumnsResult>("Admin.ColumnsFromFile", (r, ct) => Task.Run(() => ColumnsFromFile(r), ct));
+    }
+
+    /// <summary>Okno nowej definicji źródła (Admin.Get – parsery i definicje, Admin.SaveDefinition) – także ekran programu (ISourceDefinitionEditor).</summary>
+    public void RegisterDefinitionEditor(BridgeRouter router)
+    {
+        router.Register("Admin.Get", ct => Task.Run(() => Get(), ct));
+        router.Register<DefinitionInput, ConfigSaveResult>("Admin.SaveDefinition", (r, ct) => Task.Run(() => service.SaveDefinition(Clean(r)), ct));
     }
 
     public AdminView Get() => new(service.Definitions(), service.Locations(), service.Parsers(),

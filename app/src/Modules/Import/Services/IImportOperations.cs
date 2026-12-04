@@ -13,4 +13,7 @@ public interface IImportOperations
     SourcesCheckResult Check();
 
     ImportRunResult Run(IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default, IReadOnlySet<string>? sources = null);
+
+    /// <summary>Wymuszony import jednego pliku lokalizacji (także bez zmian od ostatniego importu).</summary>
+    ImportRunResult RunFile(string location, string fileName, IProgress<ImportProgress>? progress = null, CancellationToken cancellation = default);
 }

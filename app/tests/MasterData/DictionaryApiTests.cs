@@ -30,6 +30,15 @@ public class DictionaryApiTests
         ],
     };
 
+    /// <summary>Lista zależna: „Wartość” według „Parametr” (pozycje pod kluczem DictColumn.DependentKey).</summary>
+    private static readonly DictionarySpec Dependent = new()
+    {
+        Code = "dep",
+        Name = "Parametry",
+        Description = "Lista zależna",
+        Columns = [new("Parametr", ColumnType.Text, Key: true), new("Wartość", ColumnType.Text, Lookup: "settings", LookupBy: "Parametr")],
+    };
+
     private static DictRow Row(long? id, string code, string? rate, string? cam = null) =>
         new(id, id is null ? null : 1, new Dictionary<string, string?> { ["Kod"] = code, ["Stawka"] = rate, ["CAM"] = cam });
 
@@ -42,7 +51,12 @@ public class DictionaryApiTests
 
         public IReadOnlyList<DictionaryListItem> List(string? project) => [new(Spec.Code, Spec.Name, Spec.Description, Rows.Count, null, "global", [])];
 
-        public DictionaryTableData Load(string dictionary, string? project) => dictionary == Spec.Code
+        public DictionaryTableData Load(string dictionary, string? project) => dictionary == Dependent.Code
+            ? new DictionaryTableData(Dependent, [], new Dictionary<string, IReadOnlyList<LookupOption>>
+            {
+                ["settings"] = [new("1", "1"), new("2", "2")], [DictColumn.DependentKey("settings", "A")] = [new("1", "1")], ["other"] = [new("x", "x")],
+            })
+            : dictionary == Spec.Code
             ? new DictionaryTableData(Spec, Rows.Select(r => (r, false)).ToList(),
                 new Dictionary<string, IReadOnlyList<LookupOption>> { [GlobalDictionaries.Persons] = [new("e123", "Anna Nowak"), new("e456", "Jan Kowalski")] })
             : throw new BridgeException(BridgeErrorCodes.InvalidParams, "Nieznany słownik");
@@ -116,6 +130,21 @@ public class DictionaryApiTests
         Assert.Equal("decimal", table.GetProperty("columns")[1].GetProperty("type").GetString());
         Assert.True(table.GetProperty("columns")[0].GetProperty("required").GetBoolean());   // klucz – wymagany
         Assert.Equal(2, table.GetProperty("lookups").GetProperty(GlobalDictionaries.Persons).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Dependent_lookup_column_carries_its_parent_column_and_lists_per_parent_value()
+    {
+        var (router, _, _) = Create();
+
+        var table = await Call(router, "Dictionaries.Get", """{"dictionary":"dep"}""");
+
+        Assert.Equal("Parametr", table.GetProperty("columns")[1].GetProperty("lookupBy").GetString());
+        Assert.Equal(JsonValueKind.Null, table.GetProperty("columns")[0].GetProperty("lookupBy").ValueKind);
+        var lookups = table.GetProperty("lookups");
+        Assert.Equal(1, lookups.GetProperty("settings|A").GetArrayLength());
+        Assert.Equal(2, lookups.GetProperty("settings").GetArrayLength());
+        Assert.False(lookups.TryGetProperty("other", out _));   // słownik spoza kolumn tabeli
     }
 
     [Fact]

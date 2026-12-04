@@ -6,6 +6,8 @@ import { Alert, Button, LoadingIndicator, Modal, SearchInput, useNotify } from '
 import { formatDateTime } from '../../ui/format';
 import { DictionaryGrid, type CellInput } from './DictionaryGrid';
 import { HrPicker } from './HrPicker';
+import type { AdminView } from '../../bridge/contracts/administration';
+import { DefinitionDialog, NEW_DEFINITION } from '../administration/AdministrationScreen';
 import { hasUnsavedFormulas } from './formulas/FormulasView';
 import { navigate } from '../../router/router';
 import {
@@ -50,6 +52,8 @@ export function DictionaryEditor({ project, dictionary, actions, initialFilter, 
   const [focus, setFocus] = useState<{ key: string; seq: number } | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [hrOpen, setHrOpen] = useState(false);
+  // „Nowe źródło…” (Źródła danych programu): okno definicji z Administracji; null – zamknięte.
+  const [newSource, setNewSource] = useState<AdminView | null>(null);
   const focusSeq = useRef(0);
 
   // Tabela z serwera; wersja robocza (niezapisane zmiany) – ma pierwszeństwo, gdy jest.
@@ -191,6 +195,26 @@ export function DictionaryEditor({ project, dictionary, actions, initialFilter, 
     setHrOpen(false);
     showPreview(await run('Dodawanie z HR', () => bridge().call('Dictionaries.AddPersons', { usrids })));
   };
+  const openNewSource = async () => {
+    const view = await run('Definicje źródeł', () => bridge().call('Admin.Get', undefined));
+    if (view) setNewSource(view);
+  };
+  /** Definicja zapisana (Admin.SaveDefinition): lista wyboru na nowo, nowe źródło dopisane do słownika (do zapisu z pozostałymi zmianami). */
+  const sourceAdded = async (code: string) => {
+    setNewSource(null);
+    const fresh = await run('Odświeżenie listy źródeł', () => bridge().call('Dictionaries.Get', { dictionary, ...scope }));
+    if (!fresh) return;
+    setTable(fresh);
+    const column = fresh.columns.findIndex((c) => c.lookup === dictionary);
+    if (!code || column < 0) return;
+    const value = fresh.lookups[dictionary]?.find((o) => o.value.toLowerCase() === code.toLowerCase())?.value ?? code;
+    update((d) => {
+      if (d.rows.some((r) => (r.cells[column] ?? '').toLowerCase() === value.toLowerCase())) return d;
+      const next = addRow(d, fresh.columns.length);
+      return { ...setCells(next.draft, [{ key: next.key, column, value, problem: null }]), undo: [...d.undo, { rows: d.rows, removed: d.removed }] };
+    });
+    setNotice(`Definicja ${value} zapisana i dopisana do źródeł programu – zapisz słownik.`);
+  };
   const applyPreview = async () => {
     if (!preview?.token) return;
     const token = preview.token;
@@ -271,6 +295,11 @@ export function DictionaryEditor({ project, dictionary, actions, initialFilter, 
             {actions.includes('actuals') && (
               <Button size="sm" onClick={() => void fromActuals()} disabled={!!busy || dirty} title={dirty ? 'Najpierw zapisz albo odrzuć zmiany' : 'Elementy kosztowe z ACTUALS, których nie ma w słowniku'}>
                 Uzupełnij z ACTUALS
+              </Button>
+            )}
+            {actions.includes('source') && (
+              <Button size="sm" onClick={() => void openNewSource()} disabled={!!busy} title="Nowa definicja źródła (jak w Administracji: kod, prefiks plików, typ raportu, parser) – dopisana do źródeł programu">
+                + Nowe źródło…
               </Button>
             )}
             {actions.includes('formulas') && (
@@ -412,6 +441,7 @@ export function DictionaryEditor({ project, dictionary, actions, initialFilter, 
         Słownik „{table.name}” wróci do wersji zapisanej w bazie ({[counts.added && `${counts.added} nowych`, counts.changed && `${counts.changed} zmienionych`, counts.removed && `${counts.removed} usuniętych`].filter(Boolean).join(', ')} wierszy przepadnie).
       </Modal>
 
+      {newSource && <DefinitionDialog data={newSource} initial={NEW_DEFINITION} onClose={() => setNewSource(null)} onDone={(_, code) => void sourceAdded(code)} />}
       {hrOpen && <HrPicker onClose={() => setHrOpen(false)} onAdd={(ids) => void addPersons(ids)} />}
     </div>
   );

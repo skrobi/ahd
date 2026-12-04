@@ -1,6 +1,6 @@
 import type {
   CellResult, DictionaryAction, DictionaryColumn, DictionaryGroup, DictionaryListItem, DictionaryPreview, DictionaryRow, DictionaryTable, HistoryItem, RowInput,
-  SaveResult, SourceDefinition,
+  SaveResult,
 } from '../contracts/dictionaries';
 import { sourceOptions } from './administrationMocks';
 import type { LookupOption } from '../contracts/structure';
@@ -32,6 +32,9 @@ const lookups: Record<string, LookupOption[]> = {
     return sourceOptions();
   },
   'project-settings': [...currencySets, { value: 'PAF-STD', label: 'PAF-STD (przebieg; domyślny dla: CAS)' }],
+  // „Wartość” według „Parametr” (C#: ProjectService.Lookups, DictColumn.DependentKey).
+  'project-settings|Pole kwoty ACTUALS': currencySets,
+  'project-settings|Przebieg': [{ value: 'PAF-STD', label: 'PAF-STD (przebieg; domyślny dla: CAS)' }],
   'cas-burden-groups': [{ value: 'ENG', label: 'Inżynieria' }, { value: 'MFG', label: 'Produkcja' }, { value: 'G&A', label: 'G&A' }],
 };
 
@@ -66,12 +69,12 @@ const project = (code: string): Dict[] => [
   },
   {
     code: 'project-settings', name: 'Parametry programu', description: 'Parametry programu: Pole kwoty ACTUALS, Przebieg.', group: 'configuration', actions: [], lastChange: '2026-11-02 08:00 · e101002',
-    columns: [c('Parametr', { key: true, required: true, type: 'choice', choices: ['Pole kwoty ACTUALS', 'Przebieg'] }), c('Wartość', { required: true, lookup: 'project-settings' }), c('Opis')],
+    columns: [c('Parametr', { key: true, required: true, type: 'choice', choices: ['Pole kwoty ACTUALS', 'Przebieg'] }), c('Wartość', { required: true, lookup: 'project-settings', lookupBy: 'Parametr' }), c('Opis')],
     // MRO-2026 – nowy program bez parametrów (przebieg odrzucony w etapie Weryfikacja programu).
     rows: code === 'MRO-2026' ? [] : [r(['Pole kwoty ACTUALS', 'ValueObjCrcy', null])],
   },
   {
-    code: 'project-sources', name: 'Źródła danych', description: 'Definicje źródeł (Administracja) importowane dla programu.', group: 'configuration', actions: [], lastChange: null,
+    code: 'project-sources', name: 'Źródła danych', description: 'Definicje źródeł (Administracja) importowane dla programu.', group: 'configuration', actions: ['source'], lastChange: null,
     columns: [c('Definicja źródła', { key: true, lookup: 'project-sources' }), c('Opis')],
     rows: code === 'MRO-2026' ? [] : [r(['ACTUALS', null])],
   },
@@ -117,7 +120,10 @@ const view = (d: Dict, p?: string | null): DictionaryTable => ({
       return res.level ? [{ column: i, level: res.level, message: res.message! }] : [];
     }),
   })),
-  lookups: Object.fromEntries(d.columns.flatMap((x) => (x.lookup ? [[x.lookup, lookups[x.lookup] ?? []]] : []))),
+  lookups: Object.fromEntries([
+    ...d.columns.flatMap((x) => (x.lookup ? [[x.lookup, lookups[x.lookup] ?? []] as const] : [])),
+    ...d.columns.flatMap((x) => (x.lookup && x.lookupBy ? Object.keys(lookups).filter((k) => k.startsWith(`${x.lookup}|`)).map((k) => [k, lookups[k] ?? []] as const) : [])),
+  ]),
   readAt: new Date().toISOString(),
 });
 
@@ -304,11 +310,6 @@ export const dictionariesMocks: Record<string, MockHandler> = {
     const t = (params as { text: string }).text.toLowerCase();
     return ['AC-I39 – Projekt AC-I39', 'AC-I39.1 – Pakiet 1', 'AC-I39.1.01 – Zlecenie 01', 'MC-00 – Projekt MC-00'].filter((x) => x.toLowerCase().includes(t));
   },
-  'Projects.GetSourceDefinitions': (): SourceDefinition[] => [
-    { code: 'ACTUALS', prefix: 'ACT_', reportType: 'KSB1', parser: 'SapActuals', active: true },
-    { code: 'BUDGET', prefix: 'BUD_', reportType: 'Budżet', parser: 'BudgetSheet', active: true },
-    { code: 'ETC', prefix: 'ETC_', reportType: 'ETC', parser: 'EtcSheet', active: false },
-  ],
 };
 
 /** Atrapa „Popraw w aplikacji” (podgląd powłoki): słownik z filtrem do otwarcia. */

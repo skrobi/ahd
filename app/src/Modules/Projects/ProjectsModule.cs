@@ -104,6 +104,8 @@ public sealed class ProjectsModule : IModule
         wizard.Register(router);
         dictionaries.Register(router);
         dictionaryScope.Register(router);
+        // Nowa definicja źródła (Konfiguracja → Źródła danych, okno parametrów przebiegu) – mostek modułu Administracja.
+        context.Services.Contracts.Get<ISourceDefinitionEditor>()?.Register(router);
         // „Zmiany ACWP” (/projects/<kod>/acwp) – mostek modułu Przebiegi.
         service.AcwpChanges?.Register(router, (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)));
         // Szczegóły przebiegu zakładki Przebieg (Runs.*) – mostek modułu Przebiegi.

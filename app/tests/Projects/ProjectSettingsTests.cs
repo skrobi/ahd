@@ -43,6 +43,13 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equal("ValueRepCur", ProjectDictionaries.ActualsAmount([Setting(ProjectSettings.ActualsAmount, "valuerepcur")]));
         Assert.Equal("ValueObjCrcy", ProjectSettings.ActualsAmountOf("Kwota"));
         Assert.Equal(["ValueObjCrcy", "ValueRepCur"], ProjectService.Lookups([], [])[ProjectDictionaries.Settings].Select(o => o.Value));
+        // Lista „Wartość” zależna od „Parametr”: pole kwoty – tylko zestawy walutowe, przebieg – tylko szablony przebiegów.
+        var value = ProjectDictionaries.Base(ProjectDictionaries.Settings).Columns.Single(c => c.Name == "Wartość");
+        Assert.Equal("Parametr", value.LookupBy);
+        var lookups = ProjectService.Lookups([], []);
+        Assert.Equal(["ValueObjCrcy", "ValueRepCur"],
+            lookups[DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.ActualsAmount)].Select(o => o.Value));
+        Assert.Empty(lookups[DictColumn.DependentKey(ProjectDictionaries.Settings, ProjectSettings.RunDefinition)]);
 
         // Zakładka Konfiguracja: Źródła danych i Parametry projektu; pozostałe słowniki – zakładka „Słowniki projektu”.
         Assert.Equal([ProjectDictionaries.Sources, ProjectDictionaries.Settings],

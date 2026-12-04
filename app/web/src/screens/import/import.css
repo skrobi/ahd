@@ -287,6 +287,15 @@
   overflow-wrap: anywhere;
 }
 
+/* Wiersz z przyciskiem „Pobierz” (sprawdzenie źródeł) – trzecia kolumna po prawej. */
+.import-group__row:has(.import-group__action) {
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) auto;
+}
+
+.import-group__action {
+  justify-self: end;
+}
+
 .import-group--error .import-group__reason {
   color: var(--crit);
 }
@@ -297,7 +306,12 @@
 
 @container (max-width: 700px) {
   .import-progress__row,
-  .import-group__row {
+  .import-group__row,
+  .import-group__row:has(.import-group__action) {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .import-group__action {
+    justify-self: start;
   }
 }

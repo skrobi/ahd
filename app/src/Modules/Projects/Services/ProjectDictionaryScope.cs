@@ -23,7 +23,8 @@ public sealed class ProjectDictionaryScope(ProjectService service, Action<string
             var (rows, lastChange) = service.DictionaryState(item.Code, code);
             var spec = ProjectDictionaries.Base(item.Code);
             return new DictionaryListItem(item.Code, item.Name, spec.Description, rows.Count, lastChange.Length == 0 ? null : lastChange,
-                ProjectDictionaries.Configuration.Contains(item.Code) ? "configuration" : "dictionaries", []);
+                ProjectDictionaries.Configuration.Contains(item.Code) ? "configuration" : "dictionaries",
+                item.Code == ProjectDictionaries.Sources ? ["source"] : []);   // „Nowe źródło…” – definicja źródła bez Administracji
         }).ToList();
     }
 
@@ -86,19 +87,9 @@ public sealed class ProjectDictionaryScope(ProjectService service, Action<string
 
     public IReadOnlyList<DictionaryEntryRow> History(long rowId) => service.DictionaryHistory(rowId);
 
-    /// <summary>Definicje źródeł (Administracja) ze słownika „Źródła danych” programu – zakładka Konfiguracja, tylko odczyt.</summary>
-    public IReadOnlyList<SourceDefinitionView> SourceDefinitions(string? project)
-    {
-        var sources = service.ProjectSources(Code(project));
-        return service.SourceDefinitions().Where(d => sources.Contains(d.Code))
-            .Select(d => new SourceDefinitionView(d.Code, d.Prefix, d.ReportType, d.Parser, d.Active)).ToList();
-    }
-
-    /// <summary>Konfiguracja programu: definicje źródeł programu (Projects.GetSourceDefinitions).</summary>
+    /// <summary>„Popraw w aplikacji” – słownik do otwarcia (Projects.FixTarget).</summary>
     public void Register(BridgeRouter router)
     {
-        router.Register<ProjectCodeRequest, IReadOnlyList<SourceDefinitionView>>("Projects.GetSourceDefinitions", (request, _) =>
-            Task.FromResult(SourceDefinitions(request.Code)));
         router.Register<FixTargetRequest, FixTargetView>("Projects.FixTarget", (request, _) => Task.FromResult(FixTarget(request.Dictionary)));
     }
 

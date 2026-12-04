@@ -196,15 +196,17 @@ public sealed class DictionaryApi(IDictionaryScope scope, DictionaryUi? ui = nul
                 .ToList();
             return new DictionaryRowView(x.Row.RowId, x.Row.Version, cells, x.Inherited, problems);
         }).ToList();
-        var lookups = spec.Columns.Select(c => c.Lookup).OfType<string>().Distinct()
-            .Where(data.Lookups.ContainsKey)
+        // Listy zależne (LookupBy) – także pozycje pod kluczami DictColumn.DependentKey.
+        var dependent = spec.Columns.Where(c => c is { Lookup: not null, LookupBy: not null }).Select(c => c.Lookup + "|").ToList();
+        var lookups = data.Lookups.Keys
+            .Where(code => spec.Columns.Any(c => c.Lookup == code) || dependent.Any(code.StartsWith))
             .ToDictionary(code => code, code => data.Lookups[code]);
         return new DictionaryTableView(spec.Code, project, spec.Name, spec.Description, Columns(spec), rows, lookups, DateTimeOffset.Now);
     }
 
     public static IReadOnlyList<DictionaryColumnView> Columns(DictionarySpec spec) =>
         spec.Columns.Select(c => new DictionaryColumnView(c.Name, c.Type, c.Key, c.Required || c.Key && !spec.EmptyKeyPartsAllowed, c.Choices, c.Lookup,
-            DictionaryService.ColumnNote(spec, c))).ToList();
+            DictionaryService.ColumnNote(spec, c), c.LookupBy)).ToList();
 
     /// <summary>Wpis do komórek: wartość (DictionaryCells.Resolve) i problem komórki.</summary>
     public static IReadOnlyList<DictionaryCellResult> Check(DictionaryTableData data, IReadOnlyList<DictionaryCellInput> cells)

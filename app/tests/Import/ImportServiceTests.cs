@@ -103,6 +103,35 @@ public sealed class ImportServiceTests : IDisposable
         Assert.Equal(FileDecisions.Skipped, Assert.Single(second.Files).Decision);
     }
 
+    /// <summary>
+    /// Wymuszony import jednego pliku (Import RABIT, „Pobierz” przy pliku): plik bez zmian metadanych (ten sam rozmiar i data),
+    /// ale z inną treścią – pełny import go pomija, wymuszony pobiera i zapisuje nową wersję; inne pliki lokalizacji nietknięte.
+    /// Treść identyczna z zapisaną – duplikat (wersja pliku jedna na treść); brak pliku – błąd importu.
+    /// </summary>
+    [SqlFact]
+    public void Forced_file_import_reads_an_unchanged_file_again_and_only_that_file()
+    {
+        Use();
+        var path = CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+        CopySample(ImportFolder, "ACTUALS_CES_01.csv");
+        _import.Run();
+        var modified = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(path, File.ReadAllText(path).Replace("4 800,00;USD", "4 900,00;USD"));   // ta sama długość
+        File.SetLastWriteTimeUtc(path, modified);
+
+        Assert.Equal(FileDecisions.Skipped, _import.Run().Files.Single(f => f.FileName == "ACTUALS_PAF_01.csv").Decision);
+        var forced = _import.RunFile("Do_importu", "actuals_paf_01.csv");
+        var again = _import.RunFile("Do_importu", "ACTUALS_PAF_01.csv");
+        var missing = _import.RunFile("Do_importu", "BRAK.csv");
+
+        var file = Assert.Single(forced.Files);
+        Assert.Equal(("ACTUALS_PAF_01.csv", FileDecisions.Imported), (file.FileName, file.Decision));
+        Assert.Equal(FileDecisions.Duplicate, Assert.Single(again.Files).Decision);
+        Assert.Empty(missing.Files);
+        Assert.Contains(missing.Issues, i => i.Message.Contains("BRAK.csv"));
+        Assert.Contains(_app.Journal.Recent(10), e => e.Message.Contains("wymuszony import pliku"));
+    }
+
     [SqlFact]
     public void Same_content_under_another_name_is_a_duplicate()
     {
