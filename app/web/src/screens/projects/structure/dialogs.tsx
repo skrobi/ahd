@@ -3,7 +3,8 @@ import { Alert, Button, Modal, SearchInput } from '../../../ui/components';
 import { Icon } from '../../../ui/icons';
 import { normalizeText } from '../../../ui/table';
 import { plural } from '../../dashboard/dashboard';
-import type { StructureColumn, StructureFileSummary, StructureGroup } from '../../../bridge/contracts/structure';
+import type { LookupOption, StructureColumn, StructureFileSummary, StructureGroup } from '../../../bridge/contracts/structure';
+import { KIND_CAMS } from './model';
 import { flatten, subtreeKeys, type Tree } from '../objectives/tree';
 
 /** „Przenieś do…”: węzeł docelowy z wyszukiwaniem (poza przenoszonymi i ich potomkami) albo najwyższy poziom. */
@@ -171,6 +172,51 @@ export function StructureFileDialog({ summary, busy, onClose, onApply }: { summa
           <p className="muted" style={{ margin: 0 }}>Zapis zmienia słownik „WP i CAM” oraz „Harmonogram i budżet” programu – jak edycja komórek.</p>
         </div>
       )}
+    </Modal>
+  );
+}
+
+/**
+ * „CAM WP” (klik w komórkę CAM w trybie edycji): CAM główny i CAM estymujący każdy rodzaj kosztu (estymacja dzielona,
+ * „WP i CAM”: CAM Hours, CAM Materials, CAM Other; puste – CAM główny). values – klucz kolumny → osoba.
+ */
+export function CamDialog({ wp, values, options, onClose, onSave }: {
+  wp: string;
+  values: Record<string, string>;
+  options: LookupOption[];
+  onClose: () => void;
+  onSave: (values: Record<string, string>) => void;
+}) {
+  const [form, setForm] = useState(values);
+  const select = (key: string, label: string, empty: string) => (
+    <label key={key} className="st-field">
+      <span>{label}</span>
+      <select className="ui-input" value={form[key] ?? ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} autoFocus={key === 'Cam'}>
+        <option value="">{empty}</option>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {form[key] && !options.some((o) => o.value === form[key]) && <option value={form[key]}>{form[key]} (spoza słownika Osoby)</option>}
+      </select>
+    </label>
+  );
+  return (
+    <Modal
+      open
+      title={`CAM WP – ${wp}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Anuluj</Button>
+          <Button variant="primary" onClick={() => onSave(form)}>Zapisz</Button>
+        </>
+      }
+    >
+      <div className="ui-stack" style={{ gap: 10 }}>
+        {select('Cam', 'CAM główny (WP, daty)', '— brak —')}
+        {KIND_CAMS.map((k) => select(k.key, k.label, '— jak CAM główny —'))}
+        <p className="muted" style={{ margin: 0 }}>
+          Każdy CAM estymuje i jest powiadamiany o swoich rodzajach kosztu; CAM główny także o datach. W tabeli CAM-owie są w komórce CAM po przecinku.
+        </p>
+      </div>
     </Modal>
   );
 }

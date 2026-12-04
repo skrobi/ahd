@@ -259,3 +259,16 @@ export function wpConflict(rows: GridRow[], rowId: string, pending: PendingCells
   };
   return walk(rows, []) ?? undefined;
 }
+
+/** CAM per rodzaj kosztu WP („WP i CAM”) – w tabeli w komórce CAM (okno „CAM WP”), bez osobnych kolumn. */
+export const KIND_CAMS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'CamHours', label: 'Godziny (ETC Hours)' },
+  { key: 'CamMaterials', label: 'Materiały (Material ETC)' },
+  { key: 'CamOther', label: 'Inne koszty (Other ETC)' },
+];
+
+/** Komórka CAM: CAM główny i CAM-owie rodzajów kosztu po przecinku (bez powtórzeń; puste rodzaje – CAM główny). */
+export function camSummary(main: string, kinds: string[], label: (value: string) => string): string {
+  const values = [main, ...kinds].filter((v, i, all) => v !== '' && all.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
+  return values.map(label).join(', ');
+}

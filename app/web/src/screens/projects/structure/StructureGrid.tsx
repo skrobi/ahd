@@ -15,7 +15,8 @@ import type { LookupOption, StructureColumn, StructureGroup } from '../../../bri
 import { Icon } from '../../../ui/icons';
 import { normalizeText } from '../../../ui/table';
 import type { DropPosition } from '../objectives/tree';
-import { ACWP_COLUMNS, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, wpBlocked, type GridRow } from './model';
+import { CamDialog } from './dialogs';
+import { ACWP_COLUMNS, camSummary, display, parseCheck, parseDate, parseNumber, parseTsv, rawValue, toTsv, wpBlocked, type GridRow } from './model';
 
 export const ROW_HEIGHT = 30;
 const HEADER_HEIGHT = 60;
@@ -33,6 +34,8 @@ type Props = {
   columns: StructureColumn[];
   groups: StructureGroup[];
   lookups: Record<'cam' | 'category' | 'mpk', LookupOption[]>;
+  /** Kolumny CAM per rodzaj kosztu (CAM Hours, CAM Materials, CAM Other) – bez miejsca w tabeli, w komórce i oknie CAM. */
+  camColumns: StructureColumn[];
   collapsedGroups: string[];
   onToggleGroup: (group: string) => void;
   widths: Record<string, number>;
@@ -70,6 +73,7 @@ export function StructureGrid(props: Props) {
   const [active, setActive] = useState<Cell>({ r: 0, c: 0 });
   const [anchor, setAnchor] = useState<Cell>({ r: 0, c: 0 });
   const [editing, setEditing] = useState<{ cell: Cell; value: string; error?: string } | null>(null);
+  const [camEdit, setCamEdit] = useState<GridRow | null>(null);
   const [drag, setDrag] = useState<{ keys: number[]; target: { index: number; kind: 'before' | 'after' | 'inside' | 'root-end' } | null } | null>(null);
 
   // Zwinięta grupa kolumn – widać tylko jej pierwszą kolumnę (nagłówek grupy zostaje).
@@ -202,6 +206,23 @@ export function StructureGrid(props: Props) {
 
   /** Wartość komórki z uwzględnieniem zmiany niezapisanej (tryb edycji). */
   const current = (row: GridRow, col: StructureColumn) => cellStates.get(cellKey(row.id, col.key))?.value ?? rawValue(row.row, col);
+  const camColumn = columns.find((c) => c.key === 'Cam');
+  const camLabel = (value: string) => lookups.cam.find((o) => o.value === value)?.label ?? value;
+  /** Komórka CAM: CAM główny i CAM-owie rodzajów kosztu po przecinku. */
+  const camCell = (row: GridRow) =>
+    camColumn ? camSummary(current(row, camColumn), props.camColumns.map((c) => current(row, c)), camLabel) : '';
+  /** „Zapisz” w oknie CAM WP – zmiany kolumn CAM (niezapisane do „Zapisz strukturę”, jak edycja komórek). */
+  const saveCams = (row: GridRow, values: Record<string, string>) => {
+    const changes: CellChange[] = [];
+    for (const col of [camColumn!, ...props.camColumns]) {
+      const value = values[col.key] ?? '';
+      const previous = current(row, col);
+      if (value !== previous && row.editable.includes(col.key)) changes.push({ row, column: col, value, previous });
+    }
+    if (changes.length) props.onChange(changes);
+    setCamEdit(null);
+    focusGrid();
+  };
   const change = (cells: Array<{ r: number; c: number; text: string }>, parsed = false) => {
     if (props.readOnly) return props.onNotice(READ_ONLY);
     const changes: CellChange[] = [];
@@ -251,6 +272,7 @@ export function StructureGrid(props: Props) {
       change([{ r: cell.r, c: cell.c, text: current(row, meta(cell.c)) === 'true' ? 'false' : 'true' }], true);
       return;
     }
+    if (col.key === 'Cam') return setCamEdit(row);   // CAM główny i CAM-owie rodzajów kosztu – okno
     setEditing({ cell, value: initial ?? rawValue(row.row, col) });
   };
 
@@ -271,7 +293,7 @@ export function StructureGrid(props: Props) {
   };
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (editing) return;
+    if (editing || camEdit) return;
     const ctrl = e.ctrlKey || e.metaKey;
     const shift = e.shiftKey;
     const row = visibleRows[active.r];
@@ -618,6 +640,8 @@ export function StructureGrid(props: Props) {
                       </span>
                     ) : col.key === 'Gaps' && data.row.gap ? (
                       <span className="sg__gap">⚠</span>
+                    ) : col.key === 'Cam' ? (
+                      camCell(data)
                     ) : col.editor && col.editor in lookups ? (
                       lookups[col.editor as 'cam' | 'category' | 'mpk'].find((o) => o.value === (state?.value ?? rawValue(data.row, col)))?.label ?? state?.value ?? display(data.row, col)
                     ) : (
@@ -649,6 +673,18 @@ export function StructureGrid(props: Props) {
         )}
       </div>
       {visibleRows.length === 0 && <div className="sg__empty muted">{search ? 'Żaden wiersz nie pasuje do wyszukiwania.' : 'Struktura jest pusta.'}</div>}
+      {camEdit && camColumn && (
+        <CamDialog
+          wp={camEdit.row.name}
+          values={Object.fromEntries([camColumn, ...props.camColumns].map((c) => [c.key, current(camEdit, c)]))}
+          options={lookups.cam}
+          onClose={() => {
+            setCamEdit(null);
+            focusGrid();
+          }}
+          onSave={(values) => saveCams(camEdit, values)}
+        />
+      )}
     </div>
   );
 }

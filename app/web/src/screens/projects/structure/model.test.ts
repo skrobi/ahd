@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
 import { moveNodes, virtualNode, addNode } from '../objectives/tree';
-import { composeRows, wpBlocked, wpConflict, display, parseCheck, parseDate, parseNumber, parseTsv, pendingEdits, rawValue, stageCells, toTsv, type GridRow } from './model';
+import { camSummary, composeRows, wpBlocked, wpConflict, display, parseCheck, parseDate, parseNumber, parseTsv, pendingEdits, rawValue, stageCells, toTsv, type GridRow } from './model';
 
 const row = (id: string, parentId: string | null, kind: 'objective' | 'p1s', name: string, extra: Partial<StructureRow> = {}): StructureGridRow => ({
   row: {
@@ -121,5 +121,14 @@ describe('tabela struktury – zmiany niezapisane komórek', () => {
     const withSaved = composeRows([...server.filter((r) => r.row.id !== 'p1s:y'), row('p1s:y', 'p1s:x', 'p1s', 'Y', { wp: 'Y.1' })], null, saved);
     expect(wpConflict(withSaved, 'po:2', new Map())).toBe('Y');
     expect(wpConflict(withSaved, 'po:2', stageCells(new Map(), [{ rowId: 'p1s:y', column: 'Wp', value: 'false', previous: 'true' }]))).toBeUndefined();
+  });
+});
+
+describe('camSummary', () => {
+  const label = (v: string) => ({ e1: 'Anna Nowak', e2: 'Jan Kowalski' })[v] ?? v;
+  it('lists main CAM and kind CAMs once, comma separated', () => {
+    expect(camSummary('e1', ['e2', '', 'E1'], label)).toBe('Anna Nowak, Jan Kowalski');
+    expect(camSummary('', ['e2', '', ''], label)).toBe('Jan Kowalski');
+    expect(camSummary('', ['', '', ''], label)).toBe('');
   });
 });

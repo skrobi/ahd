@@ -25,6 +25,9 @@ const columns: StructureColumn[] = [
   col('P1s', 'Legacy Element (P1S)', 'WBS Attributes', 160, 'text', false, true),
   col('Wp', 'WP', 'WBS Attributes', 50, 'check', false),
   col('Cam', 'CAM', 'WBS Attributes', 170, 'cam', false),
+  col('CamHours', 'CAM Hours', 'WBS Attributes', 150, 'cam', false),
+  col('CamMaterials', 'CAM Materials', 'WBS Attributes', 150, 'cam', false),
+  col('CamOther', 'CAM Other', 'WBS Attributes', 150, 'cam', false),
   col('CostCategory', 'Cost Category', 'WBS Attributes', 140, 'category', false),
   col('Mpk', 'MPK', 'WBS Attributes', 120, 'mpk', false),
   col('Start', 'Baseline Start', 'Baseline', 110, 'date', false, true),
@@ -61,7 +64,8 @@ function p1sValues(id: string, index: number, inherited: boolean): Record<string
     const hours = wp ? 400 + (s % 4000) : 0;
     const bac = wp ? hours * 180 + (s % 9000) : 0;
     values.set(id, {
-      wp: wp ? id.slice(4) : null, cam: wp && s % 5 !== 0 ? people[s % people.length]!.value : null, costCategory: wp ? categories[s % 3]!.value : null,
+      wp: wp ? id.slice(4) : null, cam: wp && s % 5 !== 0 ? people[s % people.length]!.value : null,
+      camMaterials: wp && s % 4 === 0 ? people[(s + 1) % people.length]!.value : null, costCategory: wp ? categories[s % 3]!.value : null,
       mpk: wp ? mpks[s % mpks.length]!.value : null, start: wp ? '2025-0' + (1 + (s % 9)) + '-01' : null, finish: wp ? '2027-1' + (s % 3) + '-15' : null,
       bacHours: hours, bacMaterial: wp ? (s % 50) * 1000 : 0, bac,
       actualStart: wp && s % 2 === 0 ? '2025-04-0' + (1 + (s % 8)) : null, status: wp ? (s % 2 === 0 ? 'w toku' : 'nie rozpoczęty') : null,
@@ -116,7 +120,7 @@ function view(code: string): StructureView {
         p.gap = p.wp && !p.cam ? 'WP bez CAM' : p.wp && below ? `WP pod WP ${below}` : null;
         p.wps = p.wp ? [p.wp] : [];
         const canWp = p.wp !== null || below === null;
-        rows.push({ row: p, editable: canWp ? ['Wp', 'Cam', 'CostCategory', 'Mpk', ...(p.wp ? schedule : [])] : [] });
+        rows.push({ row: p, editable: canWp ? ['Wp', 'Cam', 'CamHours', 'CamMaterials', 'CamOther', 'CostCategory', 'Mpk', ...(p.wp ? schedule : [])] : [] });
         leaves.push(p);
       });
     }
@@ -127,7 +131,7 @@ function view(code: string): StructureView {
     row.hasChildren = leaves.length > 0 || nodes.some((n) => n.parentKey === node.key);
     row.gap = below === null && !wps.length && node.legacyWbs ? 'element bez WP' : null;
     const canWp = wpKey !== null && (own.wp != null || (inherited === null && wps.length === 0));
-    if (canWp) entry.editable.push('Wp', 'Cam', 'CostCategory', 'Mpk', ...(own.wp ? schedule : []));
+    if (canWp) entry.editable.push('Wp', 'Cam', 'CamHours', 'CamMaterials', 'CamOther', 'CostCategory', 'Mpk', ...(own.wp ? schedule : []));
     return leaves;
   };
   for (const root of nodes.filter((n) => n.parentKey == null).sort((a, b) => a.sortOrder - b.sortOrder)) emit(root, null, 0, null);

@@ -12,9 +12,13 @@ import { addNode, canMove, children, dropTarget, group, localIssues, moveNodes, 
 import { useObjectivesDraft } from '../objectives/useObjectivesDraft';
 import type { Tree } from '../objectives/tree';
 import { ElementDialog, HelpDialog, MoveDialog, StructureFileDialog } from './dialogs';
-import { ACWP_COLUMNS, composeRows, pendingEdits, stageCells, wpBlocked, wpConflict, type GridRow, type PendingCells } from './model';
+import { ACWP_COLUMNS, composeRows, KIND_CAMS, pendingEdits, stageCells, wpBlocked, wpConflict, type GridRow, type PendingCells } from './model';
+
 import { cellKey, StructureGrid, type CellChange, type CellState, type GridMenu } from './StructureGrid';
 import './structure.css';
+
+/** CAM per rodzaj kosztu – w komórce i oknie CAM, bez osobnych kolumn w tabeli i w menu „Kolumny”. */
+const KIND_CAM_KEYS = new Set(KIND_CAMS.map((k) => k.key));
 
 /** Wpis historii cofania: zmiana drzewa (cofa wersja robocza) albo zmiana komórek (cofnięcie przywraca poprzednie wartości w zmianach niezapisanych). */
 /** Układ kolumn struktury programu (ustawienie użytkownika structure.layout.<program>); brak pola – ostatnio wybrany w innym programie. */
@@ -125,7 +129,7 @@ export function StructureTab({ code }: { code: string }) {
   );
   // Kolumny: ukryte przez użytkownika pominięte; w trybie edycji element CES węzła – edytowalny (drzewo robocze).
   const columns = useMemo<StructureColumn[]>(
-    () => (view ? view.columns.filter((c) => c.key === 'Name' || !hidden.includes(c.key)).map((c) => (editing && c.key === 'WbsElement' ? { ...c, editor: 'text' } : c)) : []),
+    () => (view ? view.columns.filter((c) => !KIND_CAM_KEYS.has(c.key) && (c.key === 'Name' || !hidden.includes(c.key))).map((c) => (editing && c.key === 'WbsElement' ? { ...c, editor: 'text' } : c)) : []),
     [view, hidden, editing],
   );
   const candidates = useMemo(() => {
@@ -483,7 +487,7 @@ export function StructureTab({ code }: { code: string }) {
   };
 
   const columnItems: MenuItem[] = view.columns
-    .filter((c) => c.key !== 'Name')
+    .filter((c) => c.key !== 'Name' && !KIND_CAM_KEYS.has(c.key))
     .map((c) => ({
       label: `${c.header}${collapsedGroups.includes(c.group) ? ` (${c.group} – zwinięta)` : ''}`,
       icon: hidden.includes(c.key) ? undefined : 'check',
@@ -611,6 +615,7 @@ export function StructureTab({ code }: { code: string }) {
         columns={columns}
         groups={view.groups}
         lookups={view.lookups}
+        camColumns={view.columns.filter((c) => KIND_CAM_KEYS.has(c.key))}
         collapsedGroups={collapsedGroups}
         onToggleGroup={(g) => setCollapsedGroups(collapsedGroups.includes(g) ? collapsedGroups.filter((x) => x !== g) : [...collapsedGroups, g])}
         widths={widths}
