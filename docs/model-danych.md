@@ -556,6 +556,11 @@ Project definition raportów jak dotąd. Indeks `IX_CAN_ActualsBalance_File` tak
 waluta programu (`ProjectCurrencies`, `CurrenciesOf`), pliki przypięcia (`PinFiles`); nowe elementy PSP – `NewElements`
 (`docs/performance-objectives.md`, rozdz. 4.2a). Wymaga aplikacji 0.67.0.
 
+**Migracja `sql/mssql/064_narzut_materialowy.sql`:** czwarty rodzaj kosztu Materials Overhead (Cost Category → Rodzaj kosztu) –
+`DICT_WpCam.CamMaterialOverhead` („WP i CAM”: CAM Materials Overhead), `DICT_ScheduleBudget.EtcMaterialOverhead` (ETC MATERIAL
+OVERHEAD – część ETC Cost), `CAM_EstimateLine.Kind` także `V` (narzut materiałowy), `REP_ProjectCostsByElement` – kolumna
+`MaterialOverhead` (ACWP Materials Overhead; ACWP Other – reszta). Wymaga aplikacji 0.68.0.
+
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód
 braku danych (źródło bez parsera).

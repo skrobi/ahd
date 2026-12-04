@@ -27,6 +27,7 @@ const columns: StructureColumn[] = [
   col('Cam', 'CAM', 'WBS Attributes', 170, 'cam', false),
   col('CamHours', 'CAM Hours', 'WBS Attributes', 150, 'cam', false),
   col('CamMaterials', 'CAM Materials', 'WBS Attributes', 150, 'cam', false),
+  col('CamMaterialOverhead', 'CAM Materials Overhead', 'WBS Attributes', 150, 'cam', false),
   col('CamOther', 'CAM Other', 'WBS Attributes', 150, 'cam', false),
   col('CostCategory', 'Cost Category', 'WBS Attributes', 140, 'category', false),
   col('Mpk', 'MPK', 'WBS Attributes', 120, 'mpk', false),
@@ -120,7 +121,7 @@ function view(code: string): StructureView {
         p.gap = p.wp && !p.cam ? 'WP bez CAM' : p.wp && below ? `WP pod WP ${below}` : null;
         p.wps = p.wp ? [p.wp] : [];
         const canWp = p.wp !== null || below === null;
-        rows.push({ row: p, editable: canWp ? ['Wp', 'Cam', 'CamHours', 'CamMaterials', 'CamOther', 'CostCategory', 'Mpk', ...(p.wp ? schedule : [])] : [] });
+        rows.push({ row: p, editable: canWp ? ['Wp', 'Cam', 'CamHours', 'CamMaterials', 'CamMaterialOverhead', 'CamOther', 'CostCategory', 'Mpk', ...(p.wp ? schedule : [])] : [] });
         leaves.push(p);
       });
     }
@@ -131,7 +132,7 @@ function view(code: string): StructureView {
     row.hasChildren = leaves.length > 0 || nodes.some((n) => n.parentKey === node.key);
     row.gap = below === null && !wps.length && node.legacyWbs ? 'element bez WP' : null;
     const canWp = wpKey !== null && (own.wp != null || (inherited === null && wps.length === 0));
-    if (canWp) entry.editable.push('Wp', 'Cam', 'CamHours', 'CamMaterials', 'CamOther', 'CostCategory', 'Mpk', ...(own.wp ? schedule : []));
+    if (canWp) entry.editable.push('Wp', 'Cam', 'CamHours', 'CamMaterials', 'CamMaterialOverhead', 'CamOther', 'CostCategory', 'Mpk', ...(own.wp ? schedule : []));
     return leaves;
   };
   for (const root of nodes.filter((n) => n.parentKey == null).sort((a, b) => a.sortOrder - b.sortOrder)) emit(root, null, 0, null);
@@ -183,7 +184,7 @@ export const structureMocks: Record<string, MockHandler> = {
   'Projects.ImportSources': () => ({ done: true, message: 'Import źródeł programu #412: ACTUALS 2 pliki, P1S 1 plik – bez błędów.', path: null }),
   'Projects.AcwpScope': (params) => {
     const { column, rowId } = params as { rowId: string; column: string };
-    const kind = ({ AcwpLabor: 'Hours', AcwpMaterial: 'Materials', AcwpOther: 'Other' } as Record<string, string>)[column] ?? null;
+    const kind = ({ AcwpLabor: 'Hours', AcwpMaterial: 'Materials', AcwpMaterialOverhead: 'Materials Overhead', AcwpOther: 'Other' } as Record<string, string>)[column] ?? null;
     return { kind, wbsElements: ['AC-I39.1.01.01', 'AC-I39.1.01.02'], scope: `wiersz ${rowId}` };
   },
 };

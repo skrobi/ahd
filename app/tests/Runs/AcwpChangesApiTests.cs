@@ -49,7 +49,7 @@ public sealed class AcwpChangesApiTests
         Assert.Equal(((long?)1, (long?)3), (view.Before, view.After));
         Assert.Equal((150m, 240m, 90m), (view.Total!.Before, view.Total.After, view.Total.Delta));
         Assert.Equal(60m, view.Total.Percent);
-        Assert.Equal(["Hours", "Materials", "Other"], view.Kinds.Select(k => k.Label));
+        Assert.Equal(["Hours", "Materials", "Materials Overhead", "Other"], view.Kinds.Select(k => k.Label));
         Assert.NotNull(view.Chart);
         Assert.Equal(12, view.Chart!.Periods.Count);
         Assert.Equal("2026/10", view.Chart.Periods[^1]);

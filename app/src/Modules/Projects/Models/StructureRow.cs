@@ -88,12 +88,15 @@ public sealed record StructureRow(
     string? CamHours = null,
     string? CamMaterials = null,
     string? CamOther = null,
-    decimal? OtherEtc = null)
+    decimal? OtherEtc = null,
+    decimal AcwpMaterialOverhead = 0,
+    string? CamMaterialOverhead = null,
+    decimal? MaterialOverheadEtc = null)
 {
     // Wskaźniki EVM (docs/performance-objectives.md, rozdz. 4.2) – z wartości wiersza; brak danych albo dzielenie przez 0 – null.
 
-    /// <summary>ACWP poza pracą i materiałem (rodzaj kosztu w Cost Category nieustawiony).</summary>
-    public decimal AcwpOther => Acwp - AcwpLabor - AcwpMaterial;
+    /// <summary>ACWP poza pracą, materiałem i narzutem materiałowym (rodzaj kosztu w Cost Category Other albo nieustawiony).</summary>
+    public decimal AcwpOther => Acwp - AcwpLabor - AcwpMaterial - AcwpMaterialOverhead;
 
     public decimal? EacHours => AcHours is null && EtcHours is null ? null : (AcHours ?? 0) + (EtcHours ?? 0);
 

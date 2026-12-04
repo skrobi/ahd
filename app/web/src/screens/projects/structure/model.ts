@@ -209,7 +209,7 @@ export function wpBlocked(row: StructureRow): string | undefined {
 }
 
 /** Kolumny ACWP z oknem „Zmiany ACWP” (dwuklik / PPM). */
-export const ACWP_COLUMNS = ['Acwp', 'AcwpLabor', 'AcwpMaterial', 'AcwpOther'];
+export const ACWP_COLUMNS = ['Acwp', 'AcwpLabor', 'AcwpMaterial', 'AcwpMaterialOverhead', 'AcwpOther'];
 
 /** Niezapisana komórka trybu edycji: ostatnia wartość i wartość z bazy (sprzed pierwszej zmiany). */
 export type PendingCell = { rowId: string; column: string; value: string; previous: string };
@@ -264,6 +264,7 @@ export function wpConflict(rows: GridRow[], rowId: string, pending: PendingCells
 export const KIND_CAMS: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'CamHours', label: 'Godziny (ETC Hours)' },
   { key: 'CamMaterials', label: 'Materiały (Material ETC)' },
+  { key: 'CamMaterialOverhead', label: 'Narzut materiałowy (Material Overhead ETC)' },
   { key: 'CamOther', label: 'Inne koszty (Other ETC)' },
 ];
 

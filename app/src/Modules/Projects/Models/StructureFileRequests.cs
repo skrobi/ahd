@@ -23,7 +23,7 @@ public sealed record ObjectivesFileRequest(string Code, string Mode, IReadOnlyLi
 /// <summary>Wynik Projects.ReadObjectivesFile: drzewo po wczytaniu (null – bez zmian albo błąd pliku), komunikat, liczba dołożonych.</summary>
 public sealed record ObjectivesFileResult(bool Done, string Message, IReadOnlyList<PoNode>? Nodes, int Added);
 
-/// <summary>Parametry Projects.AcwpScope: wiersz struktury i kolumna (ACWP, ACWP Hours / Materials / Other).</summary>
+/// <summary>Parametry Projects.AcwpScope: wiersz struktury i kolumna (ACWP, ACWP Hours / Materials / Materials Overhead / Other).</summary>
 public sealed record AcwpChangesWebRequest(string Code, string RowId, string Column);
 
 /// <summary>Zakres ekranu „Zmiany ACWP” z wiersza struktury: rodzaj kosztu kolumny (null – ACWP), elementy WBS wiersza z poddrzewem (null – cały program), opis.</summary>

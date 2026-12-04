@@ -288,14 +288,14 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
     public ElementActuals CostsAndHoursByElement(string code, string value, string hours, DateTimeOffset? asOf = null)
     {
         using var connection = db.Open();
-        var rows = connection.Query<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material)>(
+        var rows = connection.Query<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material, decimal? MaterialOverhead)>(
                 db.Table("rep.ProjectCostsByElement"), new { Project = code, Value = value, Hours = hours, AsOf = asOf },
                 commandType: System.Data.CommandType.StoredProcedure, commandTimeout: 600)
             .ToList();
-        IReadOnlyDictionary<string, decimal> Of(Func<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material), decimal?> value) =>
+        IReadOnlyDictionary<string, decimal> Of(Func<(string WbsElement, decimal? Amount, int Rows, decimal? Hours, decimal? Labor, decimal? Material, decimal? MaterialOverhead), decimal?> value) =>
             rows.Where(r => value(r) is not null).ToDictionary(r => r.WbsElement, r => value(r)!.Value, StringComparer.OrdinalIgnoreCase);
         return new ElementActuals(rows.ToDictionary(r => r.WbsElement, r => r.Amount ?? 0, StringComparer.OrdinalIgnoreCase),
-            Of(r => r.Hours), Of(r => r.Labor), Of(r => r.Material));
+            Of(r => r.Hours), Of(r => r.Labor), Of(r => r.Material), Of(r => r.MaterialOverhead));
     }
 
     public NewElementsData NewElements(string code, string value, DateTimeOffset? asOf = null)

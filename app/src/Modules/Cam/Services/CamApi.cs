@@ -128,7 +128,10 @@ public sealed class CamApi(CamService service)
             Lines(estimate, CamLineKinds.Hours), Lines(estimate, CamLineKinds.Material), CamScreen.HoursSource(wp), CamScreen.MaterialSource(wp),
             CamScreen.ActualNote(wp), CamScreen.History(service.History(estimate)), CamScreen.Calculate(wp, estimate, false),
             Lines(estimate, CamLineKinds.Other), CamScreen.OtherSource(wp), CamParts.Text(wp.Kinds),
-            [.. wp.Parts.Select(k => k switch { CamLineKinds.Hours => "hours", CamLineKinds.Material => "materials", _ => "others" })], wp.Main);
+            [.. wp.Parts.Select(k => k switch
+            {
+                CamLineKinds.Hours => "hours", CamLineKinds.Material => "materials", CamLineKinds.MaterialOverhead => "overheads", _ => "others",
+            })], wp.Main, Lines(estimate, CamLineKinds.MaterialOverhead), CamScreen.OverheadSource(wp));
     }
 
     /// <summary>Estymacja z wartości formularza .</summary>
@@ -141,6 +144,7 @@ public sealed class CamApi(CamService service)
         Justification = string.IsNullOrWhiteSpace(draft.Justification) ? null : draft.Justification.Trim(),
         Lines = [.. (draft.Hours ?? []).Select(l => new CamEstimateLine(CamLineKinds.Hours, l.Year, l.Proposal, l.Value)),
                  .. (draft.Materials ?? []).Select(l => new CamEstimateLine(CamLineKinds.Material, l.Year, l.Proposal, l.Value)),
+                 .. (draft.Overheads ?? []).Select(l => new CamEstimateLine(CamLineKinds.MaterialOverhead, l.Year, l.Proposal, l.Value)),
                  .. (draft.Others ?? []).Select(l => new CamEstimateLine(CamLineKinds.Other, l.Year, l.Proposal, l.Value))],
     };
 

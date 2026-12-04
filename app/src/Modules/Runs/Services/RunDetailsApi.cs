@@ -272,7 +272,7 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
                     i.SubmittedAt is { } s ? $"{s.LocalDateTime:yyyy-MM-dd HH:mm} · {i.SubmittedBy}" : "",
                     i.ReviewedAt is { } rv && i.Status is CamStatuses.Approved or CamStatuses.Returned ? $"{rv.LocalDateTime:yyyy-MM-dd HH:mm} · {i.ReviewedBy}" : "",
                     i.Status == CamStatuses.Returned ? $"uwaga: {i.ReviewNote}" : i.Justification ?? "", i.Version, i.Part,
-                    todo ? null : i.Other);
+                    todo ? null : i.Other, todo ? null : i.MaterialOverhead);
             }).ToList();
         return new RunCamView(cycle, state.Summary, editable, state.Required, state.Approved, state.Sent, state.AtCam, state.Missing, message, items,
             step.Notify ? Notifications(review, project, cycle, CanAct(project, pin), null) : null);

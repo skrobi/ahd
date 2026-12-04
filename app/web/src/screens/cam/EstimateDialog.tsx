@@ -8,30 +8,32 @@ import { addYears, decimalsOf, diffText, edit, formatPl, toLines, toRows, type Y
 
 type Form = {
   forecastStart: string; forecastFinish: string; actualStart: string; actualFinish: string; justification: string;
-  hours: YearRow[]; materials: YearRow[]; others: YearRow[];
+  hours: YearRow[]; materials: YearRow[]; overheads: YearRow[]; others: YearRow[];
 };
 
 const fromEditor = (e: CamEditor): Form => ({
   forecastStart: e.forecastStart ?? '', forecastFinish: e.forecastFinish ?? '', actualStart: e.actualStart ?? '', actualFinish: e.actualFinish ?? '',
   justification: e.justification, hours: toRows(e.hours, decimalsOf('hours')), materials: toRows(e.materials, decimalsOf('materials')),
-  others: toRows(e.others, decimalsOf('others')),
+  overheads: toRows(e.overheads ?? [], decimalsOf('overheads')), others: toRows(e.others, decimalsOf('others')),
 });
 
 const toDraft = (f: Form): CamDraft => ({
   forecastStart: f.forecastStart || null, forecastFinish: f.forecastFinish || null, actualStart: f.actualStart || null, actualFinish: f.actualFinish || null,
   justification: f.justification.trim() || null, hours: toLines(f.hours), materials: toLines(f.materials), others: toLines(f.others),
-  invalidValues: [...f.hours, ...f.materials, ...f.others].some((r) => r.error !== null),
+  overheads: toLines(f.overheads),
+  invalidValues: [...f.hours, ...f.materials, ...f.overheads, ...f.others].some((r) => r.error !== null),
 });
 
 const KIND_TITLES: Record<CamKind, string> = {
   hours: 'Godziny do wykonania (ETC) w latach',
   materials: 'Koszty materiałowe do poniesienia w latach',
+  overheads: 'Narzut materiałowy do poniesienia w latach',
   others: 'Inne koszty do poniesienia w latach',
 };
 
 /**
- * Formularz estymacji WP w oknie (dotąd formularz ekranu WPF): harmonogram (daty rzeczywiste i prognozy – CAM główny WP), godziny, materiały
- * i inne koszty w latach (rodzaje kosztu części CAM-a – estymacja dzielona), uzasadnienie i wysyłka do Finansów z podsumowaniem; kontekst WP
+ * Formularz estymacji WP w oknie (dotąd formularz ekranu WPF): harmonogram (daty rzeczywiste i prognozy – CAM główny WP), godziny, materiały,
+ * narzut materiałowy i inne koszty w latach (rodzaje kosztu części CAM-a – estymacja dzielona), uzasadnienie i wysyłka do Finansów z podsumowaniem; kontekst WP
  * i historia. Wysłana albo zatwierdzona – tylko podgląd.
  */
 export function EstimateDialog({ cam, project, wp, onClose }: { cam: string; project: string; wp: string; onClose: (changed: boolean) => void }) {
@@ -79,7 +81,8 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
     setForm((f) => {
       const year = /^\d{4}/.test(value) ? Number(value.slice(0, 4)) : null;
       const grow = (kind: CamKind, rows: YearRow[]) => (year !== null && editor.kinds.includes(kind) ? addYears(rows, year, decimalsOf(kind)) : rows);
-      return { ...f, forecastFinish: value, hours: grow('hours', f.hours), materials: grow('materials', f.materials), others: grow('others', f.others) };
+      return { ...f, forecastFinish: value, hours: grow('hours', f.hours), materials: grow('materials', f.materials), overheads: grow('overheads', f.overheads),
+        others: grow('others', f.others) };
     });
 
   const save = async (submit: boolean) => {
@@ -148,7 +151,7 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
         {editor.kinds.map((kind, i) => (
           <section className="cam-step" key={kind}>
             <h3>{i + (editor.main ? 2 : 1)}. {KIND_TITLES[kind]}</h3>
-            <p className="muted">{kind === 'hours' ? editor.hoursSource : kind === 'materials' ? editor.materialSource : editor.otherSource}</p>
+            <p className="muted">{kind === 'hours' ? editor.hoursSource : kind === 'materials' ? editor.materialSource : kind === 'overheads' ? editor.overheadSource : editor.otherSource}</p>
             <Years kind={kind} rows={form[kind]} costs={kind === 'hours' ? calc.hourCosts : []} disabled={locked} onChange={(rows) => set({ [kind]: rows })} />
           </section>
         ))}

@@ -322,7 +322,8 @@ public sealed class SqlRunStore(SqlDatabase db) : IRunStore
             {Ev("@PoprzedniPinId")}),
             cost_category AS (
                 SELECT c.CostElement, c.Description AS Opis, NULLIF(LTRIM(RTRIM(c.CostCategory)), N'') AS CostCategory,
-                       CASE WHEN LTRIM(RTRIM(c.CostKind)) IN (N'{GlobalDictionaries.LaborKind}', N'{GlobalDictionaries.MaterialKind}') THEN LTRIM(RTRIM(c.CostKind))
+                       CASE WHEN LTRIM(RTRIM(c.CostKind)) IN (N'{GlobalDictionaries.LaborKind}', N'{GlobalDictionaries.MaterialKind}', N'{GlobalDictionaries.MaterialOverheadKind}')
+                            THEN LTRIM(RTRIM(c.CostKind))
                             ELSE N'{GlobalDictionaries.OtherKind}' END AS RodzajKosztu,
                        CAST(ISNULL(c.IsSettlement, 0) AS BIT) AS Rozliczeniowy
                 FROM (SELECT CostElement, Description, CostCategory, CostKind, IsSettlement,

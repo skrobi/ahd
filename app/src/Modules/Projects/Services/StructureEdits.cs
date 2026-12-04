@@ -32,22 +32,24 @@ public static class StructureEdits
     public const string CamMaterials = "CamMaterials";
     public const string CamOther = "CamOther";
     public const string OtherEtc = "OtherEtc";
+    public const string CamMaterialOverhead = "CamMaterialOverhead";
+    public const string MaterialOverheadEtc = "MaterialOverheadEtc";
 
     /// <summary>Kolumny, których nie wolno edytować w tabeli (zmiana tylko przez słowniki projektu).</summary>
     public static readonly IReadOnlySet<string> Locked = new HashSet<string>();
 
     /// <summary>Kolumny słownika „WP i CAM” (klucz – kod P1S wiersza).</summary>
-    public static readonly IReadOnlyList<string> WpCamColumns = [Wp, Cam, CostCategory, Mpk, CamHours, CamMaterials, CamOther];
+    public static readonly IReadOnlyList<string> WpCamColumns = [Wp, Cam, CostCategory, Mpk, CamHours, CamMaterials, CamMaterialOverhead, CamOther];
 
-    /// <summary>Kolumny CAM-ów rodzajów kosztu (godziny, materiały, inne koszty; puste – CAM WP).</summary>
-    public static readonly IReadOnlyList<string> KindCams = [CamHours, CamMaterials, CamOther];
+    /// <summary>Kolumny CAM-ów rodzajów kosztu (godziny, materiały, narzut materiałowy, inne koszty; puste – CAM WP).</summary>
+    public static readonly IReadOnlyList<string> KindCams = [CamHours, CamMaterials, CamMaterialOverhead, CamOther];
 
     /// <summary>
     /// Kolumny słownika „Harmonogram i budżet” (klucz – WP wiersza); Actual Start / Finish – nadpisanie dat rzeczywistych
     /// z produkcji (pusta komórka – data z raportu produkcyjnego).
     /// </summary>
     public static readonly IReadOnlyList<string> ScheduleColumns =
-        [BacHours, BacMaterial, Bac, Start, Finish, ActualStart, ActualFinish, ForecastStart, ForecastFinish, EtcHours, MaterialEtc, OtherEtc];
+        [BacHours, BacMaterial, Bac, Start, Finish, ActualStart, ActualFinish, ForecastStart, ForecastFinish, EtcHours, MaterialEtc, MaterialOverheadEtc, OtherEtc];
 
     /// <summary>Kolumny z wartością z produkcji, którą wpis w „Harmonogram i budżet” nadpisuje (pusta komórka – produkcja).</summary>
     public static readonly IReadOnlySet<string> ProductionOverrides = new HashSet<string> { ActualStart, ActualFinish, EtcHours, MaterialEtc };
@@ -66,7 +68,7 @@ public static class StructureEdits
         {
             Name => row.Kind == GridRowKind.Objective,
             P1s => row.Kind == GridRowKind.Objective,   // węzeł wirtualny – kod wydzielenia ELEMENT_P1S.NAZWA.CPLGR
-            Wp or Cam or CostCategory or Mpk or CamHours or CamMaterials or CamOther => CanHaveWp(row),
+            Wp or Cam or CostCategory or Mpk or CamHours or CamMaterials or CamMaterialOverhead or CamOther => CanHaveWp(row),
             _ when ScheduleColumns.Contains(column) => row.BudgetWp is not null,
             _ => false,
         };
@@ -114,10 +116,12 @@ public static class StructureEdits
         EtcHours => "ETC HOURS",
         MaterialEtc => "ETC MATERIAL",
         OtherEtc => "ETC OTHER",
+        MaterialOverheadEtc => ProjectDictionaries.EtcMaterialOverheadColumn,
         Mpk => "MPK",
         CamHours => ProjectDictionaries.CamHoursColumn,
         CamMaterials => ProjectDictionaries.CamMaterialsColumn,
         CamOther => ProjectDictionaries.CamOtherColumn,
+        CamMaterialOverhead => ProjectDictionaries.CamMaterialOverheadColumn,
         _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
     };
 

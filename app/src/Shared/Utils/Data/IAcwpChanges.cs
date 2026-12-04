@@ -3,7 +3,7 @@ using PzlEv.Shared.Utils.Web;
 namespace PzlEv.Shared.Utils.Data;
 
 /// <summary>
-/// Zakres okna „Zmiany ACWP”: program; Kind – rodzaj kosztu (Hours / Materials / Other; null – wszystkie); WbsElements – elementy
+/// Zakres okna „Zmiany ACWP”: program; Kind – rodzaj kosztu (Hours / Materials / Materials Overhead / Other; null – wszystkie); WbsElements – elementy
 /// WBS (wiersz struktury z poddrzewem albo element wyniku kontroli; null – cały program); CostElement – jeden cost element (null –
 /// wszystkie); PinId – uruchomienie „jest” (null – najnowsze; „było” – poprzednie uruchomienie wcześniejszego tygodnia, jak w przebiegu);
 /// Scope – opis zakresu w tytule okna.

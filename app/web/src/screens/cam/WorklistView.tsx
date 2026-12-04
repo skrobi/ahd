@@ -23,6 +23,7 @@ export function WorklistView({ list, onChanged }: { list: CamWorklist; onChanged
     { key: 'state', header: 'Stan', wrap: true, render: (r) => r.state },
     { key: 'hours', header: 'ETC godziny', align: 'right', render: (r) => <span className="mono">{r.etcHours}</span> },
     { key: 'material', header: 'ETC materiały', align: 'right', render: (r) => <span className="mono">{r.etcMaterial}</span> },
+    { key: 'overhead', header: 'ETC narzut mat.', align: 'right', render: (r) => <span className="mono">{r.etcOverhead}</span> },
     { key: 'other', header: 'ETC inne', align: 'right', render: (r) => <span className="mono">{r.etcOther}</span> },
     {
       key: 'action', header: '', align: 'right', render: (r) => (

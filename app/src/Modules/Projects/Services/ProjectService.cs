@@ -492,8 +492,10 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     /// <summary>Struktura projektu: nakładka z rozwinięciem P1S, WP, CAM, budżet i daty (StructureBuilder).</summary>
     public static ProjectStructure Structure(PoTree tree, P1sInputs inputs, IReadOnlyList<DictRow> wpCam, IReadOnlyList<DictRow> schedule,
         IReadOnlyDictionary<string, decimal>? costs = null, ProductionData? production = null, IReadOnlyDictionary<string, decimal>? dlh = null,
-        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null) =>
-        StructureBuilder.Build(tree, inputs.P1s, wpCam, schedule, costs, production, dlh: dlh, labor: labor, material: material, rates: rates);
+        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null,
+        IReadOnlyDictionary<string, decimal>? materialOverhead = null) =>
+        StructureBuilder.Build(tree, inputs.P1s, wpCam, schedule, costs, production, dlh: dlh, labor: labor, material: material, rates: rates,
+            materialOverhead: materialOverhead);
 
     /// <summary>
     /// Dane produkcyjne projektu na żywo z PZLPROD (Operational EV, daty rzeczywiste, materiały dostarczone): elementy P1S
@@ -600,6 +602,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureEdits.Mpk => r.Mpk,
             StructureEdits.CamHours => r.CamHours,
             StructureEdits.CamMaterials => r.CamMaterials,
+            StructureEdits.CamMaterialOverhead => r.CamMaterialOverhead,
             StructureEdits.CamOther => r.CamOther,
             StructureEdits.Start => Date(r.Start),
             StructureEdits.Finish => Date(r.Finish),
@@ -624,6 +627,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureColumns.MaterialFee => Round(r.MaterialFee),
             StructureColumns.ActualMaterial => Round(r.ActualMaterial),
             StructureEdits.MaterialEtc => Round(r.MaterialEtc),
+            StructureEdits.MaterialOverheadEtc => Round(r.MaterialOverheadEtc),
             StructureEdits.OtherEtc => Round(r.OtherEtc),
             StructureColumns.PercentDelivered => Round(r.PercentDelivered),
             StructureColumns.Parts => r.Parts is { } parts ? $"{parts} / {r.PartsDelivered ?? 0}" : null,
@@ -632,6 +636,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             StructureColumns.EvCost => Round(r.EvCost),
             StructureColumns.AcwpLabor => Amount(r.AcwpLabor),
             StructureColumns.AcwpMaterial => Amount(r.AcwpMaterial),
+            StructureColumns.AcwpMaterialOverhead => Amount(r.AcwpMaterialOverhead),
             StructureColumns.AcwpOther => Amount(r.AcwpOther),
             StructureColumns.Acwp => Amount(r.Acwp),
             StructureColumns.ActualDlh => NonZero(r.ActualDlh),
@@ -739,7 +744,8 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
                 .GroupBy(x => x.Row.WbsElement, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.Cost), StringComparer.OrdinalIgnoreCase);
         string? Kind(CasCostRow r) => r.CostElement is { } ce ? kinds.GetValueOrDefault(ce) : null;
-        return new ElementActuals(Sum(_ => true), hours, Sum(r => Kind(r) == GlobalDictionaries.LaborKind), Sum(r => Kind(r) == GlobalDictionaries.MaterialKind));
+        return new ElementActuals(Sum(_ => true), hours, Sum(r => Kind(r) == GlobalDictionaries.LaborKind), Sum(r => Kind(r) == GlobalDictionaries.MaterialKind),
+            Sum(r => Kind(r) == GlobalDictionaries.MaterialOverheadKind));
     }
 
     /// <summary>
@@ -1079,7 +1085,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         if (costs && rates.Problem is { } problem)
             notes.Add(problem);
         var structure = StructureBuilder.Build(tree, mapping.P1s, wpCam, Rows(ProjectDictionaries.ScheduleBudget, code), actuals.Amounts, production, today,
-            actuals.Hours, actuals.Labor, actuals.Material, rates);
+            actuals.Hours, actuals.Labor, actuals.Material, rates, actuals.MaterialOverhead);
         return (structure, rates, notes.Count == 0 ? null : string.Join("; ", notes));
     }
 
@@ -1134,7 +1140,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         {
             if (row.Wp is null)
                 return row;
-            var parts = CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther);
+            var parts = CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther, row.CamMaterialOverhead);
             var required = parts.Count > 0 && row.Status != "zakończony";
             var items = byWp.GetValueOrDefault(row.Wp) ?? [];
             if (!required)
@@ -1179,23 +1185,23 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
-    /// Zatwierdzona estymacja CAM do „Harmonogram i budżet”: ETC HOURS, ETC MATERIAL, ETC OTHER (kwoty z waluty estymacji na walutę
+    /// Zatwierdzona estymacja CAM do „Harmonogram i budżet”: ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER (kwoty z waluty estymacji na walutę
     /// wiersza – kolumna Waluta; pusta – waluta programu; null – bez zmiany: rodzaj kosztu innego CAM-a), Forecast Start / Koniec (null – bez zmiany) – zapis jak edycja tabeli struktury
     /// (walidacja słownika, historia). Zwraca błąd albo null.
     /// </summary>
     public string? ApplyCamEstimate(string code, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
-        DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null)
+        DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null)
     {
         static string Number(decimal value) => Math.Round(value, 2).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var rows = Rows(ProjectDictionaries.ScheduleBudget, code);
         var rowCurrency = rows.FirstOrDefault(r => string.Equals(r["WP"], wp, StringComparison.OrdinalIgnoreCase))?[ProjectDictionaries.CurrencyColumn];
-        var (material, other) = (materialEtc, otherEtc);
-        if ((material is not null || other is not null) && currency is not null && rowCurrency is not null
+        var (material, other, overhead) = (materialEtc, otherEtc, materialOverheadEtc);
+        if ((material is not null || other is not null || overhead is not null) && currency is not null && rowCurrency is not null
             && !string.Equals(currency, rowCurrency, StringComparison.OrdinalIgnoreCase))
         {
             if (EtcRatesOf([], FxRates(), currency, null, DateOnly.FromDateTime(DateTime.Today)).Factor(rowCurrency) is not { } factor || factor == 0)
-                return $"brak kursu {rowCurrency} w „Kursy walut” – ETC MATERIAL / ETC OTHER WP {wp} nie przeliczone";
-            (material, other) = (material / factor, other / factor);
+                return $"brak kursu {rowCurrency} w „Kursy walut” – ETC MATERIAL / ETC MATERIAL OVERHEAD / ETC OTHER WP {wp} nie przeliczone";
+            (material, other, overhead) = (material / factor, other / factor, overhead / factor);
         }
         // Rodzaje kosztu tej części estymacji (CAM rodzaju kosztu) – pozostałe kolumny bez zmiany.
         var changes = new Dictionary<string, string?>();
@@ -1205,6 +1211,8 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             changes[StructureEdits.MaterialEtc] = Number(m);
         if (other is { } o)
             changes[StructureEdits.OtherEtc] = Number(o);
+        if (overhead is { } v)
+            changes[StructureEdits.MaterialOverheadEtc] = Number(v);
         if (forecastStart is { } start)
             changes[StructureEdits.ForecastStart] = start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         if (forecastFinish is { } finish)

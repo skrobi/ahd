@@ -8,7 +8,7 @@ namespace PzlEv.Modules.Runs.Data;
 public sealed record CalendarWeek(int Year, int Week, string Period, DateTime DateFrom, DateTime DateTo, bool IsClosing);
 
 /// <summary>
-/// Słowniki programu dla danych przebiegu: rodzaj kosztu cost elementu (Hours / Materials / Other; brak – Other) z Cost Category
+/// Słowniki programu dla danych przebiegu: rodzaj kosztu cost elementu (Hours / Materials / Materials Overhead / Other; brak – Other) z Cost Category
 /// efektywnego (wiersz programu przed globalnym), opis cost elementu.
 /// </summary>
 public sealed record RunDictionaryData(IReadOnlyDictionary<string, string> CostKinds, IReadOnlyDictionary<string, string> CostElementNames);

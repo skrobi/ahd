@@ -23,6 +23,8 @@ export type CamWorkRow = {
   etcOther: string;
   /** Estymacja dzielona – rodzaje kosztu części CAM-a (null – cały WP). */
   part: string | null;
+  /** ETC narzutu materiałowego (tekst, „—” – bez). */
+  etcOverhead: string;
 };
 export type CamWorklist = { cam: string; cycleText: string; progressText: string; status: string; rows: CamWorkRow[]; canUseProgramCurrency: boolean };
 
@@ -74,9 +76,12 @@ export type CamEditor = {
   kinds: CamKind[];
   /** CAM główny WP – daty (harmonogram); pozostali CAM-owie – tylko swoje rodzaje kosztu. */
   main: boolean;
+  /** Narzut materiałowy (rodzaj kosztu Materials Overhead) w latach i źródło propozycji. */
+  overheads: CamLine[];
+  overheadSource: string;
 };
 
-export type CamKind = 'hours' | 'materials' | 'others';
+export type CamKind = 'hours' | 'materials' | 'overheads' | 'others';
 
 /** Wartości formularza; invalidValues – w tabeli jest wartość, której nie da się odczytać (zapis odmówiony). */
 export type CamDraft = {
@@ -89,6 +94,7 @@ export type CamDraft = {
   materials: CamLine[];
   invalidValues: boolean;
   others: CamLine[];
+  overheads: CamLine[];
 };
 
 export type CamProgressRow = { name: string; required: number; approved: number; sent: number; atCam: number; missing: number; percent: string; tone: CamTone };

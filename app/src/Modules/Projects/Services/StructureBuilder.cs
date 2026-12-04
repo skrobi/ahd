@@ -45,14 +45,14 @@ public static class StructureBuilder
         public bool SplitError { get; init; }
         public ProductionValues? OwnProduction { get; set; }
         public ProductionSum Production { get; set; }
-        // Koszty rzeczywiste elementu CES (Own) i poddrzewa nakładki (Sum): ACWP, Actual DLH, ACWP Labor, ACWP Material.
+        // Koszty rzeczywiste elementu CES (Own) i poddrzewa nakładki (Sum): ACWP, Actual DLH, ACWP Labor, ACWP Material, ACWP Materials Overhead.
         public decimal[] Own { get; } = new decimal[Measures];
         public decimal[] Sum { get; } = new decimal[Measures];
         public string? CostGap { get; set; }
         public string? PerformanceObligation { get; init; }
     }
 
-    private const int Measures = 4, CostMeasure = 0, DlhMeasure = 1, LaborMeasure = 2, MaterialMeasure = 3;
+    private const int Measures = 5, CostMeasure = 0, DlhMeasure = 1, LaborMeasure = 2, MaterialMeasure = 3, MaterialOverheadMeasure = 4;
 
     /// <summary>
     /// Suma wartości produkcyjnych (null – żaden element nie ma danych); daty rzeczywiste: start – najwcześniejszy, koniec –
@@ -98,7 +98,8 @@ public static class StructureBuilder
     public static ProjectStructure Build(PoTree tree, IReadOnlyList<P1sElement>? p1s,
         IReadOnlyList<DictRow> wpCam, IReadOnlyList<DictRow> schedule, IReadOnlyDictionary<string, decimal>? costs = null,
         ProductionData? production = null, DateOnly? statusDate = null, IReadOnlyDictionary<string, decimal>? dlh = null,
-        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null)
+        IReadOnlyDictionary<string, decimal>? labor = null, IReadOnlyDictionary<string, decimal>? material = null, EtcRates? rates = null,
+        IReadOnlyDictionary<string, decimal>? materialOverhead = null)
     {
         var today = statusDate ?? DateOnly.FromDateTime(DateTime.Today);
         // Waluta projektu (rates.Currency): materiały z vAPD (USD) przeliczone kursem bieżącym (brak kursu – puste);
@@ -259,7 +260,7 @@ public static class StructureBuilder
             ? new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
             : values.ToDictionary(c => c.Key, c => c.Value, StringComparer.OrdinalIgnoreCase);
         var costOf = Ci(costs);
-        Dictionary<string, decimal>[] measures = [costOf, Ci(dlh), Ci(labor), Ci(material)];
+        Dictionary<string, decimal>[] measures = [costOf, Ci(dlh), Ci(labor), Ci(material), Ci(materialOverhead)];
         var wpActuals = new Dictionary<string, decimal[]>(StringComparer.OrdinalIgnoreCase);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var withoutWp = 0m;
@@ -349,16 +350,18 @@ public static class StructureBuilder
             ?? (wpProduction.GetValueOrDefault(wp) is { Value: { } value } p ? value - (p.Material ?? 0) : null);
         // Inne koszty do poniesienia: tylko wpis ETC OTHER (bez wartości z produkcji).
         decimal? OtherEtc(string wp) => Dec(budgets.GetValueOrDefault(wp)?["ETC OTHER"]);
+        // Narzut materiałowy do poniesienia: tylko wpis ETC MATERIAL OVERHEAD (bez wartości z produkcji).
+        decimal? MaterialOverheadEtc(string wp) => Dec(budgets.GetValueOrDefault(wp)?[ProjectDictionaries.EtcMaterialOverheadColumn]);
         var mpkOf = wpCam.Where(r => r["WP"] is not null && r["MPK"] is not null).GroupBy(r => r["WP"]!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First()["MPK"]!, StringComparer.OrdinalIgnoreCase);
-        // ETC Cost WP = ETC Hours × stawka MPK (Labor Rate × Overhead, PLN) × przelicznik pracy + Material ETC + Other ETC (już
+        // ETC Cost WP = ETC Hours × stawka MPK (Labor Rate × Overhead, PLN) × przelicznik pracy + Material ETC + Material Overhead ETC + Other ETC (już
         // w walucie projektu) – w walucie projektu; brak MPK, stawki albo kursu (także USD materiałów) – null (powód w brakach wiersza).
         decimal? EtcCost(string wp)
         {
             if (rates is null || !mpkOf.TryGetValue(wp, out var mpk) || !rates.RateByMpk.TryGetValue(mpk, out var rate) || rates.LaborFactor is not { } laborFactor
                 || rates.MaterialFactor is null || currencyGaps.ContainsKey(wp))
                 return null;
-            return (EtcHours(wp) ?? 0) * rate * laborFactor + (MaterialEtc(wp) ?? 0) + (OtherEtc(wp) ?? 0);
+            return (EtcHours(wp) ?? 0) * rate * laborFactor + (MaterialEtc(wp) ?? 0) + (MaterialOverheadEtc(wp) ?? 0) + (OtherEtc(wp) ?? 0);
         }
         string? EtcGap(string wp) => rates is null ? null
             : !mpkOf.TryGetValue(wp, out var mpk) ? "WP bez MPK"
@@ -424,7 +427,9 @@ public static class StructureBuilder
                 PlanStart: Date(ops.PlanStart), PlanFinish: Date(ops.PlanFinish), WpKey: item.WpKey, InheritedWp: inherited,
                 SameCodeAs: sameCodeAs.GetValueOrDefault(item),
                 CamHours: assignment?[ProjectDictionaries.CamHoursColumn], CamMaterials: assignment?[ProjectDictionaries.CamMaterialsColumn],
-                CamOther: assignment?[ProjectDictionaries.CamOtherColumn], OtherEtc: shown.Count > 0 ? Sum(shown, OtherEtc) : null));
+                CamOther: assignment?[ProjectDictionaries.CamOtherColumn], OtherEtc: shown.Count > 0 ? Sum(shown, OtherEtc) : null,
+                AcwpMaterialOverhead: Actual(MaterialOverheadMeasure), CamMaterialOverhead: assignment?[ProjectDictionaries.CamMaterialOverheadColumn],
+                MaterialOverheadEtc: shown.Count > 0 ? Sum(shown, MaterialOverheadEtc) : null));
             foreach (var child in item.Children)
                 Emit(child, item.Id, depth + 1, ownWp ?? inherited);
         }

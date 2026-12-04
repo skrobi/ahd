@@ -18,7 +18,8 @@ public sealed record CamPerson(string Code, string Name, string? Email = null)
 /// rzeczywistych) – nie wymaga estymacji w cyklu; WeeklyCycle – program estymuje co tydzień (przebieg programu – RunDefinitions.CamWeekly);
 /// ActualStart / ActualFinish – daty rzeczywiste WP ze struktury (wpisane w „Harmonogram i budżet” albo z produkcji).
 /// Część CAM-a (CamParts): Cam – CAM tej części, Kinds – rodzaje kosztu, które estymuje (null – wszystkie: godziny, materiały, inne
-/// koszty), Main – część CAM-a głównego WP (daty: prognoza i daty rzeczywiste); OtherEtc – inne koszty do poniesienia (ETC OTHER).
+/// koszty), Main – część CAM-a głównego WP (daty: prognoza i daty rzeczywiste); OtherEtc – inne koszty do poniesienia (ETC OTHER);
+/// MaterialOverheadEtc – narzut materiałowy do poniesienia (ETC MATERIAL OVERHEAD); AcwpMaterialOverhead – ACWP Materials Overhead.
 /// </summary>
 public sealed record CamWorkPackage(
     string Project,
@@ -60,35 +61,42 @@ public sealed record CamWorkPackage(
     string? ActualFinish = null,
     IReadOnlyList<char>? Kinds = null,
     bool Main = true,
-    decimal? OtherEtc = null)
+    decimal? OtherEtc = null,
+    decimal? MaterialOverheadEtc = null,
+    decimal AcwpMaterialOverhead = 0)
 {
-    /// <summary>Rodzaje kosztu tej części (CamParts.Hours / Materials / Other).</summary>
+    /// <summary>Rodzaje kosztu tej części (CamParts.Hours / Materials / MaterialOverhead / Other).</summary>
     public IReadOnlyList<char> Parts => Kinds ?? CamParts.All;
 
     public bool Has(char kind) => Parts.Contains(kind);
 }
 
 /// <summary>
-/// Podział estymacji WP między CAM-ów według rodzaju kosztu (docs/slowniki.md, rozdz. 3 – „WP i CAM”: CAM Hours, CAM Materials, CAM Other;
+/// Podział estymacji WP między CAM-ów według rodzaju kosztu (docs/slowniki.md, rozdz. 3 – „WP i CAM”: CAM Hours, CAM Materials, CAM Materials Overhead, CAM Other;
 /// puste – CAM główny): każdy CAM estymuje swoje rodzaje, CAM główny także daty WP.
 /// </summary>
 public static class CamParts
 {
     public const char Hours = 'H';
     public const char Materials = 'M';
+    public const char MaterialOverhead = 'V';
     public const char Other = 'O';
 
-    public static IReadOnlyList<char> All { get; } = [Hours, Materials, Other];
+    public static IReadOnlyList<char> All { get; } = [Hours, Materials, MaterialOverhead, Other];
 
     /// <summary>
-    /// Części WP: CAM → rodzaje kosztu (kolejność H, M, O; null – wszystkie) i czy to CAM główny. CAM główny jest zawsze częścią (choćby
+    /// Części WP: CAM → rodzaje kosztu (kolejność H, M, V, O; null – wszystkie) i czy to CAM główny. CAM główny jest zawsze częścią (choćby
     /// bez rodzajów – daty); bez CAM-a głównego – tylko rodzaje z własnym CAM-em.
     /// </summary>
-    public static IReadOnlyList<(string Cam, IReadOnlyList<char>? Kinds, bool Main)> Split(string? main, string? hours, string? materials, string? other)
+    public static IReadOnlyList<(string Cam, IReadOnlyList<char>? Kinds, bool Main)> Split(string? main, string? hours, string? materials, string? other,
+        string? materialOverhead = null)
     {
         static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         main = Clean(main);
-        var owners = new[] { (Hours, Clean(hours) ?? main), (Materials, Clean(materials) ?? main), (Other, Clean(other) ?? main) };
+        var owners = new[]
+        {
+            (Hours, Clean(hours) ?? main), (Materials, Clean(materials) ?? main), (MaterialOverhead, Clean(materialOverhead) ?? main), (Other, Clean(other) ?? main),
+        };
         var parts = new List<(string Cam, IReadOnlyList<char>? Kinds, bool Main)>();
         foreach (var cam in new[] { main }.Concat(owners.Select(o => o.Item2)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -102,7 +110,7 @@ public static class CamParts
     public static string? Text(IReadOnlyList<char>? kinds) =>
         kinds is null || kinds.Count == All.Count ? null
         : kinds.Count == 0 ? "daty"
-        : string.Join(", ", kinds.Select(k => k switch { Hours => "godziny", Materials => "materiały", _ => "inne koszty" }));
+        : string.Join(", ", kinds.Select(k => k switch { Hours => "godziny", Materials => "materiały", MaterialOverhead => "narzut materiałowy", _ => "inne koszty" }));
 }
 
 /// <summary>
@@ -133,5 +141,5 @@ public interface ICamWorkPackages
     /// null – kolumna bez zmiany (rodzaj kosztu innego CAM-a). Zwraca błąd zapisu albo null.
     /// </summary>
     string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
-        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null);
+        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null);
 }

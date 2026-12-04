@@ -77,9 +77,10 @@ public sealed record RunReopenResult(bool Started, string Message);
 public sealed record RunCamRequest(string Project, long PinId, int StepNo);
 
 /// <summary>Estymacja WP: status, wymagana, ETC godzin, materiał (waluta), koniec, kto i kiedy wysłał / ocenił, uwaga; Version – do decyzji.</summary>
-/// <summary>Estymacja części WP CAM-a w panelu etapu: Part – rodzaje kosztu przy estymacji dzielonej (null – cały WP), Other – ETC innych kosztów.</summary>
+/// <summary>Estymacja części WP CAM-a w panelu etapu: Part – rodzaje kosztu przy estymacji dzielonej (null – cały WP), Other – ETC innych kosztów, MaterialOverhead – ETC narzutu materiałowego.</summary>
 public sealed record RunCamItem(string Wp, string Name, string Cam, bool Required, string Status, string Tone, decimal? EtcHours, decimal? Material, string? Currency,
-    string? Finish, string Submitted, string Reviewed, string Note, DateTimeOffset? Version, string? Part = null, decimal? Other = null);
+    string? Finish, string Submitted, string Reviewed, string Note, DateTimeOffset? Version, string? Part = null, decimal? Other = null,
+    decimal? MaterialOverhead = null);
 
 public sealed record RunCamNotification(string When, string Cam, string Email, string Result, string Tone, string Wps, string Message);
 

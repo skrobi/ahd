@@ -11,7 +11,7 @@ public sealed record SummaryTile(string Label, string Value, string Tone = "");
 
 /// <summary>Wiersz listy zadań cyklu: status (Tone – kolor pigułki), WP, czego brakuje, stan, ETC, akcja; Item – zadanie (tylko w C#).</summary>
 public sealed record CamWorkRow([property: JsonIgnore] CamWorkItem Item, string Status, string Tone, string Name, string Code, string Missing, string State,
-    string EtcHours, string EtcMaterial, string Action, bool ToDo, string EtcOther = "—", string? Part = null)
+    string EtcHours, string EtcMaterial, string Action, bool ToDo, string EtcOther = "—", string? Part = null, string EtcOverhead = "—")
 {
     public string Project => Item.Wp.Project;
 
@@ -86,6 +86,7 @@ public static class CamScreen
         var missing = string.Join(" · ", item.Checklist.Select(c => c.Done ? $"{c.Item} ✓" : c.Item));
         var hasMaterial = item.Checklist.Any(c => c.Item == "Materiały");
         var hasOther = item.Checklist.Any(c => c.Item == "Inne koszty");
+        var hasOverhead = item.Checklist.Any(c => c.Item == "Narzut materiałowy");
         var part = CamParts.Text(item.Wp.Kinds);
         return new CamWorkRow(item, e.Status, tone, item.Wp.Name,
             $"{item.Wp.Wp} · {item.Wp.Project} · {(item.Wp.Production ? "produkcyjny (AHD)" : "bez harmonogramu")}" + (part is null ? "" : $" · Twoja część: {part}"),
@@ -93,7 +94,8 @@ public static class CamScreen
             item.Wp.Has(CamLineKinds.Hours) ? Number(e.Total(CamLineKinds.Hours), 0) + " h" : "—",
             hasMaterial ? $"{Number(e.Total(CamLineKinds.Material), 0)} {item.Wp.Currency}" : "—",
             e.Status switch { CamStatuses.Returned => "Popraw", CamStatuses.ToDo => "Uzupełnij", CamStatuses.Draft => "Kontynuuj", _ => "Podgląd" },
-            CamStatuses.Editable(e.Status), hasOther ? $"{Number(e.Total(CamLineKinds.Other), 0)} {item.Wp.Currency}" : "—", part);
+            CamStatuses.Editable(e.Status), hasOther ? $"{Number(e.Total(CamLineKinds.Other), 0)} {item.Wp.Currency}" : "—", part,
+            hasOverhead ? $"{Number(e.Total(CamLineKinds.MaterialOverhead), 0)} {item.Wp.Currency}" : "—");
     }
 
     /// <summary>Postęp estymacji cyklu (wymagane WP – z CAM-em, niezakończone) po programach i po CAM-ach (nazwa CAM-a z listy CAM-ów).</summary>
@@ -196,6 +198,10 @@ public static class CamScreen
         ? "Propozycja: ETC OTHER z „Harmonogram i budżet” rozłożone na dni robocze do prognozowanego końca. Inne koszty – poza pracą i materiałami (usługi, podróże, kooperacja)."
         : "Brak propozycji (ETC OTHER puste) – wpisz inne koszty do poniesienia: poza pracą i materiałami (usługi, podróże, kooperacja).";
 
+    public static string OverheadSource(CamWorkPackage wp) => wp.MaterialOverheadEtc is { } overhead && overhead != 0
+        ? "Propozycja: ETC MATERIAL OVERHEAD z „Harmonogram i budżet” rozłożone na dni robocze do prognozowanego końca."
+        : "Brak propozycji (ETC MATERIAL OVERHEAD puste) – wpisz narzut materiałowy do poniesienia (rodzaj kosztu Materials Overhead).";
+
     public static string ActualNote(CamWorkPackage wp) =>
         $"W strukturze: start {wp.ActualStart ?? "—"}, koniec {wp.ActualFinish ?? "—"} (wpisane w „Harmonogram i budżet” albo z produkcji). "
         + "Puste pola – bez zmiany; podana data po zatwierdzeniu ETC przez Finanse trafia do struktury (Actual Start / Actual Koniec).";
@@ -210,6 +216,7 @@ public static class CamScreen
         new SummaryTile("Poniesione godziny", wp.ActualHours is { } h ? $"{Number(h, 0)} h" + (wp.BacHours != 0 ? $" ({Number(h / wp.BacHours * 100, 0)}%)" : "") : "—"),
         new SummaryTile("BAC materiały", $"{Number(wp.BacMaterial, 0)} {wp.Currency}"),
         new SummaryTile("Poniesione materiały", $"{Number(wp.AcwpMaterial, 0)} {wp.Currency}"),
+        new SummaryTile("Poniesiony narzut materiałowy", $"{Number(wp.AcwpMaterialOverhead, 0)} {wp.Currency}"),
         new SummaryTile("Stawka MPK " + (wp.Mpk ?? "—"), wp.HourRates.Count == 0 ? "brak w „Stawki wydziałów”" : string.Join(" · ", wp.HourRates.OrderBy(r => r.Key).Select(r => $"{r.Key}: {Number(r.Value, 2)}"))),
         new SummaryTile("Baseline", $"{wp.BaselineStart ?? "—"} → {wp.BaselineFinish ?? "—"}"),
         new SummaryTile("Plan zleceń AHD (DATA_PLAN)", $"{wp.PlanStart ?? "—"} → {wp.PlanFinish ?? "—"}"),
@@ -217,6 +224,7 @@ public static class CamScreen
         {
             lastApproved.Has(CamLineKinds.Hours) ? $"{Number(lastApproved.Total(CamLineKinds.Hours), 0)} h" : null,
             lastApproved.Has(CamLineKinds.Material) ? $"{Number(lastApproved.Total(CamLineKinds.Material), 0)} {lastApproved.Currency}" : null,
+            lastApproved.Has(CamLineKinds.MaterialOverhead) ? $"narzut {Number(lastApproved.Total(CamLineKinds.MaterialOverhead), 0)} {lastApproved.Currency}" : null,
             lastApproved.Has(CamLineKinds.Other) ? $"inne {Number(lastApproved.Total(CamLineKinds.Other), 0)} {lastApproved.Currency}" : null,
             $"cykl {lastApproved.Cycle}",
         }.OfType<string>())),
@@ -242,6 +250,8 @@ public static class CamScreen
         }
         if (wp.Has(CamLineKinds.Material))
             tiles.Add(new SummaryTile("ETC materiały", $"{Number(summary.Material, 0)} {wp.Currency}"));
+        if (wp.Has(CamLineKinds.MaterialOverhead) && (wp.Kinds is not null || summary.MaterialOverhead != 0 || wp.MaterialOverheadEtc is { } overhead && overhead != 0))
+            tiles.Add(new SummaryTile("ETC narzut materiałowy", $"{Number(summary.MaterialOverhead, 0)} {wp.Currency}"));
         if (wp.Has(CamLineKinds.Other) && (wp.Kinds is not null || summary.Other != 0 || wp.OtherEtc is { } other && other != 0))
             tiles.Add(new SummaryTile("ETC inne koszty", $"{Number(summary.Other, 0)} {wp.Currency}"));
         tiles.Add(new SummaryTile(wp.Kinds is null ? "EAC WP (poniesione + ETC)" : "EAC WP (poniesione + ETC, pozostałe rodzaje – bieżące)",

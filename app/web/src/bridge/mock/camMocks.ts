@@ -7,7 +7,7 @@ const cycleText = 'Cykl: zamknięcie okresu 2026-11 · termin 2026-11-27';
 
 type Wp = { project: string; wp: string; name: string; production: boolean; baselineFinish: string; currency: string; rate: number; bac: number; acwp: number };
 type Est = { status: string; forecastStart: string | null; forecastFinish: string | null; actualStart: string | null; actualFinish: string | null; justification: string;
-  hours: CamLine[]; materials: CamLine[]; others?: CamLine[]; reviewNote: string | null; history: string[] };
+  hours: CamLine[]; materials: CamLine[]; others?: CamLine[]; overheads?: CamLine[]; reviewNote: string | null; history: string[] };
 
 // Estymacja dzielona: WP-4 – część CAM-a 0412 tylko z godzinami (materiały i inne koszty – inny CAM, daty – CAM główny).
 const parts: Record<string, { kinds: CamKind[]; main: boolean; part: string }> = { 'PAF/WP-4': { kinds: ['hours'], main: false, part: 'godziny' } };
@@ -43,7 +43,8 @@ function row(w: Wp): CamWorkRow {
     state: { 'Zwrócona': `Zwrócona 2026-11-21 (PZL\\finanse): ${e.reviewNote}`, 'Do zrobienia': 'Brak estymacji w tym cyklu – propozycja systemu do potwierdzenia albo zmiany.',
       'Szkic': 'Szkic zapisany 2026-11-24 09:15 – niewysłany.', 'Wysłana': 'Wysłana 2026-11-24 – czeka na analityka.' }[e.status as 'Szkic'] ?? 'Zatwierdzona 2026-11-19 (PZL\\finanse) – w EV.',
     etcHours: `${pl(sum(e.hours))} h`, etcMaterial: e.materials.length ? `${pl(sum(e.materials))} ${w.currency}` : '—',
-    etcOther: e.others?.length ? `${pl(sum(e.others))} ${w.currency}` : '—', part: parts[key(w.project, w.wp)]?.part ?? null,
+    etcOther: e.others?.length ? `${pl(sum(e.others))} ${w.currency}` : '—',
+    etcOverhead: e.overheads?.length ? `${pl(sum(e.overheads))} ${w.currency}` : '—', part: parts[key(w.project, w.wp)]?.part ?? null,
     action: { 'Zwrócona': 'Popraw', 'Do zrobienia': 'Uzupełnij', 'Szkic': 'Kontynuuj' }[e.status as 'Szkic'] ?? 'Podgląd',
     toDo: editable(e.status),
   };
@@ -55,11 +56,11 @@ function worklist(): CamWorklist {
   return { cam: '0412', cycleText, progressText: `${ready} z ${rows.length} WP gotowe (wysłane albo zatwierdzone)`, status: '', rows, canUseProgramCurrency: true };
 }
 
-function calc(w: Wp, d: { forecastFinish: string | null; hours: CamLine[]; materials: CamLine[]; others?: CamLine[]; invalidValues: boolean }): CamCalc {
+function calc(w: Wp, d: { forecastFinish: string | null; hours: CamLine[]; materials: CamLine[]; others?: CamLine[]; overheads?: CamLine[]; invalidValues: boolean }): CamCalc {
   const hours = sum(d.hours);
   const labor = hours * w.rate;
   const material = sum(d.materials);
-  const eac = w.acwp + labor + material + sum(d.others ?? []);
+  const eac = w.acwp + labor + material + sum(d.overheads ?? []) + sum(d.others ?? []);
   const shifted = !!d.forecastFinish && d.forecastFinish > w.baselineFinish;
   const errors: string[] = [];
   if (d.invalidValues) errors.push('popraw wartości oznaczone w tabeli');
@@ -95,9 +96,10 @@ function editor(w: Wp): CamEditor {
       { label: 'Plan zleceń AHD (DATA_PLAN)', value: '2025-03-10 → 2028-02-28', tone: '' }, { label: 'Poprzednia zatwierdzona', value: '3 300 h · 72 000 PLN · cykl 2026-10', tone: '' },
     ],
     forecastStart: e.forecastStart, forecastFinish: e.forecastFinish, actualStart: e.actualStart, actualFinish: e.actualFinish, justification: e.justification,
-    hours: e.hours, materials: e.materials, others: e.others ?? [],
+    hours: e.hours, materials: e.materials, others: e.others ?? [], overheads: e.overheads ?? [],
+    overheadSource: 'Brak propozycji (ETC MATERIAL OVERHEAD puste) – wpisz narzut materiałowy do poniesienia (rodzaj kosztu Materials Overhead).',
     otherSource: 'Brak propozycji (ETC OTHER puste) – wpisz inne koszty do poniesienia: poza pracą i materiałami (usługi, podróże, kooperacja).',
-    part: parts[key(w.project, w.wp)]?.part ?? null, kinds: parts[key(w.project, w.wp)]?.kinds ?? ['hours', 'materials', 'others'],
+    part: parts[key(w.project, w.wp)]?.part ?? null, kinds: parts[key(w.project, w.wp)]?.kinds ?? ['hours', 'materials', 'overheads', 'others'],
     main: parts[key(w.project, w.wp)]?.main ?? true,
     hoursSource: w.production
       ? 'Propozycja: ETC z AHD (TECH_DO_PON ÷ produktywność IPT + DJK) według planowanego roku poniesienia (R); rok miniony – rok bieżący, operacje bez roku – rozłożone na dni robocze do prognozowanego końca.'

@@ -60,7 +60,7 @@ export const acwpMocks: Record<string, MockHandler> = {
   'Acwp.Overview': (params) => {
     const q = params as AcwpQuery;
     const data = selected(q);
-    const kinds = ['Hours', 'Materials', 'Other'].filter((k) => !q.kind || k === q.kind);
+    const kinds = ['Hours', 'Materials', 'Materials Overhead', 'Other'].filter((k) => !q.kind || k === q.kind);
     const sum = (k: string | null, side: 'before' | 'after') => data.filter((c) => !k || c.kind === k).reduce((s, c) => s + c[side], 0);
     const chartPeriods = ['2025/12', '2026/01', '2026/02', '2026/03', '2026/04', '2026/05', '2026/06', '2026/07', '2026/08', '2026/09', '2026/10', '2026/11'];
     const base: Record<string, number> = { Hours: 410000, Materials: 520000, Other: 90000 };

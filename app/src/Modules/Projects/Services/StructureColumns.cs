@@ -41,6 +41,7 @@ public static class StructureColumns
     public const string EvCost = "EvCost";
     public const string AcwpLabor = "AcwpLabor";
     public const string AcwpMaterial = "AcwpMaterial";
+    public const string AcwpMaterialOverhead = "AcwpMaterialOverhead";
     public const string AcwpOther = "AcwpOther";
     public const string Acwp = "Acwp";
     public const string ActualDlh = "ActualDlh";
@@ -80,6 +81,7 @@ public static class StructureColumns
         new(StructureEdits.Cam, "CAM", WbsAttributes, "Cost Account Manager WP – lista osób (słownik Osoby z HR); WP bez CAM blokuje przebieg.", 180, Right: false),
         new(StructureEdits.CamHours, "CAM Hours", WbsAttributes, "CAM estymujący godziny WP (ETC Hours) – lista osób; puste – CAM WP.", 150, Right: false),
         new(StructureEdits.CamMaterials, "CAM Materials", WbsAttributes, "CAM estymujący materiały WP (Material ETC) – lista osób; puste – CAM WP.", 150, Right: false),
+        new(StructureEdits.CamMaterialOverhead, "CAM Materials Overhead", WbsAttributes, "CAM estymujący narzut materiałowy WP (Material Overhead ETC) – lista osób; puste – CAM WP.", 150, Right: false),
         new(StructureEdits.CamOther, "CAM Other", WbsAttributes, "CAM estymujący inne koszty WP (Other ETC) – lista osób; puste – CAM WP.", 150, Right: false),
         new(CamEstimate, "Estymacja CAM", WbsAttributes, "Estymacja CAM WP w bieżącym cyklu (moduł CAM, etap przebiegu „Zatwierdzenie ETC”) – kolor wiersza WP: czerwony – niekompletna (któryś CAM WP nie wysłał swojej części: brak, szkic albo zwrócona), zielony – komplet (każda część wysłana albo zatwierdzona); bez koloru – cykl zamknięty (w przebiegu cyklu zatwierdzone „Zamknięcie okresu” albo przebieg zakończony) albo WP niewymagający estymacji (bez CAM, zakończony); opis – stan części każdego CAM-a.", 170, Right: false, FromView: true),
         new(StructureEdits.CostCategory, "Cost Category", WbsAttributes, "Kategoria WP jako rodzaj kosztu do raportu po kategoriach – słownik programu „Kategorie WBS”.", 150, Right: false),
@@ -119,16 +121,18 @@ public static class StructureColumns
         new(EvCost, "BCWP", FinancialEv, "Koszt wypracowany: BAC Cost × (BCWP Hours ÷ TECH Hours), najwyżej BAC Cost.", FromView: true),
         new(AcwpLabor, "ACWP Hours", FinancialEv, "Koszt rzeczywisty pracy – cost elementy z rodzajem kosztu Hours (słownik Cost Category). Dwuklik – okno „Zmiany ACWP”.", FromView: true),
         new(AcwpMaterial, "ACWP Materials", FinancialEv, "Koszt rzeczywisty materiałów – cost elementy z rodzajem kosztu Materials (słownik Cost Category). Dwuklik – okno „Zmiany ACWP”.", FromView: true),
+        new(AcwpMaterialOverhead, "ACWP Materials Overhead", FinancialEv, "Koszt rzeczywisty narzutu materiałowego – cost elementy z rodzajem kosztu Materials Overhead (słownik Cost Category). Dwuklik – okno „Zmiany ACWP”.", FromView: true),
         new(AcwpOther, "ACWP Other", FinancialEv, "Pozostały koszt rzeczywisty – cost elementy z rodzajem Other albo bez rodzaju kosztu. Dwuklik – okno „Zmiany ACWP”.", FromView: true),
-        new(Acwp, "ACWP", FinancialEv, "Koszt rzeczywisty narastająco z ostatniego importu ACTUALS (zestaw walutowy – „Parametry programu”), bez wykluczeń i rozliczenia wychodzącego = ACWP Hours + ACWP Materials + ACWP Other. Dwuklik – okno „Zmiany ACWP”.", FromView: true),
+        new(Acwp, "ACWP", FinancialEv, "Koszt rzeczywisty narastająco z ostatniego importu ACTUALS (zestaw walutowy – „Parametry programu”), bez wykluczeń i rozliczenia wychodzącego = ACWP Hours + ACWP Materials + ACWP Materials Overhead + ACWP Other. Dwuklik – okno „Zmiany ACWP”.", FromView: true),
         new(ActualDlh, "Actual DLH", FinancialEv, "Godziny zaksięgowane w CES – kolumna „Total Quantity” ACTUALS; te same wiersze i przypisanie do WP co ACWP.", FromView: true),
         new(DlhDelta, "Δ DLH vs CATS", FinancialEv, "Actual DLH − ACWP Hours (CATS).", FromView: true),
         new(Sv, "SV", FinancialEv, "BCWP − BCWS.", FromView: true),
         new(Cv, "CV", FinancialEv, "BCWP − ACWP.", FromView: true),
         new(Spi, "SPI", FinancialEv, "BCWP ÷ BCWS.", 80, FromView: true),
         new(Cpi, "CPI", FinancialEv, "BCWP ÷ ACWP.", 80, FromView: true),
-        new(StructureEdits.OtherEtc, "Other ETC", FinancialEv, "Inne koszty do poniesienia (poza pracą i materiałami) – wpisane w „Harmonogram i budżet” (ETC OTHER, waluta programu); część ETC Cost."),
-        new(EtcCost, "ETC Cost", FinancialEv, "Koszt do poniesienia: ETC Hours × Labor Rate × Overhead MPK (bieżący rok) + Material ETC + Other ETC – w walucie programu (kurs ze słownika „Kursy walut” obowiązujący dziś).", FromView: true),
+        new(StructureEdits.MaterialOverheadEtc, "Material Overhead ETC", FinancialEv, "Narzut materiałowy do poniesienia – wpisany w „Harmonogram i budżet” (ETC MATERIAL OVERHEAD, waluta programu); część ETC Cost."),
+        new(StructureEdits.OtherEtc, "Other ETC", FinancialEv, "Inne koszty do poniesienia (poza pracą, materiałami i narzutem materiałowym) – wpisane w „Harmonogram i budżet” (ETC OTHER, waluta programu); część ETC Cost."),
+        new(EtcCost, "ETC Cost", FinancialEv, "Koszt do poniesienia: ETC Hours × Labor Rate × Overhead MPK (bieżący rok) + Material ETC + Material Overhead ETC + Other ETC – w walucie programu (kurs ze słownika „Kursy walut” obowiązujący dziś).", FromView: true),
         new(Eac, "EAC", FinancialEv, "ACWP + ETC Cost.", FromView: true),
         new(Vac, "VAC", FinancialEv, "BAC Cost − EAC.", FromView: true),
         new(PercentSpent, "% Spent", FinancialEv, "ACWP ÷ BAC Cost × 100.", 90, FromView: true),

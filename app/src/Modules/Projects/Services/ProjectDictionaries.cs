@@ -28,7 +28,7 @@ public static class ProjectDictionaries
     {
         Code = WpCam,
         Name = "WP i CAM",
-        Description = "Element P1S programu → WP, CAM, Cost Category (kategoria ze słownika „Kategorie WBS” programu), MPK (słownik „Stawki wydziałów” – stawka ETC Cost); CAM Hours, CAM Materials, CAM Other – CAM estymujący dany rodzaj kosztu WP (godziny, materiały, inne koszty; puste – CAM). Element P1S należy do programu, gdy jest kodem P1S elementu nakładki (Legacy WBS albo cel z mapowania) albo leży pod nim.",
+        Description = "Element P1S programu → WP, CAM, Cost Category (kategoria ze słownika „Kategorie WBS” programu), MPK (słownik „Stawki wydziałów” – stawka ETC Cost); CAM Hours, CAM Materials, CAM Materials Overhead, CAM Other – CAM estymujący dany rodzaj kosztu WP (godziny, materiały, narzut materiałowy, inne koszty; puste – CAM). Element P1S należy do programu, gdy jest kodem P1S elementu nakładki (Legacy WBS albo cel z mapowania) albo leży pod nim.",
         Columns =
         [
             new("Element P1S", ColumnType.Text, Key: true),
@@ -38,6 +38,7 @@ public static class ProjectDictionaries
             new("MPK", ColumnType.Text, Lookup: GlobalDictionaries.DepartmentRates),
             new(CamHoursColumn, ColumnType.Text, CheckSimilar: true, Lookup: GlobalDictionaries.Persons),
             new(CamMaterialsColumn, ColumnType.Text, CheckSimilar: true, Lookup: GlobalDictionaries.Persons),
+            new(CamMaterialOverheadColumn, ColumnType.Text, CheckSimilar: true, Lookup: GlobalDictionaries.Persons),
             new(CamOtherColumn, ColumnType.Text, CheckSimilar: true, Lookup: GlobalDictionaries.Persons),
         ],
         SkipKeyOnlyRows = true,
@@ -47,7 +48,7 @@ public static class ProjectDictionaries
     {
         Code = ScheduleBudget,
         Name = "Harmonogram i budżet",
-        Description = "WP → BAC HOURS (godziny), BAC MATERIAL (koszt materiałów), BAC (budżet kosztowy), Baseline Start i Baseline Koniec – baseline programu; Actual Start i Actual Koniec – daty rzeczywiste WP nadpisujące daty z raportu produkcyjnego (puste – data z produkcji); Forecast Start i Forecast Koniec – prognoza; ETC HOURS i ETC MATERIAL – godziny i materiały do poniesienia nadpisujące wartości z produkcji (puste – z produkcji); ETC OTHER – inne koszty do poniesienia (część ETC Cost). Kwoty (BAC MATERIAL, BAC, ETC MATERIAL, ETC OTHER) – w walucie programu; Waluta – kod waluty programu zapisywany przy wpisaniu kwot (puste – waluta programu).",
+        Description = "WP → BAC HOURS (godziny), BAC MATERIAL (koszt materiałów), BAC (budżet kosztowy), Baseline Start i Baseline Koniec – baseline programu; Actual Start i Actual Koniec – daty rzeczywiste WP nadpisujące daty z raportu produkcyjnego (puste – data z produkcji); Forecast Start i Forecast Koniec – prognoza; ETC HOURS i ETC MATERIAL – godziny i materiały do poniesienia nadpisujące wartości z produkcji (puste – z produkcji); ETC MATERIAL OVERHEAD – narzut materiałowy do poniesienia i ETC OTHER – inne koszty do poniesienia (części ETC Cost). Kwoty (BAC MATERIAL, BAC, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER) – w walucie programu; Waluta – kod waluty programu zapisywany przy wpisaniu kwot (puste – waluta programu).",
         Columns =
         [
             new("WP", ColumnType.Text, Key: true),
@@ -62,6 +63,7 @@ public static class ProjectDictionaries
             new("Forecast Koniec", ColumnType.Date, Aliases: ["Forecast Finish"]),
             new("ETC HOURS", ColumnType.Decimal),
             new("ETC MATERIAL", ColumnType.Decimal),
+            new(EtcMaterialOverheadColumn, ColumnType.Decimal),
             new("ETC OTHER", ColumnType.Decimal),
             new(CurrencyColumn, ColumnType.Text),
         ],
@@ -138,11 +140,12 @@ public static class ProjectDictionaries
     public static IReadOnlyList<DictionaryTable> Tables { get; } =
     [
         new(WpCamSpec, "dict.WpCam", [("Element P1S", "P1sElement"), ("WP", "Wp"), ("CAM", "Cam"), ("Cost Category", "CostCategory"), ("MPK", "Mpk"),
-            (CamHoursColumn, "CamHours"), (CamMaterialsColumn, "CamMaterials"), (CamOtherColumn, "CamOther")]),
+            (CamHoursColumn, "CamHours"), (CamMaterialsColumn, "CamMaterials"), (CamMaterialOverheadColumn, "CamMaterialOverhead"),
+            (CamOtherColumn, "CamOther")]),
         new(ScheduleBudgetSpec, "dict.ScheduleBudget",
             [("WP", "Wp"), ("BAC HOURS", "BacHours"), ("BAC MATERIAL", "BacMaterial"), ("BAC", "Bac"), ("Baseline Start", "PlannedStart"), ("Baseline Koniec", "PlannedEnd"),
              ("Actual Start", "ActualStart"), ("Actual Koniec", "ActualEnd"), ("Forecast Start", "ForecastStart"), ("Forecast Koniec", "ForecastEnd"),
-             ("ETC HOURS", "EtcHours"), ("ETC MATERIAL", "EtcMaterial"), ("ETC OTHER", "EtcOther"), (CurrencyColumn, "Currency")]),
+             ("ETC HOURS", "EtcHours"), ("ETC MATERIAL", "EtcMaterial"), (EtcMaterialOverheadColumn, "EtcMaterialOverhead"), ("ETC OTHER", "EtcOther"), (CurrencyColumn, "Currency")]),
         new(WbsCategoriesSpec, "dict.WbsCategory", [("Cost Category", "Category"), ("Opis", "Description")]),
         new(ExclusionsSpec, "dict.Exclusion", [("Cost Element", "CostElement"), ("WBS Element", "WbsElement"), ("Partner object", "PartnerObject"), ("Opis", "Description")]),
         new(SourcesSpec, "dict.ProjectSource", [("Definicja źródła", "SourceCode"), ("Opis", "Description")]),
@@ -205,15 +208,19 @@ public static class ProjectDictionaries
     public const string CurrencyColumn = "Waluta";
 
     /// <summary>Kwoty „Harmonogram i budżet” – w walucie projektu (CurrencyColumn); BAC HOURS i ETC HOURS to godziny.</summary>
-    public static IReadOnlyList<string> MoneyColumns { get; } = ["BAC MATERIAL", "BAC", "ETC MATERIAL", "ETC OTHER"];
+    public static IReadOnlyList<string> MoneyColumns { get; } = ["BAC MATERIAL", "BAC", "ETC MATERIAL", EtcMaterialOverheadColumn, "ETC OTHER"];
 
-    /// <summary>„WP i CAM”: CAM rodzaju kosztu WP (Hours / Materials / Other – „Rodzaj kosztu” słownika Cost Category); puste – CAM.</summary>
+    /// <summary>„Harmonogram i budżet”: narzut materiałowy do poniesienia (rodzaj kosztu Materials Overhead) – część ETC Cost.</summary>
+    public const string EtcMaterialOverheadColumn = "ETC MATERIAL OVERHEAD";
+
+    /// <summary>„WP i CAM”: CAM rodzaju kosztu WP (Hours / Materials / Materials Overhead / Other – „Rodzaj kosztu” słownika Cost Category); puste – CAM.</summary>
     public const string CamHoursColumn = "CAM Hours";
     public const string CamMaterialsColumn = "CAM Materials";
+    public const string CamMaterialOverheadColumn = "CAM Materials Overhead";
     public const string CamOtherColumn = "CAM Other";
 
     /// <summary>Kolumny CAM-ów rodzajów kosztu „WP i CAM”.</summary>
-    public static IReadOnlyList<string> KindCamColumns { get; } = [CamHoursColumn, CamMaterialsColumn, CamOtherColumn];
+    public static IReadOnlyList<string> KindCamColumns { get; } = [CamHoursColumn, CamMaterialsColumn, CamMaterialOverheadColumn, CamOtherColumn];
 
     /// <summary>
     /// Kwoty wiersza „Harmonogram i budżet” w walucie projektu (rates.Currency): wiersz w innej walucie (CurrencyColumn) –
@@ -321,6 +328,8 @@ public static class ProjectDictionaries
                 yield return Issue.Error("ETC HOURS nie może być ujemne", at);
             if (Dec(row["ETC MATERIAL"]) is < 0)
                 yield return Issue.Error("ETC MATERIAL nie może być ujemne", at);
+            if (Dec(row[EtcMaterialOverheadColumn]) is < 0)
+                yield return Issue.Error("ETC MATERIAL OVERHEAD nie może być ujemne", at);
             if (Dec(row["ETC OTHER"]) is < 0)
                 yield return Issue.Error("ETC OTHER nie może być ujemne", at);
             if (row[CurrencyColumn] is { } code && (code.Length != 3 || !code.All(char.IsAsciiLetterUpper)))

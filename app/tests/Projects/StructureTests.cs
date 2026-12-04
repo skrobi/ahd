@@ -421,7 +421,7 @@ public sealed class StructureTests
         var split = new ProjectStructure([WpRow("A") with { CamMaterials = "0577" }], built.Summary);
         string Name(string cam) => cam == "0577" ? "Ewa Nowak" : cam;
         var oneApproved = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved)], new DateOnly(2026, 10, 25), name: Name).Rows[0];
-        Assert.Equal(("crit", "Brakuje 1 z 2 · cykl 2026-10 · 0412 (godziny, inne koszty, daty): Zatwierdzona 2026-10-21; Ewa Nowak (materiały): Brak estymacji"),
+        Assert.Equal(("crit", "Brakuje 1 z 2 · cykl 2026-10 · 0412 (godziny, narzut materiałowy, inne koszty, daty): Zatwierdzona 2026-10-21; Ewa Nowak (materiały): Brak estymacji"),
             (oneApproved.CamTone, oneApproved.CamEstimate));
         var both = ProjectService.WithCamEstimates(split, cycle, [Item("A", CamStatuses.Approved), Item("A", CamStatuses.Sent) with { Cam = "0577" }],
             new DateOnly(2026, 11, 2)).Rows[0];
@@ -441,7 +441,7 @@ public sealed class StructureTests
         DictRow[] schedule =
         [
             Row(("WP", "WP-1"), ("BAC HOURS", "100"), ("BAC", "10000"), ("Baseline Start", "2026-10-05"), ("Baseline Koniec", "2026-10-16"),
-                ("Forecast Koniec", "2026-11-30"), ("ETC OTHER", "300")),
+                ("Forecast Koniec", "2026-11-30"), ("ETC OTHER", "300"), ("ETC MATERIAL OVERHEAD", "250")),
             Row(("WP", "WP-2"), ("BAC HOURS", "1"), ("ETC HOURS", "8"), ("ETC MATERIAL", "50")),
         ];
         var production = new ProductionData(new Dictionary<string, ProductionValues>
@@ -456,7 +456,7 @@ public sealed class StructureTests
         var rates = new EtcRates(new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["W30"] = 150m }, 2026, "PLN", 1, 4m, null);
         var structure = StructureBuilder.Build(Objectives(), Inputs().P1s, wpCam, schedule, costs, production, new DateOnly(2026, 10, 11),
             labor: new Dictionary<string, decimal> { ["4D06WP000001"] = 600m }, material: new Dictionary<string, decimal> { ["4D06WP000001"] = 200m },
-            rates: rates);
+            rates: rates, materialOverhead: new Dictionary<string, decimal> { ["4D06WP000001"] = 30m });
 
         var wp1 = Of(structure, "p1s:AC-CAB.6.38.07");
         Assert.Equal((100m, 50m, 50m, 50m), (wp1.OpsBacHours, wp1.EvHours, wp1.AcHours, wp1.PvHours));   // TECH 60+40, BCWP 30+20, CATS 40+10; BCWS 100 × 5/10
@@ -464,27 +464,28 @@ public sealed class StructureTests
         // Materiały vAPD w USD przeliczone na walutę projektu (PLN, kurs 4): wartość 400 → 1600, fee 40 → 160, dostarczone 100 → 400.
         Assert.Equal((1600m, 160m, 400m, 1200m, 25m, 5, 2, 2027),
             (wp1.MaterialValue, wp1.MaterialFee, wp1.ActualMaterial, wp1.MaterialEtc, wp1.PercentDelivered, wp1.Parts, wp1.PartsDelivered, wp1.NextDeliveryYear));
-        // ETC Cost: 30 h × 150 PLN + 1200 PLN (300 USD × 4) + ETC OTHER 300 = 6000; BCWS / BCWP z BAC Cost 10 000 × 0,5.
-        Assert.Equal((6000m, 5000m, 5000m, 300m), (wp1.EtcCost, wp1.PvCost, wp1.EvCost, wp1.OtherEtc));
-        Assert.Equal(6000m + wp1.Acwp, wp1.Eac);
+        // ETC Cost: 30 h × 150 PLN + 1200 PLN (300 USD × 4) + ETC MATERIAL OVERHEAD 250 + ETC OTHER 300 = 6250; BCWS / BCWP z BAC Cost 10 000 × 0,5.
+        Assert.Equal((6250m, 5000m, 5000m, 300m, 250m), (wp1.EtcCost, wp1.PvCost, wp1.EvCost, wp1.OtherEtc, wp1.MaterialOverheadEtc));
+        Assert.Equal(6250m + wp1.Acwp, wp1.Eac);
         Assert.Equal(("2026-11-30", "w toku", "W30"), (wp1.ForecastFinish, wp1.Status, wp1.Mpk));
         Assert.False(wp1.EtcHoursManual);
         // ETC z produkcji po planowanym roku (R) i plan zleceń (DATA_PLAN) – suma poddrzewa WP (101 i 102).
         Assert.Equal([(2026, 25m), (2027, 5m)], wp1.ProductionEtcByYear!.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)));
         Assert.Equal(("2026-09-01", "2027-02-01"), (wp1.PlanStart, wp1.PlanFinish));
 
-        // WP-2: ETC wpisane (8 h, 50 PLN – waluta projektu), bez MPK – ETC Cost pusty i brak „WP bez MPK”; ACWP węzła: Labor 600, Material 200, Other 100.
+        // WP-2: ETC wpisane (8 h, 50 PLN – waluta projektu), bez MPK – ETC Cost pusty i brak „WP bez MPK”; ACWP węzła: Labor 600, Material 200,
+        // Materials Overhead 30, Other 70.
         var wp2Row = Of(structure, "4D06WP000001");   // węzeł nakładki z kodem AC-CAB.6.38.01 – WP-2 w wierszu węzła
         Assert.Equal((8m, 50m, true, true), (wp2Row.EtcHours, wp2Row.MaterialEtc, wp2Row.EtcHoursManual, wp2Row.MaterialEtcManual));
         Assert.Null(wp2Row.EtcCost);
         Assert.Contains("WP bez MPK", wp2Row.Gap);
         var node = Of(structure, "4D06WP000001");
-        Assert.Equal((900m, 600m, 200m, 100m), (node.Acwp, node.AcwpLabor, node.AcwpMaterial, node.AcwpOther));
+        Assert.Equal((900m, 600m, 200m, 30m, 70m), (node.Acwp, node.AcwpLabor, node.AcwpMaterial, node.AcwpMaterialOverhead, node.AcwpOther));
         Assert.Null(node.Eac);   // WP-2 bez ETC Cost
 
         // Wskaźniki kosztowe z wartości wiersza.
         var row = wp1 with { Acwp = 4000m };
-        Assert.Equal((0m, 1000m, 1m, 1.25m, 10000m, 0m, 40m), (row.Sv, row.Cv, row.Spi, row.Cpi, row.Eac, row.Vac, row.PercentSpent));   // EAC 4000 + ETC Cost 6000
+        Assert.Equal((0m, 1000m, 1m, 1.25m, 10250m, -250m, 40m), (row.Sv, row.Cv, row.Spi, row.Cpi, row.Eac, row.Vac, row.PercentSpent));   // EAC 4000 + ETC Cost 6250
     }
 
     [Fact]

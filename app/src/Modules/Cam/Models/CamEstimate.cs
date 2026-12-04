@@ -1,10 +1,11 @@
 namespace PzlEv.Modules.Cam.Models;
 
-/// <summary>Rodzaj wiersza lat estymacji: godziny, materiały albo inne koszty (kwoty – waluta estymacji); rodzaje części CAM-a – CamParts.</summary>
+/// <summary>Rodzaj wiersza lat estymacji: godziny, materiały, narzut materiałowy albo inne koszty (kwoty – waluta estymacji); rodzaje części CAM-a – CamParts.</summary>
 public static class CamLineKinds
 {
     public const char Hours = PzlEv.Shared.Utils.Data.CamParts.Hours;
     public const char Material = PzlEv.Shared.Utils.Data.CamParts.Materials;
+    public const char MaterialOverhead = PzlEv.Shared.Utils.Data.CamParts.MaterialOverhead;
     public const char Other = PzlEv.Shared.Utils.Data.CamParts.Other;
 }
 
@@ -48,6 +49,7 @@ public sealed record CamEstimate(
     /// <summary>Estymacja ma wiersze rodzaju (część CAM-a z tym rodzajem kosztu).</summary>
     public bool Has(char kind) => Lines.Any(l => l.Kind == kind);
 
-    /// <summary>Rodzaje kosztu estymacji (kolejność H, M, O); wszystkie – null (CamParts.Text).</summary>
-    public IReadOnlyList<char>? Kinds => PzlEv.Shared.Utils.Data.CamParts.All.Where(Has).ToList() is var kinds && kinds.Count == 3 ? null : kinds;
+    /// <summary>Rodzaje kosztu estymacji (kolejność H, M, V, O); wszystkie – null (CamParts.Text).</summary>
+    public IReadOnlyList<char>? Kinds => PzlEv.Shared.Utils.Data.CamParts.All.Where(Has).ToList() is var kinds
+        && kinds.Count == PzlEv.Shared.Utils.Data.CamParts.All.Count ? null : kinds;
 }

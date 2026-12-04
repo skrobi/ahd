@@ -15,6 +15,19 @@ public sealed class AcwpChangesTests
     private static readonly Dictionary<string, string> Kinds = new(StringComparer.OrdinalIgnoreCase) { ["51105550"] = "Materials", ["92212550"] = "Hours" };
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase) { ["51105550"] = "Materiały" };
 
+    /// <summary>Rodzaj kosztu wiersza przebiegu: Hours, Materials, Materials Overhead z Cost Category; inny albo brak – Other.</summary>
+    [Fact]
+    public void Cost_kind_of_run_row_includes_materials_overhead_and_falls_back_to_other()
+    {
+        var kinds = new Dictionary<string, string>(Kinds, StringComparer.OrdinalIgnoreCase) { ["51200550"] = "Materials Overhead", ["51300550"] = "Inne" };
+        Assert.Equal(["Hours", "Materials", "Materials Overhead", "Other"], RunCostKinds.All);
+        Assert.Equal(("Materials Overhead", "Other", "Other", "Materials"),
+            (RunCostKinds.Of(Row("A", "51200550", 1, 1), kinds), RunCostKinds.Of(Row("A", "51300550", 1, 1), kinds),
+             RunCostKinds.Of(Row("A", "00000001", 1, 1), kinds), RunCostKinds.Of(Row("A", "51105550", 1, 1), kinds)));
+        var totals = RunCostKinds.Totals([Row("A", "51200550", 1, 40), Row("A", "51105550", 1, 60)], kinds);
+        Assert.Equal((60m, 40m, 0m), (totals["Materials"], totals["Materials Overhead"], totals["Other"]));
+    }
+
     [Fact]
     public void Two_runs_show_kind_totals_and_tree_from_largest_change_down_to_period_with_line_key()
     {
@@ -24,7 +37,7 @@ public sealed class AcwpChangesTests
 
         var result = AcwpChanges.Runs(before, after, Kinds, Names, kind: null, wbsElements: null, onlyChanges: true);
 
-        Assert.Equal([("Hours", 50m, 40m), ("Materials", 100m, 200m), ("Other", 0m, 5m)], result.Totals.Select(t => (t.Kind, t.Before, t.After)));
+        Assert.Equal([("Hours", 50m, 40m), ("Materials", 100m, 200m), ("Materials Overhead", 0m, 0m), ("Other", 0m, 5m)], result.Totals.Select(t => (t.Kind, t.Before, t.After)));
         Assert.Equal(100m, result.Totals[1].Percent);
         Assert.Null(result.Totals[2].Percent);
         Assert.Equal(["Materials", "Hours", "Other"], result.Tree.Select(n => n.Label));   // od największej zmiany
@@ -52,7 +65,7 @@ public sealed class AcwpChangesTests
         Assert.True(wbs[2].Remainder);
         Assert.Equal(60m, wbs[2].After);   // 10 + 20 + 30
         Assert.Equal(["B.3", "B.2", "B.1"], wbs[2].Cells.Select(c => c.WbsElement));   // „pozostałe” – komórki ukrytych pozycji
-        Assert.Equal([("Hours", 7m), ("Materials", 20m), ("Other", 0m)], element.Totals.Select(t => (t.Kind, t.After)));
+        Assert.Equal([("Hours", 7m), ("Materials", 20m), ("Materials Overhead", 0m), ("Other", 0m)], element.Totals.Select(t => (t.Kind, t.After)));
     }
 
     [Fact]
@@ -99,7 +112,7 @@ public sealed class AcwpChangesTests
         var one = AcwpChanges.Runs([], after, Kinds, null, null, null, onlyChanges: true, costElement: "92212550");
         var flat = AcwpChanges.Flatten(AcwpChanges.Runs([], after, Kinds, Names, null, null, onlyChanges: true, top: 1).Tree);
 
-        Assert.Equal([("Hours", 5m), ("Materials", 0m), ("Other", 0m)], one.Totals.Select(t => (t.Kind, t.After)));
+        Assert.Equal([("Hours", 5m), ("Materials", 0m), ("Materials Overhead", 0m), ("Other", 0m)], one.Totals.Select(t => (t.Kind, t.After)));
         var row = Assert.Single(flat.Where(r => r.Kind == "Materials"));   // A.2 w „pozostałe” – pominięty
         Assert.Equal(("51105550 – Materiały", "A.1", "2026/09", 30m), (row.CostElement, row.WbsElement, row.Period, row.Delta));
         Assert.Equal("", Assert.Single(AcwpChanges.Flatten(AcwpChanges.Periods(after, (2026, 8), (2026, 9), Kinds, null, null, null, true, costElement: "92212550").Tree)).Period);
@@ -160,7 +173,7 @@ public sealed class AcwpChangesTests
         var all = AcwpChanges.Chart(rows, Kinds, null, null, null, factor: 3m);
         var hours = AcwpChanges.Chart(rows, Kinds, "Hours", null, null, factor: 3m);
 
-        Assert.Equal(["Hours", "Materials", "Other"], all.Series.Select(s => s.Kind));
+        Assert.Equal(["Hours", "Materials", "Materials Overhead", "Other"], all.Series.Select(s => s.Kind));
         Assert.Equal(12, all.Cumulative.Count);
         Assert.Equal(1000m, all.Cumulative[0]);    // 2025/09
         Assert.Equal(1002m, all.Cumulative[3]);    // 2025/12

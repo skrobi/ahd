@@ -18,7 +18,7 @@ export function formatPl(value: number, decimals: number): string {
   return f.format(value);
 }
 
-export const decimalsOf = (kind: 'hours' | 'materials' | 'others') => (kind === 'hours' ? 0 : 2);
+export const decimalsOf = (kind: 'hours' | 'materials' | 'overheads' | 'others') => (kind === 'hours' ? 0 : 2);
 
 export const toRows = (lines: CamLine[], decimals: number): YearRow[] =>
   lines.map((l) => ({ year: l.year, proposal: l.proposal, text: formatPl(l.value, decimals), value: l.value, error: null }));

@@ -106,7 +106,7 @@ public sealed class StructureSession(ProjectService service, string code)
         var departmentRates = steps.Time("stawki wydziałów", service.DepartmentRates);
         var rates = ProjectService.EtcRatesOf(departmentRates, service.FxRates(), costs.Currency, costs.CurrencyProblem, today);
         var structure = steps.Time("budowa struktury", () => ProjectService.Structure(tree, Mapping, wpCam, schedule, costs.Costs.Amounts, _production,
-            costs.Costs.Hours, costs.Costs.Labor, costs.Costs.Material, rates));
+            costs.Costs.Hours, costs.Costs.Labor, costs.Costs.Material, rates, costs.Costs.MaterialOverhead));
         var persons = Persons.Count > 0 && !refreshData ? null : steps.Time("osoby", service.PersonLookups);
         if (persons is not null)
             _personLookups = persons;

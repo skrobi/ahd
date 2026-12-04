@@ -8,12 +8,13 @@ namespace PzlEv.Modules.Cam.Services;
 public sealed record CamRate(decimal Value, int? FromYear);
 
 /// <summary>
-/// Co trafia do Finansów: ETC godzin, koszt robocizny (godziny × stawka MPK roku), ETC materiałów, ETC innych kosztów, EAC = ACWP + ETC
+/// Co trafia do Finansów: ETC godzin, koszt robocizny (godziny × stawka MPK roku), ETC materiałów, ETC narzutu materiałowego, ETC innych kosztów, EAC = ACWP + ETC
 /// (rodzaj kosztu innego CAM-a – bieżące ETC ze struktury), VAC względem BAC; IEAC (CPI), IEAC (CPI × SPI), TCPI do EAC (null – brak danych
 /// EV); MissingRates – lata bez stawki.
 /// </summary>
 public sealed record CamSummary(decimal EtcHours, decimal? LaborCost, decimal Material, decimal? Eac, decimal? Vac, decimal? Cpi, decimal? Spi,
-    decimal? IeacCpi, decimal? IeacComposite, decimal? Tcpi, IReadOnlyList<int> MissingRates, decimal Other = 0)
+    decimal? IeacCpi, decimal? IeacComposite, decimal? Tcpi, IReadOnlyList<int> MissingRates, decimal Other = 0,
+    decimal MaterialOverhead = 0)
 {
     /// <summary>TCPI różni się od CPI o więcej niż 0,10 – EAC mało wiarygodny (do uzasadnienia).</summary>
     public bool TcpiGap => Tcpi is { } t && Cpi is { } c && Math.Abs(t - c) > 0.10m;
@@ -98,6 +99,13 @@ public static class CamEstimates
         Split(wp.OtherEtc ?? 0, today, Finish(wp) ?? today, 2);
 
     /// <summary>
+    /// Propozycja narzutu materiałowego w latach (waluta programu): ETC MATERIAL OVERHEAD z „Harmonogram i budżet” rozłożone na dni robocze
+    /// od daty stanu do końca WP; bez wpisu – brak propozycji.
+    /// </summary>
+    public static IReadOnlyDictionary<int, decimal> MaterialOverheadProposal(CamWorkPackage wp, DateOnly today) =>
+        Split(wp.MaterialOverheadEtc ?? 0, today, Finish(wp) ?? today, 2);
+
+    /// <summary>
     /// Nowa estymacja w cyklu z propozycji systemu (wartość CAM = propozycja; daty – Start / Finish, tylko część CAM-a głównego): wiersze
     /// rodzajów kosztu części CAM-a (CamWorkPackage.Parts), lata od bieżącego do końca WP i lat z propozycjami.
     /// </summary>
@@ -107,6 +115,7 @@ public static class CamEstimates
         {
             CamLineKinds.Hours => HoursProposal(wp, today),
             CamLineKinds.Material => MaterialProposal(wp, today),
+            CamLineKinds.MaterialOverhead => MaterialOverheadProposal(wp, today),
             _ => OtherProposal(wp, today),
         });
         var last = new[] { (Finish(wp) ?? today).Year, today.Year }.Concat(proposals.Values.SelectMany(p => p.Keys)).Max();
@@ -178,21 +187,23 @@ public static class CamEstimates
             else
                 missing.Add(line.Year);
         }
-        // Rodzaj kosztu innego CAM-a (estymacja dzielona) – bieżące ETC ze struktury (robocizna: ETC Cost − materiały − inne).
-        decimal? laborCost = !estimate.Has(CamLineKinds.Hours) ? wp.EtcCost - (wp.MaterialEtc ?? 0) - (wp.OtherEtc ?? 0)
+        // Rodzaj kosztu innego CAM-a (estymacja dzielona) – bieżące ETC ze struktury (robocizna: ETC Cost − materiały − narzut − inne).
+        decimal? laborCost = !estimate.Has(CamLineKinds.Hours) ? wp.EtcCost - (wp.MaterialEtc ?? 0) - (wp.MaterialOverheadEtc ?? 0) - (wp.OtherEtc ?? 0)
             : missing.Count == 0 ? labor : null;
         var material = estimate.Total(CamLineKinds.Material);
         var other = estimate.Total(CamLineKinds.Other);
         var materialEac = estimate.Has(CamLineKinds.Material) ? material : wp.MaterialEtc ?? 0;
         var otherEac = estimate.Has(CamLineKinds.Other) ? other : wp.OtherEtc ?? 0;
-        var eac = laborCost is { } l ? wp.Acwp + l + materialEac + otherEac : (decimal?)null;
+        var overhead = estimate.Total(CamLineKinds.MaterialOverhead);
+        var overheadEac = estimate.Has(CamLineKinds.MaterialOverhead) ? overhead : wp.MaterialOverheadEtc ?? 0;
+        var eac = laborCost is { } l ? wp.Acwp + l + materialEac + overheadEac + otherEac : (decimal?)null;
         var cpi = Ratio(wp.Bcwp, wp.Acwp);
         var spi = Ratio(wp.Bcwp, wp.Bcws);
         var ieacCpi = cpi is { } c && c != 0 && wp.Bcwp is { } ev ? wp.Acwp + (wp.Bac - ev) / c : (decimal?)null;
         var ieacComposite = cpi is { } c2 && spi is { } s && c2 * s != 0 && wp.Bcwp is { } ev2 ? wp.Acwp + (wp.Bac - ev2) / (c2 * s) : (decimal?)null;
         var tcpi = eac is { } e && e - wp.Acwp != 0 && wp.Bcwp is { } ev3 ? (wp.Bac - ev3) / (e - wp.Acwp) : (decimal?)null;
         return new CamSummary(estimate.Total(CamLineKinds.Hours), laborCost, material, eac, eac is { } e2 ? wp.Bac - e2 : null, cpi, spi,
-            ieacCpi, ieacComposite, tcpi, missing, other);
+            ieacCpi, ieacComposite, tcpi, missing, other, overhead);
     }
 
     /// <summary>Estymacja różni się od propozycji systemu (wartość ≠ propozycja w którymkolwiek roku) albo koniec jest po baseline.</summary>
@@ -229,10 +240,14 @@ public static class CamEstimates
         var hours = estimate.Total(CamLineKinds.Hours);
         var material = estimate.Total(CamLineKinds.Material);
         var other = estimate.Total(CamLineKinds.Other);
+        var overhead = estimate.Total(CamLineKinds.MaterialOverhead);
         if (estimate.Has(CamLineKinds.Hours) && (previous is null || previous.Total(CamLineKinds.Hours) != hours))
             parts.Add(previous is null ? $"ETC {N(hours)} h" : $"ETC {N(previous.Total(CamLineKinds.Hours))} → {N(hours)} h");
         if (estimate.Has(CamLineKinds.Material) && (previous is null || previous.Total(CamLineKinds.Material) != material))
             parts.Add(previous is null ? $"materiały {N(material)} {estimate.Currency}" : $"materiały {N(previous.Total(CamLineKinds.Material))} → {N(material)} {estimate.Currency}");
+        if (estimate.Has(CamLineKinds.MaterialOverhead) && (previous is null || previous.Total(CamLineKinds.MaterialOverhead) != overhead))
+            parts.Add(previous is null ? $"narzut materiałowy {N(overhead)} {estimate.Currency}"
+                : $"narzut materiałowy {N(previous.Total(CamLineKinds.MaterialOverhead))} → {N(overhead)} {estimate.Currency}");
         if (estimate.Has(CamLineKinds.Other) && (previous is null || previous.Total(CamLineKinds.Other) != other))
             parts.Add(previous is null ? $"inne koszty {N(other)} {estimate.Currency}" : $"inne koszty {N(previous.Total(CamLineKinds.Other))} → {N(other)} {estimate.Currency}");
         if (previous is not null && previous.ForecastFinish != estimate.ForecastFinish)
@@ -246,7 +261,8 @@ public static class CamEstimates
 
     /// <summary>
     /// Czego brakuje do wysłania (lista zadań) – według części CAM-a: daty (CAM główny), godziny, materiały (gdy WP ma materiały albo CAM
-    /// estymuje tylko część rodzajów), inne koszty (gdy WP ma ETC OTHER albo inne koszty poniesione, albo CAM estymuje tylko część rodzajów).
+    /// estymuje tylko część rodzajów), narzut materiałowy (gdy WP ma ETC MATERIAL OVERHEAD albo narzut poniesiony, albo CAM estymuje tylko część
+    /// rodzajów), inne koszty (gdy WP ma ETC OTHER albo inne koszty poniesione, albo CAM estymuje tylko część rodzajów).
     /// </summary>
     public static IReadOnlyList<(string Item, bool Done)> Checklist(CamWorkPackage wp, CamEstimate estimate)
     {
@@ -259,7 +275,9 @@ public static class CamEstimates
             items.Add(("Godziny", saved));
         if (wp.Has(CamLineKinds.Material) && (split || wp.BacMaterial != 0 || wp.AcwpMaterial != 0 || wp.UndeliveredByYear.Count > 0))
             items.Add(("Materiały", saved));
-        if (wp.Has(CamLineKinds.Other) && (split || wp.OtherEtc is { } o && o != 0 || wp.Acwp - wp.AcwpLabor - wp.AcwpMaterial != 0))
+        if (wp.Has(CamLineKinds.MaterialOverhead) && (split || wp.MaterialOverheadEtc is { } v && v != 0 || wp.AcwpMaterialOverhead != 0))
+            items.Add(("Narzut materiałowy", saved));
+        if (wp.Has(CamLineKinds.Other) && (split || wp.OtherEtc is { } o && o != 0 || wp.Acwp - wp.AcwpLabor - wp.AcwpMaterial - wp.AcwpMaterialOverhead != 0))
             items.Add(("Inne koszty", saved));
         return items;
     }

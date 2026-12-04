@@ -240,10 +240,10 @@ okres, termin – koniec tygodnia zamykającego; w innym tygodniu etap pominięt
 programy wypełniane co tydzień i co miesiąc używają różnych szablonów przebiegu; **Powiadom CAM-ów** (domyślnie tak) – na początku etapu
 e-mail z Outlooka finansisty (`Shared/Utils/Mail`) do każdego CAM-a z zaległymi wymaganymi estymacjami (brak, szkic, zwrócona): lista WP
 ze statusem, termin cyklu, uwagi do zwróconych (estymacja dzielona – CAM per rodzaj kosztu, `docs/slowniki.md`: każdy CAM o swojej części,
-„Twoja część: godziny / materiały / inne koszty”); adres – słownik Osoby (`E-mail`); raz w cyklu (panel etapu – lista powiadomień,
+„Twoja część: godziny / materiały / narzut materiałowy / inne koszty”); adres – słownik Osoby (`E-mail`); raz w cyklu (panel etapu – lista powiadomień,
 „Wyślij ponownie”); brak adresu albo błąd wysyłki – WARNING; każde powiadomienie zapisane (`CAM_Notification`). Potem etap czeka na
 Finanse: podsumowanie i WARNING dla każdego wymaganego WP (z CAM-em, niezakończony) bez zatwierdzonej estymacji; panel etapu – liczniki
-(wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP (część WP na każdego CAM-a) i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, ETC OTHER – rodzaje kosztu części, Forecast i
+(wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP (część WP na każdego CAM-a) i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER – rodzaje kosztu części, Forecast i
 Actual Start / Koniec – część CAM-a głównego, w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem (ostatnie uruchomienie); „Zaakceptuj
 estymacje i dalej” z komentarzem, także z brakami – wynik etapu to stan w chwili akceptacji (z wynikami powiadomień; WP bez zatwierdzonej
 estymacji liczą ETC jak dotąd: wpis w „Harmonogram i budżet” albo produkcja). Klocek systemowy **Uruchomienie ETC** (najwyżej jeden;

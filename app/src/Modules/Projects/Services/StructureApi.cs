@@ -21,13 +21,14 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
     {
         StructureEdits.Name or StructureEdits.P1s => "text",
         StructureEdits.Wp => "check",
-        StructureEdits.Cam or StructureEdits.CamHours or StructureEdits.CamMaterials or StructureEdits.CamOther => "cam",
+        StructureEdits.Cam or StructureEdits.CamHours or StructureEdits.CamMaterials or StructureEdits.CamMaterialOverhead
+            or StructureEdits.CamOther => "cam",
         StructureEdits.CostCategory => "category",
         StructureEdits.Mpk => "mpk",
         StructureEdits.Start or StructureEdits.Finish or StructureEdits.ActualStart or StructureEdits.ActualFinish
             or StructureEdits.ForecastStart or StructureEdits.ForecastFinish => "date",
         StructureEdits.BacHours or StructureEdits.BacMaterial or StructureEdits.Bac or StructureEdits.EtcHours or StructureEdits.MaterialEtc
-            or StructureEdits.OtherEtc => "number",
+            or StructureEdits.OtherEtc or StructureEdits.MaterialOverheadEtc => "number",
         _ => null,
     };
 
@@ -180,9 +181,10 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
             {
                 StructureColumns.AcwpLabor => Shared.Utils.Dictionaries.GlobalDictionaries.LaborKind,
                 StructureColumns.AcwpMaterial => Shared.Utils.Dictionaries.GlobalDictionaries.MaterialKind,
+                StructureColumns.AcwpMaterialOverhead => Shared.Utils.Dictionaries.GlobalDictionaries.MaterialOverheadKind,
                 StructureColumns.AcwpOther => Shared.Utils.Dictionaries.GlobalDictionaries.OtherKind,
                 StructureColumns.Acwp => null,
-                _ => throw new BridgeException(BridgeErrorCodes.InvalidParams, "Kolumna ACWP: Acwp, AcwpLabor, AcwpMaterial, AcwpOther"),
+                _ => throw new BridgeException(BridgeErrorCodes.InvalidParams, "Kolumna ACWP: Acwp, AcwpLabor, AcwpMaterial, AcwpMaterialOverhead, AcwpOther"),
             };
             var elements = WbsElementsOf(rows, row);
             return Task.FromResult(new AcwpScopeView(kind, elements.Count == 0 ? null : elements.ToList(), row.Name));

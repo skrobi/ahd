@@ -41,17 +41,19 @@ public static class StructureImport
     public const string MaterialEtcHeader = "Material ETC";
     public const string MpkHeader = "MPK";
     public const string OtherEtcHeader = "Other ETC";
+    public const string MaterialOverheadEtcHeader = "Material Overhead ETC";
 
     /// <summary>Kolumny CAM-ów rodzajów kosztu (nagłówek → kolumna tabeli).</summary>
     private static readonly (string Header, string Column)[] KindCams =
-        [("CAM Hours", StructureEdits.CamHours), ("CAM Materials", StructureEdits.CamMaterials), ("CAM Other", StructureEdits.CamOther)];
+        [("CAM Hours", StructureEdits.CamHours), ("CAM Materials", StructureEdits.CamMaterials), ("CAM Materials Overhead", StructureEdits.CamMaterialOverhead),
+         ("CAM Other", StructureEdits.CamOther)];
 
     /// <summary>Kolumny eksportu czytane przy wczytaniu (wyróżnione w arkuszu).</summary>
     public static IReadOnlySet<string> Inputs { get; } = new HashSet<string>
     {
         WpHeader, CamHeader, CategoryHeader, MpkHeader, StartHeader, FinishHeader, BacHoursHeader, BacMaterialHeader, BacHeader, ActualStartHeader,
-        ActualFinishHeader, ForecastStartHeader, ForecastFinishHeader, EtcHoursHeader, MaterialEtcHeader, OtherEtcHeader,
-        "CAM Hours", "CAM Materials", "CAM Other",
+        ActualFinishHeader, ForecastStartHeader, ForecastFinishHeader, EtcHoursHeader, MaterialEtcHeader, MaterialOverheadEtcHeader, OtherEtcHeader,
+        "CAM Hours", "CAM Materials", "CAM Materials Overhead", "CAM Other",
     };
 
     private static readonly (string Header, string Column, bool Date)[] Budget =
@@ -61,7 +63,7 @@ public static class StructureImport
         (ActualStartHeader, StructureEdits.ActualStart, true), (ActualFinishHeader, StructureEdits.ActualFinish, true),
         (ForecastStartHeader, StructureEdits.ForecastStart, true), (ForecastFinishHeader, StructureEdits.ForecastFinish, true),
         (EtcHoursHeader, StructureEdits.EtcHours, false), (MaterialEtcHeader, StructureEdits.MaterialEtc, false),
-        (OtherEtcHeader, StructureEdits.OtherEtc, false),
+        (MaterialOverheadEtcHeader, StructureEdits.MaterialOverheadEtc, false), (OtherEtcHeader, StructureEdits.OtherEtc, false),
     ];
 
     /// <param name="schedule">Wiersze „Harmonogram i budżet” projektu – wartości bieżące (bez zmiany – bez zapisu).</param>
@@ -191,6 +193,7 @@ public static class StructureImport
     {
         StructureEdits.CamHours => row.CamHours,
         StructureEdits.CamMaterials => row.CamMaterials,
+        StructureEdits.CamMaterialOverhead => row.CamMaterialOverhead,
         _ => row.CamOther,
     };
 }

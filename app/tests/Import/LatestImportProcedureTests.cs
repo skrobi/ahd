@@ -266,7 +266,7 @@ public sealed class LatestImportProcedureTests : IDisposable
         Assert.Equal(50014, Assert.Throws<SqlException>(() => store.CostsByElement("M28", "Brak")).Number);
 
         // Migracja 036 – Actual DLH struktury: kwota i godziny (Total Quantity) jednym wywołaniem, te same wiersze co ACWP.
-        var (amounts, hours, labor, material) = store.CostsAndHoursByElement("M28", "ValueObjCrcy", ProjectService.ActualsHours);
+        var (amounts, hours, labor, material, _) = store.CostsAndHoursByElement("M28", "ValueObjCrcy", ProjectService.ActualsHours);
         Assert.Equal(costs, amounts);
         // Migracje 038–039 – ACWP według rodzaju kosztu (Cost Category: „Manufacturing and QA labor” – Hours, 0051105550 PZL Mat Consump – Materials).
         Assert.Equal((4800m, 1254.51m), (labor["2DI473001001"], material["2DI473001001"]));
@@ -278,6 +278,13 @@ public sealed class LatestImportProcedureTests : IDisposable
             (kinds["0051105550"], kinds["0051102550"], kinds["0051103550"], kinds["0092212550"]));   // konta materiałowe – migracja 039
         Assert.Equal((32m, 12m), (hours["2DI473001001"], hours["2DI473001002"]));
         Assert.Empty(store.CostsAndHoursByElement("M28", "ValueObjCrcy", "Brak").Hours);   // brak pola godzin – bez godzin
+        // Migracja 064 – rodzaj Materials Overhead (narzut materiałowy): osobno od Materials.
+        connection.Execute($"UPDATE {_database.Sql.Table("dict.CostCategory")} SET CostKind = N'Materials Overhead' " +
+                           "WHERE Project IS NULL AND SupersededAt IS NULL AND CostElement = '0051105550'");
+        var overhead = store.CostsAndHoursByElement("M28", "ValueObjCrcy", ProjectService.ActualsHours);
+        Assert.Equal((1254.51m, false), (overhead.MaterialOverhead!["2DI473001001"], overhead.Material.ContainsKey("2DI473001001")));
+        connection.Execute($"UPDATE {_database.Sql.Table("dict.CostCategory")} SET CostKind = N'Materials' " +
+                           "WHERE Project IS NULL AND SupersededAt IS NULL AND CostElement = '0051105550'");
 
         // Migracja 017: cost element rozliczeniowy (Cost Category „Rozliczeniowy”) – rozliczenie wychodzące (klasa partnera
         // inna niż „Profit analysis”) pominięte; zmiana projektu w Cost Category ma pierwszeństwo przed globalnym.
@@ -333,9 +340,9 @@ public sealed class LatestImportProcedureTests : IDisposable
         Assert.Empty(store.CurrenciesOf(["XYZ"], "ObjectCurrency"));
         Assert.Empty(store.CurrenciesOf([], "ObjectCurrency"));
 
-        var (m28, m28Hours, _, _) = store.CostsAndHoursByElement("M28", "ValueObjCrcy", ProjectService.ActualsHours);
+        var (m28, m28Hours, _, _, _) = store.CostsAndHoursByElement("M28", "ValueObjCrcy", ProjectService.ActualsHours);
         Assert.Equal((6054.51m, 32m), (m28["2DI473001001"], m28Hours["2DI473001001"]));
-        var (gz, gzHours, _, _) = store.CostsAndHoursByElement("GZ", "ValueObjCrcy", ProjectService.ActualsHours);
+        var (gz, gzHours, _, _, _) = store.CostsAndHoursByElement("GZ", "ValueObjCrcy", ProjectService.ActualsHours);
         Assert.Equal((-230.40m, 1920m, 16m), (gz["4D03GZ000001"], gz["4D03GZ000041"], gzHours["4D03GZ000041"]));
         Assert.DoesNotContain("2DI473001001", gz.Keys);
 

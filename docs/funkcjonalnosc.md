@@ -187,13 +187,13 @@ rozdz. 4.1).
   `docs/pipeline-fazy.md`, rozdz. 4.1.
 - Ekran **Zmiany ACWP** (ekran webowy programu, trasa `/projects/<kod>/acwp`, mostek `Acwp.*` – `Runs/Services/AcwpChangesApi`;
   wejście: zakładka Przebieg – przycisk „Zmiany ACWP” przy wybranym uruchomieniu; struktura programu – dwuklik albo menu PPM
-  w komórce ACWP, ACWP Hours, ACWP Materials albo ACWP Other wiersza: rodzaj kosztu kolumny, elementy WBS wiersza z poddrzewem –
+  w komórce ACWP, ACWP Hours, ACWP Materials, ACWP Materials Overhead albo ACWP Other wiersza: rodzaj kosztu kolumny, elementy WBS wiersza z poddrzewem –
   `Projects.AcwpScope`, „Cały program” zdejmuje zakres; zakładka Przebieg – „Pokaż zmiany” przy
   wyniku reguły: element WBS, rodzaj kosztu albo cost element z kolumn wyniku). Układ **od ogółu do szczegółu**:
   - **porównanie** (pasek u góry, zostaje przy przewijaniu): **dwa uruchomienia** – stan narastająco „było” i „jest” (domyślnie
     ostatnie uruchomienie wcześniejszego okresu i najnowsze; z uruchomienia innego niż najnowsze – to uruchomienie i poprzednie
     uruchomienie wcześniejszego tygodnia; zamiana) albo **okres do okresu** – koszt zaksięgowany w dwóch okresach jednego
-    uruchomienia; rodzaj kosztu (wszystkie / Hours / Materials / Other), „Tylko zmiany”, zakres;
+    uruchomienia; rodzaj kosztu (wszystkie / Hours / Materials / Materials Overhead / Other), „Tylko zmiany”, zakres;
   - **1. Podsumowanie**: opis stron „było” i „jest”; karta **ACWP razem** i karty rodzajów – „jest”, „było”, zmiana kwotowo i %,
     udział rodzaju w zmianie (kolor zmiany bez oceny: wzrost – ostrzegawczy, spadek – niebieski); klik w kartę rodzaju – poziom 2
     tego rodzaju; **sygnały** – skoki przyrostu (przyrost > 3 × średni przyrost z 6 poprzednich okresów, jak reguła startowa
@@ -260,13 +260,15 @@ rozdz. 4.1).
   bez niej najwcześniejsza i najpóźniejsza `DATA_PLAN` zleceń WP, a bez danych produkcji – baseline. Uzasadnienie – opcjonalne.
   Inne koszty (usługi, podróże, kooperacja) – wiersz lat „inne koszty”: propozycja – ETC OTHER z „Harmonogram i budżet” rozłożone
   liniowo, bez niego – brak (wpisuje CAM).
+  Narzut materiałowy – wiersz lat „narzut materiałowy”: propozycja – ETC MATERIAL OVERHEAD z „Harmonogram i budżet” rozłożone
+  liniowo, bez niego – brak (wpisuje CAM); kontekst – poniesiony narzut (ACWP Materials Overhead).
 - Koszt godzin = godziny × stawka MPK roku („Stawki wydziałów”: Labor Rate × Overhead) przeliczona na walutę programu
   (USD – kurs z „Kursy walut”).
-- Estymacja dzielona – CAM per rodzaj kosztu („WP i CAM”: CAM Hours, CAM Materials, CAM Other; puste – CAM WP; `docs/slowniki.md`):
-  WP ma osobną estymację w cyklu dla każdego CAM-a z jego rodzajami kosztu (godziny, materiały, inne koszty); CAM główny (kolumna CAM)
+- Estymacja dzielona – CAM per rodzaj kosztu („WP i CAM”: CAM Hours, CAM Materials, CAM Materials Overhead, CAM Other; puste – CAM WP; `docs/slowniki.md`):
+  WP ma osobną estymację w cyklu dla każdego CAM-a z jego rodzajami kosztu (godziny, materiały, narzut materiałowy, inne koszty); CAM główny (kolumna CAM)
   podaje też daty WP. Lista zadań i formularz CAM-a pokazują tylko jego część („Twoja część: …”), powiadomienie idzie do każdego
   CAM-a o jego części, Finanse zatwierdzają i zwracają każdą część osobno, a zatwierdzenie części zapisuje w „Harmonogram i budżet”
-  tylko jej kolumny (ETC HOURS, ETC MATERIAL, ETC OTHER; daty – część CAM-a głównego). EAC w formularzu części – z bieżącym ETC
+  tylko jej kolumny (ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER; daty – część CAM-a głównego). EAC w formularzu części – z bieżącym ETC
   pozostałych rodzajów. Struktura programu – stan każdej części WP (część bez estymacji – brak).
 - Cykl estymacji programu – z jego szablonu przebiegu: klocek „Zatwierdzenie ETC” w każdym przebiegu – tygodniowy (tydzień kalendarza
   RRRR-Tnn, termin – koniec tygodnia; nowa estymacja od ostatnio zatwierdzonej: wartości, daty, uzasadnienie), inaczej miesięczny.
@@ -282,7 +284,7 @@ rozdz. 4.1).
   przez finansistę z komentarzem (min. 10 znaków): wraca do CAM-a jako Zwrócona z komentarzem jako uwagą, „Harmonogram
   i budżet” zostaje z wartościami ostatniego zatwierdzenia do ponownego zatwierdzenia; jedna estymacja WP na cykl,
   zapis z kontrolą równoczesnej zmiany, historia zdarzeń, wpis w dzienniku (obszar „CAM”).
-- Zatwierdzenie zapisuje sumę lat jako ETC HOURS / ETC MATERIAL / ETC OTHER (rodzaje kosztu części) oraz Forecast Start / Koniec w „Harmonogram i budżet”
+- Zatwierdzenie zapisuje sumę lat jako ETC HOURS / ETC MATERIAL / ETC MATERIAL OVERHEAD / ETC OTHER (rodzaje kosztu części) oraz Forecast Start / Koniec w „Harmonogram i budżet”
   (`docs/slowniki.md`) – struktura programu i wyniki EV liczą z nich ETC; estymacja zmieniona od wczytania listy (np. zwrócona
   i wysłana ponownie) – odmowa przed zapisem słownika, do odświeżenia listy.
 - Odczyt danych: WP CAM-a – struktura każdego programu (produkcja PZLPROD i koszty ACTUALS czytane równolegle, najwyżej 3 programy

@@ -6,12 +6,13 @@ namespace PzlEv.Shared.Utils.Data;
 /// Estymacja CAM WP programu w cyklu (kod cyklu – okres RRRR-MM albo tydzień RRRR-Tnn; status – CamStatuses; ToDo – bez zapisanej estymacji): CAM,
 /// wymagana w cyklu (WP z CAM-em, niezakończony), ETC godzin i materiałów (waluta programu), prognozowany koniec, uzasadnienie CAM,
 /// uwaga analityka, kto i kiedy wysłał i ocenił (ToDo – wartości 0); Version – znacznik wersji zapisanej estymacji do decyzji (kontrola zmiany w międzyczasie);
-/// Part – rodzaje kosztu części CAM-a przy estymacji dzielonej (CamParts.Text; null – cały WP); Other – ETC innych kosztów (null – estymacja bez innych kosztów). Pozycja to część
+/// Part – rodzaje kosztu części CAM-a przy estymacji dzielonej (CamParts.Text; null – cały WP); Other – ETC innych kosztów (null – estymacja bez innych kosztów); MaterialOverhead – ETC narzutu materiałowego (null – bez narzutu). Pozycja to część
 /// WP jednego CAM-a (Project, Wp, Cam).
 /// </summary>
 public sealed record CamReviewItem(string Project, string Wp, string Period, string Name, string Cam, bool Required, string Status, decimal EtcHours, decimal Material,
     string? Currency, DateOnly? ForecastFinish, string? Justification, string? ReviewNote, DateTimeOffset? SubmittedAt, string? SubmittedBy,
-    DateTimeOffset? ReviewedAt, string? ReviewedBy, DateTimeOffset? Version, string? Part = null, decimal? Other = null)
+    DateTimeOffset? ReviewedAt, string? ReviewedBy, DateTimeOffset? Version, string? Part = null, decimal? Other = null,
+    decimal? MaterialOverhead = null)
 {
     /// <summary>Ta sama część: program, WP i CAM (bez wielkości liter).</summary>
     public bool Is(string wp, string cam) =>

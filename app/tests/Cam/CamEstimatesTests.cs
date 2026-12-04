@@ -32,10 +32,22 @@ public sealed class CamEstimatesTests
         static IEnumerable<(string, string?, bool)> Parts(string? main, string? hours, string? materials, string? other) =>
             CamParts.Split(main, hours, materials, other).Select(p => (p.Cam, CamParts.Text(p.Kinds), p.Main));
         Assert.Equal([("0412", (string?)null, true)], Parts("0412", null, "0412", " "));                       // jeden CAM – cały WP
-        Assert.Equal([("0412", "godziny, inne koszty", true), ("0577", "materiały", false)], Parts("0412", null, "0577", null));
-        Assert.Equal([("0412", "daty", true), ("A", "godziny", false), ("B", "materiały", false), ("C", "inne koszty", false)], Parts("0412", "A", "B", "C"));
+        Assert.Equal([("0412", "godziny, narzut materiałowy, inne koszty", true), ("0577", "materiały", false)], Parts("0412", null, "0577", null));
+        Assert.Equal([("0412", "narzut materiałowy", true), ("A", "godziny", false), ("B", "materiały", false), ("C", "inne koszty", false)], Parts("0412", "A", "B", "C"));
         Assert.Equal([("0577", "godziny", false)], Parts(null, "0577", null, null));                            // bez CAM-a głównego – tylko rodzaj z CAM-em
         Assert.Equal([("0412", (string?)null, true)], Parts("0412", "0412", "0412", "0412"));
+        // Narzut materiałowy (CAM Materials Overhead) – osobny rodzaj kosztu.
+        Assert.Equal([("0412", "godziny, materiały, inne koszty", true), ("0700", "narzut materiałowy", false)],
+            CamParts.Split("0412", null, null, null, "0700").Select(p => (p.Cam, CamParts.Text(p.Kinds), p.Main)));
+        var overhead = Wp() with { Cam = "0700", Kinds = [CamParts.MaterialOverhead], Main = false, MaterialOverheadEtc = 400, OtherEtc = 1000 };
+        var overheadEstimate = CamEstimates.New(overhead, "2026-10", Today);
+        Assert.Equal(400m, overheadEstimate.Total(CamLineKinds.MaterialOverhead));                              // propozycja – ETC MATERIAL OVERHEAD rozłożone
+        Assert.All(overheadEstimate.Lines, l => Assert.Equal(CamLineKinds.MaterialOverhead, l.Kind));
+        Assert.Equal(["Narzut materiałowy"], CamEstimates.Checklist(overhead, overheadEstimate).Select(c => c.Item));
+        Assert.Contains("narzut materiałowy 400", CamEstimates.Describe(overheadEstimate, null));
+        var overheadSummary = CamEstimates.Summary(overhead, overheadEstimate);
+        // EAC: poniesione + robocizna z ETC Cost (bez materiałów, narzutu i innych) + bieżące materiały + narzut części + bieżące inne.
+        Assert.Equal((400m, overhead.Acwp + (529970m - 69750m - 400m - 1000m) + 69750m + 400m + 1000m), (overheadSummary.MaterialOverhead, overheadSummary.Eac));
 
         var materials = Wp() with { Cam = "0577", Kinds = [CamParts.Materials], Main = false, OtherEtc = 1000 };
         var estimate = CamEstimates.New(materials, "2026-10", Today);

@@ -53,14 +53,17 @@ public sealed class CamServiceTests : IDisposable
 
         public List<(DateOnly? Start, DateOnly? Finish)> AppliedActual { get; } = [];
 
+        public List<decimal?> AppliedOverhead { get; } = [];
+
         public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart, DateOnly? forecastFinish,
-            DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null)
+            DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null)
         {
             if (Error is null)
             {
                 Applied.Add((project, wp, etcHours, materialEtc, currency, forecastStart, forecastFinish));
                 AppliedActual.Add((actualStart, actualFinish));
                 AppliedOther.Add(otherEtc);
+                AppliedOverhead.Add(materialOverheadEtc);
             }
             return Error;
         }

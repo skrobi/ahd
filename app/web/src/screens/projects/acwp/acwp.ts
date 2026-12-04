@@ -16,8 +16,10 @@ const entries = new Map<string, AcwpEntry>();
 export const setAcwpEntry = (code: string, entry: AcwpEntry) => void entries.set(code, entry);
 export const acwpEntry = (code: string): AcwpEntry => entries.get(code) ?? { from: 'run' };
 
-export const KINDS = ['Hours', 'Materials', 'Other'] as const;
-export const kindLabel: Record<string, string> = { Hours: 'Robocizna (Hours)', Materials: 'Materiały (Materials)', Other: 'Pozostałe (Other)' };
+export const KINDS = ['Hours', 'Materials', 'Materials Overhead', 'Other'] as const;
+export const kindLabel: Record<string, string> = {
+  Hours: 'Robocizna (Hours)', Materials: 'Materiały (Materials)', 'Materials Overhead': 'Narzut materiałowy (Materials Overhead)', Other: 'Pozostałe (Other)',
+};
 
 export function initialQuery(code: string, entry: AcwpEntry): AcwpQuery {
   return { project: code, kind: entry.kind ?? null, wbsElements: entry.wbsElements ?? null, costElement: entry.costElement ?? null, pinId: entry.pinId ?? null, mode: 'runs', onlyChanges: true };

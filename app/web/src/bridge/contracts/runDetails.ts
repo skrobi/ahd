@@ -102,6 +102,8 @@ export type RunCamItem = {
   part: string | null;
   /** ETC innych kosztów (null – estymacja bez innych kosztów). */
   other: number | null;
+  /** ETC narzutu materiałowego (null – estymacja bez narzutu). */
+  materialOverhead: number | null;
 };
 
 export type RunCamNotification = { when: string; cam: string; email: string; result: string; tone: 'ok' | 'warn'; wps: string; message: string };

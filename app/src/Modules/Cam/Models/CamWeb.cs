@@ -27,10 +27,11 @@ public sealed record CamLineView(int Year, decimal? Proposal, decimal Value);
 
 /// <summary>
 /// Wartości formularza: InvalidValues – w tabeli jest wartość, której nie da się odczytać (zapis odmówiony, jak na ekranie WPF); Others – inne
-/// koszty w latach.
+/// koszty w latach; Overheads – narzut materiałowy w latach.
 /// </summary>
 public sealed record CamDraft(DateOnly? ForecastStart, DateOnly? ForecastFinish, DateOnly? ActualStart, DateOnly? ActualFinish, string? Justification,
-    IReadOnlyList<CamLineView>? Hours, IReadOnlyList<CamLineView>? Materials, bool InvalidValues, IReadOnlyList<CamLineView>? Others = null);
+    IReadOnlyList<CamLineView>? Hours, IReadOnlyList<CamLineView>? Materials, bool InvalidValues, IReadOnlyList<CamLineView>? Others = null,
+    IReadOnlyList<CamLineView>? Overheads = null);
 
 public sealed record CamDraftRequest(string Cam, string Project, string Wp, CamDraft Draft);
 
@@ -39,7 +40,7 @@ public sealed record CamSaveRequest(string Cam, string Project, string Wp, CamDr
 /// <summary>
 /// Formularz estymacji WP: nagłówek, status i blokada, uwaga analityka (zwrócona), kontekst, wartości, źródła propozycji, historia, wyliczenia;
 /// część CAM-a (estymacja dzielona): Part – opis jego rodzajów kosztu (null – cały WP), Kinds – rodzaje do edycji („hours”, „materials”,
-/// „others”), Main – CAM główny (daty WP).
+/// „overheads”, „others”), Main – CAM główny (daty WP); Overheads – narzut materiałowy w latach, OverheadSource – źródło propozycji.
 /// </summary>
 public sealed record CamEditor(
     string Project,
@@ -66,7 +67,9 @@ public sealed record CamEditor(
     string OtherSource = "",
     string? Part = null,
     IReadOnlyList<string>? Kinds = null,
-    bool Main = true);
+    bool Main = true,
+    IReadOnlyList<CamLineView>? Overheads = null,
+    string OverheadSource = "");
 
 /// <summary>Wynik zapisu szkicu albo wysyłki: Editor – formularz po zapisie (null – bez zmian).</summary>
 public sealed record CamSaveResult(bool Ok, string Message, CamEditor? Editor);

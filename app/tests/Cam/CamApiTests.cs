@@ -34,7 +34,7 @@ public sealed class CamApiTests : IDisposable
         public IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project) => [CamEstimatesTests.Wp()];
 
         public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
-            DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null) => null;
+            DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null) => null;
     }
 
     private BridgeRouter Router()
@@ -94,7 +94,7 @@ public sealed class CamApiTests : IDisposable
         Assert.Equal("NotFound", (await Response(router, "Cam.Open", """{"cam":"0412","project":"PAF","wp":"WP-9"}""")).GetProperty("error").GetProperty("code").GetString());
         var form = await Call(router, "Cam.Open", """{"cam":"0412","project":"PAF","wp":"WP-1"}""");
         Assert.True(form.GetProperty("editable").GetBoolean());
-        Assert.Equal(8, form.GetProperty("context").GetArrayLength());
+        Assert.Equal(9, form.GetProperty("context").GetArrayLength());
         var hours = form.GetProperty("hours").GetRawText();
         var materials = form.GetProperty("materials").GetRawText();
 

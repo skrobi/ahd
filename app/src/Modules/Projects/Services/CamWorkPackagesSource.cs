@@ -79,7 +79,7 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
             // WP z kilkoma CAM-ami rodzajów kosztu – część na każdego CAM-a (CamParts.Split); CAM główny – także daty.
             return structure.Rows.Where(r => r.Wp is not null).GroupBy(r => r.Wp!, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderBy(r => r.Depth).First())
-                .SelectMany(row => CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther).Where(p => IsCam(p.Cam)).Select(part => (row, part)))
+                .SelectMany(row => CamParts.Split(row.Cam, row.CamHours, row.CamMaterials, row.CamOther, row.CamMaterialOverhead).Where(p => IsCam(p.Cam)).Select(part => (row, part)))
                 .Select(x => new CamWorkPackage(project.Code, project.Name, x.row.Wp!, x.row.Name, x.part.Cam, x.row.Mpk, rates.Currency,
                     x.row.Start, x.row.Finish, x.row.ForecastStart, x.row.ForecastFinish, x.row.BacHours, x.row.BacMaterial, x.row.Bac, x.row.PvCost, x.row.EvCost,
                     x.row.Acwp, x.row.AcwpLabor, x.row.AcwpMaterial, x.row.AcHours ?? (x.row.ActualDlh != 0 ? x.row.ActualDlh : null),
@@ -87,12 +87,13 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
                     x.row.UndeliveredByYear ?? new Dictionary<int, decimal>(), ProjectService.HourRates(departmentRates, x.row.Mpk, rates),
                     rates.LaborFactor is { } labor && labor != 0 ? 1 / labor : null,
                     rates.MaterialFactor is { } usd && usd != 0 ? 1 / usd : null, note, x.row.ProductionEtcByYear, x.row.PlanStart, x.row.PlanFinish,
-                    x.row.Status == "zakończony", weekly, x.row.ActualStart, x.row.ActualFinish, x.part.Kinds, x.part.Main, x.row.OtherEtc))
+                    x.row.Status == "zakończony", weekly, x.row.ActualStart, x.row.ActualFinish, x.part.Kinds, x.part.Main, x.row.OtherEtc,
+                    x.row.MaterialOverheadEtc, x.row.AcwpMaterialOverhead))
                 .ToList();
         }
     }
 
     public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
-        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null) =>
-        service.ApplyCamEstimate(project, wp, etcHours, materialEtc, currency, forecastStart, forecastFinish, actualStart, actualFinish, otherEtc);
+        DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null) =>
+        service.ApplyCamEstimate(project, wp, etcHours, materialEtc, currency, forecastStart, forecastFinish, actualStart, actualFinish, otherEtc, materialOverheadEtc);
 }

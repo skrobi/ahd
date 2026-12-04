@@ -77,7 +77,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
         <table className="rd-table">
           <thead>
             <tr>
-              <th>WP</th><th>CAM</th><th>Status</th><th className="num">ETC godz.</th><th className="num">Materiał</th><th className="num">Inne</th><th>Koniec</th><th>Wysłał</th><th>Ocenił</th><th>Uzasadnienie / uwaga</th>
+              <th>WP</th><th>CAM</th><th>Status</th><th className="num">ETC godz.</th><th className="num">Materiał</th><th className="num">Narzut mat.</th><th className="num">Inne</th><th>Koniec</th><th>Wysłał</th><th>Ocenił</th><th>Uzasadnienie / uwaga</th>
               {cam.editable && <th>Decyzja</th>}
             </tr>
           </thead>
@@ -89,6 +89,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
                 <td><StatusBadge tone={TONE[i.tone]} label={i.status} /></td>
                 <td className="num mono">{i.etcHours == null ? '–' : formatNumber(i.etcHours)}</td>
                 <td className="num mono">{i.material == null ? '–' : `${formatNumber(i.material)} ${i.currency ?? ''}`}</td>
+                <td className="num mono">{i.materialOverhead == null ? '–' : `${formatNumber(i.materialOverhead)} ${i.currency ?? ''}`}</td>
                 <td className="num mono">{i.other == null ? '–' : `${formatNumber(i.other)} ${i.currency ?? ''}`}</td>
                 <td className="mono">{i.finish ?? ''}</td>
                 <td className="rd-nowrap">{i.submitted}</td>
