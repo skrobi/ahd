@@ -33,6 +33,22 @@ public static class SqlBulk
         return reader.Count;
     }
 
+    /// <summary>Zapis wierszy w transakcji wywołującego (np. zestawienie pliku razem ze zmianą stanu pliku).</summary>
+    public static long Insert(SqlConnection connection, SqlTransaction transaction, string table, IReadOnlyList<(string Name, Type Type)> columns, IEnumerable<object?[]> rows)
+    {
+        using var copy = new SqlBulkCopy(connection, SqlBulkCopyOptions.Default, transaction)
+        {
+            DestinationTableName = table,
+            BulkCopyTimeout = 0,
+            EnableStreaming = true,
+        };
+        foreach (var (name, _) in columns)
+            copy.ColumnMappings.Add(name, name);
+        using var reader = new RowReader(columns, rows);
+        copy.WriteToServer(reader);
+        return reader.Count;
+    }
+
     /// <summary>Minimalny czytnik danych nad strumieniem wierszy (object?[] w kolejności kolumn).</summary>
     private sealed class RowReader(IReadOnlyList<(string Name, Type Type)> columns, IEnumerable<object?[]> rows) : DbDataReader
     {

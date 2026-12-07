@@ -92,7 +92,9 @@ i utrzymywaną na ekranie Administracja (`docs/funkcjonalnosc.md`, F08).
      i z wartości pól) – wiersze pliku i jego wpis są usuwane. Suma z kolumn pliku używa tej samej zamiany liczb co
      parser – wykrywa tylko błąd przypisania wartości w wierszu, nie jest kontrolą niezależną od parsera;
   4. *kontrola w bazie* – liczba wierszy i sumy kwot po zapisie = odczytane z pliku w pamięci (`SqlImportStore.Verify`;
-     niezgodność – wiersze i wpis usuwane), stan danych „utworzone”; plik lokalny jest potem usuwany.
+     niezgodność – wiersze i wpis usuwane), stan danych „utworzone”; plik lokalny jest potem usuwany. Plik źródła ACTUALS
+     dostaje w tej samej transakcji zestawienie `CAN_ActualsBalance` policzone w trakcie zapisu wierszy (krok 3,
+     `ActualsBalanceBuilder`; `docs/model-danych.md`, migracja 065).
 
   Odczyty danych kanonicznych (procedury i funkcje `CAN_*`, `REP_*`) biorą tylko pliki „utworzone”, więc plik w trakcie
   zapisu jest dla nich niewidoczny, a odczyt czeka najwyżej na jedną paczkę (jej odczyt z pliku i zapis – ok. 2–3 s),

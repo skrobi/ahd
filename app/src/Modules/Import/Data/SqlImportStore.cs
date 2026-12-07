@@ -139,18 +139,27 @@ public sealed class SqlImportStore(SqlDatabase db) : IImportStore
             // 2) wiersze paczkami zatwierdzanymi osobno; 3) kontrola w bazie; 4) „utworzone” – plik widoczny dla odczytów
             var parserId = canonical.Parser.ParserId;
             var version = canonical.Parser.Version;
+            var balance = BalanceBuilder(connection, file.SourceCode, canonical);
             SqlBulk.InsertInBatches(connection, _canonical, SqlCanonical.BulkColumns(canonical.Fields),
-                canonical.Rows.Select(r => (object?[])[id, r.RowNumber, parserId, version, .. r.Values]));
+                canonical.Rows.Select(r =>
+                {
+                    balance?.Add(r.Values);
+                    return (object?[])[id, r.RowNumber, parserId, version, .. r.Values];
+                }));
             var totals = canonical.Totals();   // błędy treści pliku – wyjątek, wiersze pliku usuwane
             stage?.Invoke("kontrola w bazie (liczba wierszy i sumy)");
             var stored = Verify(connection, id, canonical, totals);
-            // 4) zestawienie ACTUALS po Project definition (tylko wiersze tego pliku) i „utworzone” – jedna transakcja: plik
-            //    widoczny dla odczytów razem z zestawieniem; równoległe importy piszą pod swoim FileId.
+            // 4) zestawienie ACTUALS po Project definition (policzone w trakcie zapisu wierszy – ActualsBalanceBuilder) i
+            //    „utworzone” – jedna transakcja: plik widoczny dla odczytów razem z zestawieniem; równoległe importy piszą pod
+            //    swoim FileId.
             stage?.Invoke("zestawienie ACTUALS po Project definition");
             using (var transaction = connection.BeginTransaction())
             {
-                connection.Execute(db.Table(DbTables.BuildActualsBalance), new { FileId = id }, transaction,
-                    commandTimeout: LongTimeout, commandType: System.Data.CommandType.StoredProcedure);
+                if (balance is not null)
+                {
+                    connection.Execute($"DELETE FROM {_balance} WHERE FileId = @id", new { id }, transaction, commandTimeout: LongTimeout);
+                    SqlBulk.Insert(connection, transaction, _balance, ActualsBalanceBuilder.Columns, balance.Rows(id));
+                }
                 stage?.Invoke("zatwierdzanie zapisu");
                 var updated = connection.Execute(
                     $"UPDATE {_files} SET DataRows = @rows, CanonicalRows = @rows, CanonicalStatus = @created WHERE FileId = @id AND CanonicalStatus = @inProgress",
@@ -167,6 +176,22 @@ public sealed class SqlImportStore(SqlDatabase db) : IImportStore
             Discard(id);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Zestawienie ACTUALS liczone przy zapisie – tylko pliki źródeł parsera ACTUALS (jak w procedurze CAN_BuildActualsBalance,
+    /// która zostaje wzorcem do przeliczeń); null – plik bez zestawienia. Teksty grupowane według sortowania bazy.
+    /// </summary>
+    private ActualsBalanceBuilder? BalanceBuilder(SqlConnection connection, string sourceCode, CanonicalData canonical)
+    {
+        if (!string.Equals(canonical.Parser.Code, SourceParsers.Actuals, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var collation = connection.QuerySingleOrDefault<string>(
+            $"""
+            SELECT CONVERT(NVARCHAR(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation'))
+            WHERE EXISTS (SELECT 1 FROM {_definitions} d WHERE d.Code = @sourceCode AND d.Parser = @actuals)
+            """, new { sourceCode, actuals = SourceParsers.Actuals });
+        return collation is null ? null : new ActualsBalanceBuilder(canonical.Fields, collation);
     }
 
     /// <summary>Wersja pliku z niedokończonym zapisem: zestawienie, wiersze CAN_Row i wpis pliku usuwane (plik wraca do importu).</summary>

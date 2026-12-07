@@ -91,7 +91,8 @@ uruchomienia przebiegu (`RUN_Issue`).
   Gdy blokady „żyje” (`import-batch-<nr>`, `run-pin-<nr>`) nie da się założyć, import albo przebieg nie startuje
   (wpis z powodem) – inaczej inna operacja uznałaby go za przerwany.
 - Import jest idempotentny: ten sam hash pliku nie tworzy nowej wersji ani duplikatu danych.
-- Zestawienie ACTUALS po Project definition (`CAN_ActualsBalance`, `docs/model-danych.md`, migracja 037) liczy import pliku
+- Zestawienie ACTUALS po Project definition (`CAN_ActualsBalance`, `docs/model-danych.md`, migracje 037 i 065) liczy import pliku
+  w trakcie zapisu wierszy (bez ponownego czytania `CAN_Row`) i zapisuje
   w jednej transakcji ze zmianą stanu na „utworzone”, tylko pod swoim `FileId` – importy o dowolnej porze i równoległe
   nie kolidują, a odczyt projektu w trakcie importu widzi poprzednią wersję pliku albo nową, kompletną.
 - Równoczesna edycja słowników – `docs/slowniki.md`, rozdz. 1.
