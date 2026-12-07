@@ -196,7 +196,7 @@ Bez metodologii EV; kolejne tabele dochodzą kolejnymi migracjami.
 | `META_Parser` (004) | parsery i ich pola (kolumna w pliku, typ, długość, wymagane, slot w `CAN_Row` – 007) z historią |
 | `META_ImportBatch`, `META_SourceFile`, `META_SourceFileSeen` | importy, wersje plików (SHA-256), decyzje dla plików |
 | `CAN_Row` (007) | dane kanoniczne wszystkich parserów: `FileId`, `RowNumber`, `ParserId`, `ParserVersion` i sloty T01–T40 (`NVARCHAR(400)`), L01–L05 (`NVARCHAR(4000)`), N01–N20 (`DECIMAL(28,8)`), I01–I10 (`INT`), D01–D10 (`DATE`); indeks klastrowy kolumnowy (clustered columnstore) – kompresja i szybkie grupowanie milionów wierszy |
-| `CAN_ActualsBalance` (037) | zestawienie każdej wersji pliku ACTUALS: plik, Project definition, WBS element, Cost element (i nazwa), klasa i obiekt partnera, rok, okres, waluty; sumy `ValueObjCrcy`, `ValueRepCur`, `ValueTranCurr`, `TotalQuantity`, liczba wierszy, najpóźniejsze Created on; indeks klastrowy (Project definition, plik) – odczyty kosztów projektu bez czytania `CAN_Row` |
+| `CAN_ActualsBalance` (037, 065) | zestawienie każdej wersji pliku ACTUALS (liczone przez aplikację przy imporcie – 065): plik, Project definition, WBS element, Cost element (i nazwa), klasa i obiekt partnera, rok, okres, waluty; sumy `ValueObjCrcy`, `ValueRepCur`, `ValueTranCurr`, `TotalQuantity`, liczba wierszy, najpóźniejsze Created on; indeks klastrowy (Project definition, plik) – odczyty kosztów projektu bez czytania `CAN_Row` |
 | `META_Journal`, `META_Problem` | dziennik zdarzeń (`meta.Zdarzenie`) i problemy (otwarte / rozwiązane: `ResolvedAt`, `ResolvedBy`, `Resolution` – migracja 006) |
 | `META_Project`, `META_PerformanceObjective` | projekty (kod, nazwa, typ SAC / CAS / WEWNETRZNY) i nakładka Performance Objectives z historią |
 | `DICT_Calendar`, `DICT_DepartmentRate`, `DICT_FxRate`, `DICT_CostCategory`, `DICT_Person`, `DICT_DjkRate`, `DICT_ProductionParameter` | słowniki globalne – tabela z typowanymi kolumnami na słownik; `Project` NULL = globalny (w Cost Category `Project` = zmiany w projekcie) |
@@ -560,6 +560,17 @@ waluta programu (`ProjectCurrencies`, `CurrenciesOf`), pliki przypięcia (`PinFi
 `DICT_WpCam.CamMaterialOverhead` („WP i CAM”: CAM Materials Overhead), `DICT_ScheduleBudget.EtcMaterialOverhead` (ETC MATERIAL
 OVERHEAD – część ETC Cost), `CAM_EstimateLine.Kind` także `V` (narzut materiałowy), `REP_ProjectCostsByElement` – kolumna
 `MaterialOverhead` (ACWP Materials Overhead; ACWP Other – reszta). Wymaga aplikacji 0.68.0.
+
+**Migracja `sql/mssql/065_statystyki_can_row.sql`:** wydajność zestawienia ACTUALS przy imporcie. Zestawienie
+`CAN_ActualsBalance` liczy aplikacja w trakcie zapisu wierszy pliku (`ActualsBalanceBuilder`, wstawienie hurtowe w transakcji
+ze zmianą stanu na „utworzone”) – import nie czyta już wierszy pliku z `CAN_Row` (na PZLTEST procedura liczyła 385 tys. wierszy
+ok. 4 s – kolumna nazwy wyłączała szybki tryb wsadowy). Wynik jak procedury `CAN_BuildActualsBalance`, która zostaje bez zmian
+jako wzorzec do przeliczeń (zgodność pilnuje `ActualsBalanceTests`); teksty grupowane jak w bazie – bez spacji końcowych,
+wielkość liter i akcenty według sortowania (collation) bazy. `CAN_Row`: statystyki bez automatycznego odświeżania
+(`sp_autostats … 'OFF'`, NORECOMPUTE) – każdy import ACTUALS przekraczał próg zmian i pierwsze zapytanie po imporcie czekało
+na przeliczenie kilkunastu statystyk całej tabeli (PZLTEST: ok. 7 s przy 29,7 mln wierszy); zapytania do `CAN_Row` filtrują
+po jednym pliku, więc nieaktualne statystyki nie zmieniają im planów. Statystyki utworzone później automatycznie na innych
+kolumnach znów są odświeżane – w razie potrzeby ponownie `sp_autostats`. Wymaga aplikacji 0.69.0.
 
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód

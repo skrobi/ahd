@@ -91,6 +91,7 @@ zmiana zakresu zadania w trakcie realizacji wymaga uzgodnienia.
 | [F5.6 Ekrany Przebiegi i Przebieg](F5.6-ekrany-przebiegi-i-przebieg.md) | Runs | F5.1–F5.4 | – | w toku – szablony (klocki), przebieg w programie, dziennik, Zmiany ACWP; zostały: rewizje EV i klocki F6–F9 |
 | [F5.7 Reguły walidacji w SQL – jeden edytor](F5.7-reguly-walidacji-sql.md) | Runs | F5.4, F5.6 | – | zrobione (migracja 051, 0.59.0) – wyniki: problemy i linie ACTUALS wiersza (O53) |
 | [F5.8 Kontrole P2 spoza zrzutu ACTUALS](F5.8-kontrole-spoza-zrzutu-actuals.md) | Runs | F5.4 | O27, O50 | zablokowane (O27, O50) – daty księgowania, duplikaty między częściami |
+| [F5.9 Zastąpienie i przerwanie niezakończonego uruchomienia](F5.9-zastapienie-i-przerwanie-uruchomienia.md) | Runs, Projects | F5.1, F5.6 | – | do zrobienia |
 
 ## F6. Uzgodnienie (P3, P4)
 
@@ -127,9 +128,9 @@ zmiana zakresu zadania w trakcie realizacji wymaga uzgodnienia.
 
 | Zadanie | Moduł | Zależy od | Otwarte kwestie | Status |
 |---|---|---|---|---|
-| [F10.1 Skrypty migracyjne schematu](F10.1-skrypty-migracyjne-schematu.md) | baza | F0.4 | O5 | zrobione – etap 1; do wykonania na PZLTEST |
+| [F10.1 Skrypty migracyjne schematu](F10.1-skrypty-migracyjne-schematu.md) | baza | F0.4 | O5 | zrobione – migracje wykonane na PZLTEST (do 064, 2026-12-04) |
 | [F10.2 Procedury i widoki](F10.2-procedury-i-widoki.md) | baza | F10.1 | – | do zrobienia |
-| [F10.3 Magazyny SQL i testy kontraktu na bazie](F10.3-magazyny-sql-i-testy-kontraktu-na-bazie.md) | całość | F10.2 | – | w toku – import, administracja, słowniki globalne |
+| [F10.3 Magazyny SQL i testy kontraktu na bazie](F10.3-magazyny-sql-i-testy-kontraktu-na-bazie.md) | całość | F10.2 | – | wycofane – testy na bazie TEST prowadzone na bieżąco przez użytkownika (2026-12-04) |
 | [F10.4 PZLPROD, WebDAV, wydajność](F10.4-pzlprod-webdav-wydajnosc.md) | całość | F10.3 | O5, O6 | w toku – import dużych plików przebudowany (2026-10-03); zostało: pomiar na prawdziwej lokalizacji i bazie |
 | [F10.5 Paczka wdrożeniowa](F10.5-paczka-wdrozeniowa.md) | całość | F10.3 | – | do zrobienia |
 
@@ -144,6 +145,7 @@ zmiana zakresu zadania w trakcie realizacji wymaga uzgodnienia.
 | [F11.5 Ekran Wyniki EV CAM-a](F11.5-ekran-wyniki-ev-cam.md) | Cam | F11.1 | O35 | zrobione |
 | [F11.6 Zatwierdzenie ETC w przebiegu, postęp i kolory struktury](F11.6-zatwierdzenie-etc-w-przebiegu.md) | Runs, Cam, Projects | F11.4 | – | w toku |
 | [F11.7 Powiadomienia CAM w przebiegu i cykl tygodniowy](F11.7-powiadomienia-cam-i-cykl-tygodniowy.md) | Runs, Cam, Projects | F11.6 | – | w toku |
+| [F11.8 Okno estymacji CAM sterowane przebiegiem](F11.8-okno-estymacji-sterowane-przebiegiem.md) | Cam, Projects, Runs | F11.6, F11.7, F5.9 | – | do zrobienia |
 
 ## Otwarte kwestie blokujące
 
