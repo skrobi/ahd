@@ -44,6 +44,7 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
             var pins = $"SELECT p.PinId FROM {db.Table(DbTables.RunPin)} p JOIN {db.Table(DbTables.Run)} r ON r.RunId = p.RunId WHERE r.Project = @code";
             foreach (var table in new[] { DbTables.RunBalance, DbTables.RunBalanceEv, DbTables.RunCostAssignment, DbTables.RunIssue, "meta.RunStep" })
                 deleted += connection.Execute($"DELETE FROM {db.Table(table)} WHERE PinId IN ({pins})", new { code }, transaction, commandTimeout: 1800);
+            deleted += connection.Execute($"DELETE FROM {db.Table(IndicatorsTable)} WHERE Project = @code", new { code }, transaction);
             deleted += connection.Execute($"DELETE FROM {db.Table(DbTables.RunPin)} WHERE RunId IN (SELECT RunId FROM {db.Table(DbTables.Run)} WHERE Project = @code)",
                 new { code }, transaction);
             deleted += connection.Execute($"DELETE FROM {db.Table(DbTables.Run)} WHERE Project = @code", new { code }, transaction);
@@ -369,6 +370,25 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         using var connection = db.Open();
         return connection.Query<CasCostRow>(db.Table("rep.ProjectCasCosts"), new { Project = code, AsOf = asOf },
             commandType: System.Data.CommandType.StoredProcedure, commandTimeout: 600).ToList();
+    }
+
+    /// <summary>Wskaźniki programu zapisane po zakończonym uruchomieniu przebiegu (migracja 066).</summary>
+    private const string IndicatorsTable = "run.Indicators";
+
+    public void SaveIndicators(string code, long pinId, string payload) =>
+        db.InTransaction((connection, transaction) => connection.Execute(
+            $"""
+            UPDATE {db.Table(IndicatorsTable)} WITH (UPDLOCK, SERIALIZABLE) SET Project = @code, SavedAt = @at, SavedBy = @by, Payload = @payload WHERE PinId = @pinId;
+            IF @@ROWCOUNT = 0
+                INSERT INTO {db.Table(IndicatorsTable)} (PinId, Project, SavedAt, SavedBy, Payload) VALUES (@pinId, @code, @at, @by, @payload);
+            """, new { code, pinId, at = clock.Now, by = user.Account, payload }, transaction));
+
+    public SavedIndicators? Indicators(string code)
+    {
+        using var connection = db.Open();
+        return connection.QueryFirstOrDefault<SavedIndicators>(
+            $"SELECT TOP (1) PinId, SavedAt, SavedBy, Payload FROM {db.Table(IndicatorsTable)} WHERE Project = @code ORDER BY PinId DESC",
+            new { code });
     }
 
     public ApprovedActuals? ApprovedActuals(string code)

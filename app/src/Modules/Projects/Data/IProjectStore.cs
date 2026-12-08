@@ -91,4 +91,13 @@ public interface IProjectStore
     /// i ostatnie sprawdzenie pliku w RABIT bez zmian treści (META_SourceFileSeen: pominięty / duplikat).
     /// </summary>
     IReadOnlyList<ActualsFile> ActualsFiles();
+
+    /// <summary>
+    /// Zapis wskaźników programu po zakończonym uruchomieniu przebiegu (RUN_Indicators, migracja 066): jeden wiersz na uruchomienie –
+    /// ponowne zakończenie tego samego uruchomienia nadpisuje; kiedy i kto – zegar i użytkownik aplikacji.
+    /// </summary>
+    void SaveIndicators(string code, long pinId, string payload);
+
+    /// <summary>Ostatnio zapisane wskaźniki programu (najnowsze uruchomienie z zapisem); null – brak.</summary>
+    SavedIndicators? Indicators(string code);
 }

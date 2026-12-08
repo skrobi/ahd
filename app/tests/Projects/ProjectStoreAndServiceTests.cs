@@ -1,6 +1,7 @@
 using PzlEv.Modules.Projects.Data;
 using PzlEv.Modules.Projects.Models;
 using PzlEv.Modules.Projects.Services;
+using PzlEv.Shared.Models.Db;
 using PzlEv.Shared.Models.Dictionaries;
 using PzlEv.Shared.Models.Pipeline;
 using PzlEv.Shared.Utils.Data;
@@ -649,21 +650,90 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
     }
 
     [SqlFact]
-    public void Overview_and_structure_tab_share_one_program_session()
+    public void Overview_reads_saved_indicators_without_building_structure_and_finished_run_saves_them()
+    {
+        Assert.True(_store.Create("M28", "M28", ProjectTypes.Internal, Objectives()).Success);
+        var runs = new FakeRuns();
+        var service = new ProjectService(_store, _dictionaries, new SqlJournal(_database!.Sql, _services.Clock, _services.User),
+            new ProjectFolders(Path.Combine(_root, "Projekty")), null, runs: () => runs);
+        var api = new StructureApi(service);
+        var overview = new ProjectOverviewService(service, api.Session);
+
+        // Program bez zakończonego przebiegu – przegląd bez wskaźników i bez budowy struktury.
+        var empty = overview.Read("M28")!;
+        Assert.Null(empty.Indicators);
+        Assert.Null(empty.LastRun);
+        Assert.Null(api.Session("M28").Structure);
+
+        // Przebieg w toku – nic nie zapisuje.
+        runs.Current = Pin(10, 1, RunStatuses.Running);
+        Assert.False(overview.SaveAfterRun("M28"));
+
+        // Zakończony – wskaźniki ze struktury programu zapisane; przegląd je czyta.
+        runs.Current = Pin(10, 1, RunStatuses.Warnings);
+        runs.StepRows.Add(new RunStepRow(10, 1, "Walidacja ACTUALS", "Walidacja", RunStepStatuses.Done, null, null, null, 0, 0, null));
+        Assert.True(overview.SaveAfterRun("M28"));
+        var first = overview.Read("M28")!;
+        Assert.Equal((10L, "2026-T48 #1", RunStatuses.Warnings, _services.User.Account), (first.Indicators!.PinId, first.Indicators.RunLabel, first.Indicators.RunStatus, first.Indicators.SavedBy));
+        Assert.Equal(["Operational EV", "Materials", "Financial EV"], first.Indicators.Kpis.Select(g => g.Name));
+        Assert.Equal(["structure", "rabit", "production", "currency"], first.Indicators.Statuses.Select(c => c.Key));
+        Assert.Null(first.Indicators.Note);
+        Assert.Equal("Wszystkie etapy zakończone (1 z 1).", first.Stage);
+
+        // Ponowne zakończenie tego samego uruchomienia – nadpisanie (jeden wiersz na uruchomienie).
+        Assert.True(overview.SaveAfterRun("M28"));
+        Assert.Equal(10, _store.Indicators("M28")!.PinId);
+
+        // Nowszy przebieg w toku – wskaźniki poprzedniego zakończonego z dopiskiem.
+        runs.Current = Pin(11, 2, RunStatuses.Running);
+        var open = overview.Read("M28")!;
+        Assert.Equal(10, open.Indicators!.PinId);
+        Assert.Contains("2026-T48 #2 jeszcze się nie zakończył", open.Indicators.Note);
+
+        // Usunięcie programu (bez trwającego przebiegu) usuwa zapisane wskaźniki.
+        runs.Current = null;
+        Assert.Null(service.Delete("M28"));
+        Assert.Null(_store.Indicators("M28"));
+    }
+
+    private static RunPinRow Pin(long pinId, int pinNo, string status) =>
+        new(pinId, 5, "2026-T48", "M28", pinNo, DateTimeOffset.Now, "u", null, status, null, null, null, null, 0, 0, null, null);
+
+    /// <summary>Przebiegi programu bez modułu Przebiegi: najnowsze uruchomienie i etapy z testu.</summary>
+    private sealed class FakeRuns : IRunLauncher
+    {
+        public RunPinRow? Current { get; set; }
+        public List<RunStepRow> StepRows { get; } = [];
+
+        public event Action<string>? Finished { add { } remove { } }
+        public event Action<string, string>? Progress { add { } remove { } }
+
+        public bool IsRunning(string project) => Current?.Status == RunStatuses.Running;
+        public IReadOnlyDictionary<string, RunPinRow> Latest() =>
+            Current is null ? new Dictionary<string, RunPinRow>() : new Dictionary<string, RunPinRow>(StringComparer.OrdinalIgnoreCase) { [Current.Project] = Current };
+        public IReadOnlyList<RunPinRow> Pins(string project, int count) => Current is null ? [] : [Current];
+        public IReadOnlyList<RunIssueRow> Issues(long pinId) => [];
+        public IReadOnlyList<RunStepRow> Steps(long pinId) => StepRows.Where(s => s.PinId == pinId).ToList();
+        public bool CanContinue(long pinId) => false;
+        public bool CanConfirm(long pinId, int stepNo) => false;
+        public bool CanRerun(long pinId, int stepNo) => false;
+        public Task<string?> Start(string project) => Task.FromResult<string?>(null);
+        public Task<string?> Continue(string project, long pinId) => Task.FromResult<string?>(null);
+        public Task<string?> Confirm(string project, long pinId, int stepNo, string comment) => Task.FromResult<string?>(null);
+        public Task<string?> Rerun(string project, long pinId, int stepNo) => Task.FromResult<string?>(null);
+    }
+
+    [SqlFact]
+    public void Structure_tab_session_is_shared_and_refreshed_after_finished_run()
     {
         Assert.True(_store.Create("M28", "M28", ProjectTypes.Internal, Objectives()).Success);
         var api = new StructureApi(_service);
-        var overview = new ProjectOverviewService(_service, api.Session);
-
-        var first = overview.Read("M28", DateOnly.FromDateTime(DateTime.Today))!;
         var session = api.Session("m28");
-        var loaded = session.Structure;
-        Assert.NotNull(loaded);
-        Assert.Equal(session.LoadedAt, first.ReadAt);
+        var loaded = session.Load(refresh: false);
 
         // Ponowne wejście (zakładka, powrót z menu) – ta sama struktura, bez ponownego odczytu kosztów i produkcji.
         Assert.Same(loaded, session.Load(refresh: false));
-        Assert.Equal(first.ReadAt, overview.Read("M28", DateOnly.FromDateTime(DateTime.Today))!.ReadAt);
+        Assert.Same(session, api.Session("M28"));
 
         // „Odśwież” i zakończony przebieg – odczyt od nowa.
         Assert.NotSame(loaded, session.Load(refresh: true));

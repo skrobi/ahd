@@ -53,6 +53,11 @@
 .project-run-card__counts .is-error { color: var(--crit); }
 .project-run-card__counts .is-warning { color: var(--warn); }
 
+.project-run-card__stage {
+  margin: 0;
+  font-weight: 500;
+}
+
 .project-run-card__summary {
   margin: 6px 0 0;
 }
