@@ -427,6 +427,21 @@ public sealed class StructureTests
             new DateOnly(2026, 11, 2)).Rows[0];
         Assert.Equal("ok", both.CamTone);
         Assert.StartsWith("Komplet · cykl 2026-10", both.CamEstimate);
+
+        // Licznik [wprowadzone/wszystkie] przy ikonie w kolumnie „Estymacja CAM”: część z zapisaną estymacją (szkic też) / części WP.
+        Assert.Equal("- 1/1 1/1 1/1 1/1 0/1 1/1 -", string.Join(" ", open.Rows.Select(r => r.CamEntered ?? "-")));
+        Assert.Equal(("1/2", "2/2"), (oneApproved.CamEntered, both.CamEntered));
+
+        // Dwuklik – kto i co wprowadził (StructureApi.CamView): część z nazwą CAM-a, wartości lat (godziny przed materiałami), wysłał / ocenił, historia.
+        var detail = new CamReviewDetail([new CamReviewLine('M', 2027, null, 500m), new CamReviewLine('H', 2027, 100m, 120m)], null, null, null,
+            [new CamReviewEvent(new DateTimeOffset(2026, 10, 20, 9, 0, 0, TimeSpan.Zero), "e1", CamStatuses.Sent, "wysłana", null)]);
+        var view = StructureApi.CamView(oneApproved, cycle.Period, [(Item("A", CamStatuses.Approved), detail), (Item("A", CamStatuses.Draft) with { Cam = "0577" }, null)], Name);
+        Assert.Equal(("A", "2026-10", "1/2", 2), (view.Wp, view.Cycle, view.Entered, view.Parts.Count));
+        Assert.Equal(["Godziny ETC 2027 120", "Materiały 2027 500"], view.Parts[0].Lines.Select(l => $"{l.Label} {l.Year} {l.Value}"));
+        Assert.EndsWith("· e1", view.Parts[0].Submitted);
+        Assert.EndsWith("· fin", view.Parts[0].Reviewed);
+        Assert.Equal(("e1", "wysłana", ""), (view.Parts[0].History[0].By, view.Parts[0].History[0].Summary, view.Parts[0].History[0].Comment));
+        Assert.Equal(("Ewa Nowak", CamStatuses.Draft, 0), (view.Parts[1].Cam, view.Parts[1].Status, view.Parts[1].History.Count));
     }
 
     [Fact]

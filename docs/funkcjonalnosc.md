@@ -286,6 +286,8 @@ rozdz. 4.1).
   któryś CAM nie wysłał swojej części (brak, szkic, zwrócona), zielony: komplet (wszystkie części wysłane albo zatwierdzone); kolory
   znikają, gdy w przebiegu cyklu finansista zatwierdzi „Zamknięcie okresu” albo przebieg dojdzie do końca – najnowsze uruchomienie
   cyklu zamrożone albo zakończone; „Otwórz zamknięcie” albo nowe uruchomienie w cyklu – kolory wracają (`docs/performance-objectives.md`, rozdz. 4.2).
+  Przy opisie – ikona i licznik [wprowadzone/wszystkie], np. [1/3]: ilu CAM-ów WP zapisało estymację w cyklu; dwuklik w komórce –
+  „kto co wprowadził”: wartości lat każdego CAM-a, kto i kiedy wysłał i ocenił, pełna historia zmian (tylko podgląd).
 - Statusy: Do uzupełnienia → Szkic → Wysłana → Zatwierdzona / Zwrócona (z uwagą) → Szkic; zatwierdzona – ponowne otwarcie
   przez finansistę z komentarzem (min. 10 znaków): wraca do CAM-a jako Zwrócona z komentarzem jako uwagą, „Harmonogram
   i budżet” zostaje z wartościami ostatniego zatwierdzenia do ponownego zatwierdzenia; jedna estymacja WP na cykl,

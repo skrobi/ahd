@@ -12,6 +12,7 @@ import { addNode, canMove, children, dropTarget, group, localIssues, moveNodes, 
 import { useObjectivesDraft } from '../objectives/useObjectivesDraft';
 import type { Tree } from '../objectives/tree';
 import { ElementDialog, HelpDialog, MoveDialog, StructureFileDialog } from './dialogs';
+import { StructureCamDialog } from './StructureCamDialog';
 import { ACWP_COLUMNS, composeRows, KIND_CAMS, pendingEdits, stageCells, wpBlocked, wpConflict, type GridRow, type PendingCells } from './model';
 
 import { cellKey, StructureGrid, type CellChange, type CellState, type GridMenu } from './StructureGrid';
@@ -342,6 +343,7 @@ export function StructureTab({ code }: { code: string }) {
       if (r.done) await load();
     }, true);
   // „Zmiany ACWP” – ekran /projects/<kod>/acwp z zakresem komórki (rodzaj kolumny, elementy WBS wiersza z poddrzewem).
+  const [camRow, setCamRow] = useState<string | null>(null);
   const showAcwp = (row: GridRow, column: string) =>
     runFile('Zmiany ACWP', async () => {
       const scope = await bridge().call('Projects.AcwpScope', { code, rowId: row.id, column });
@@ -639,9 +641,10 @@ export function StructureTab({ code }: { code: string }) {
         onNotice={setNotice}
         readOnly={!editing}
         onContextMenu={setMenu}
-        onCellAction={(row, column) => void showAcwp(row, column.key)}
+        onCellAction={(row, column) => (column.key === 'CamEstimate' ? setCamRow(row.id) : void showAcwp(row, column.key))}
         editRequest={editRequest}
       />
+      {camRow && <StructureCamDialog code={code} rowId={camRow} onClose={() => setCamRow(null)} />}
 
       {menu && <Menu items={menuItems(menu)} x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Polecenia wiersza" />}
       <HelpDialog open={helpOpen} columns={view.columns} groups={view.groups} onClose={() => setHelpOpen(false)} />

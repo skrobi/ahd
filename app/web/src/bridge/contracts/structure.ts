@@ -3,6 +3,23 @@ import type { PoNode } from './objectives';
 import type { ProjectActionResult } from './projects';
 
 /** StructureRow.cs (z wartościami wyliczanymi: AcwpOther, EacHours, Spi, Cpi, …). */
+export type StructureCamLine = { label: string; year: number; value: number };
+export type StructureCamEvent = { when: string; by: string; status: string; summary: string; comment: string };
+/** Estymacja części WP jednego CAM-a: wartości lat, kto i kiedy wysłał / ocenił, historia. */
+export type StructureCamPart = {
+  cam: string;
+  part: string | null;
+  status: string;
+  currency: string | null;
+  lines: StructureCamLine[];
+  finish: string;
+  submitted: string;
+  reviewed: string;
+  note: string;
+  history: StructureCamEvent[];
+};
+export type StructureCamView = { wp: string; name: string; cycle: string; state: string; entered: string | null; parts: StructureCamPart[] };
+
 export type StructureRow = {
   id: string;
   parentId: string | null;
@@ -24,6 +41,8 @@ export type StructureRow = {
   status: string | null;
   camEstimate: string | null;
   camTone: string | null;
+  /** Ile części WP (CAM-ów) ma zapisaną estymację w cyklu, np. „1/3”; null – WP bez estymacji CAM. */
+  camEntered?: string | null;
   /** Klucz WP w słowniku „WP i CAM”: kod P1S, a węzeł bez kodu – numer wirtualny V-NodeId; null – węzeł niezapisany. */
   wpKey: string | null;
   /** WP przodka (jeden WP na ścieżce drzewa) – pod nim nie zaznacza się WP. */
@@ -94,5 +113,6 @@ export type StructureMethods = {
   /** Import źródeł (logowanie i pobranie ACTUALS / P1S) – okno logowania otwiera C#. */
   'Projects.ImportSources': { params: { code: string }; result: ProjectActionResult };
   /** Zakres ekranu „Zmiany ACWP” z komórki wiersza (kolumny Acwp, AcwpLabor, AcwpMaterial, AcwpOther): rodzaj, elementy WBS z poddrzewem. */
+  'Projects.CamEstimates': { params: { code: string; rowId: string }; result: StructureCamView };
   'Projects.AcwpScope': { params: { code: string; rowId: string; column: string }; result: { kind: string | null; wbsElements: string[] | null; scope: string } };
 };

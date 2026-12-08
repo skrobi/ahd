@@ -169,6 +169,18 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
             var errors = result.Issues.Where(i => i.Level == Shared.Models.Pipeline.CheckLevel.Error).Select(i => i.Message).Take(3).ToList();
             return new ProjectActionResult(result.Errors == 0, $"Import źródeł programu #{result.BatchId}: {result.Summary}" + (errors.Count > 0 ? $" – {string.Join("; ", errors)}" : ""));
         });
+        // Estymacje CAM WP wiersza (dwuklik w „Estymacja CAM”): wartości i historia – kto i kiedy wprowadzał.
+        router.Register<StructureCamRequest, StructureCamView>("Projects.CamEstimates", (request, _) =>
+        {
+            var session = Loaded(request.Code);
+            var row = session.Structure!.Rows.FirstOrDefault(r => r.Id == request.RowId) ?? throw new BridgeException("Stale", "Wiersza nie ma już w strukturze – odśwież tabelę.");
+            if (row.Wp is null)
+                throw new BridgeException(BridgeErrorCodes.InvalidParams, "Wiersz nie jest WP – estymacje CAM są przy wierszu WP.");
+            var details = service.CamEstimateDetails(session.Code, row.Wp, DateOnly.FromDateTime(DateTime.Today))
+                          ?? throw new BridgeException("Unavailable", "Estymacje CAM niedostępne – moduł CAM nie jest uruchomiony.");
+            var names = session.Persons.GroupBy(p => p.Value, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Label, StringComparer.OrdinalIgnoreCase);
+            return Task.FromResult(CamView(row, details.Cycle.Period, details.Parts, c => names.GetValueOrDefault(c, c)));
+        });
         // Zakres ekranu „Zmiany ACWP” (Acwp.* – moduł Przebiegi) z komórki ACWP wiersza struktury.
         router.Register<AcwpChangesWebRequest, AcwpScopeView>("Projects.AcwpScope", (request, _) =>
         {
@@ -202,6 +214,25 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
     }
 
     private StructureUi Ui => ui ?? throw new BridgeException("Unavailable", "Operacja niedostępna na tym ekranie.");
+
+    /// <summary>Widok estymacji WP: każda część z wartościami lat (kolejność: godziny, materiały, narzut, inne koszty) i historią.</summary>
+    public static StructureCamView CamView(StructureRow row, string cycle, IReadOnlyList<(Shared.Utils.Data.CamReviewItem Item, Shared.Utils.Data.CamReviewDetail? Detail)> parts,
+        Func<string, string> name)
+    {
+        static string Label(char kind) => kind switch
+        {
+            Shared.Utils.Data.CamParts.Hours => "Godziny ETC", Shared.Utils.Data.CamParts.Materials => "Materiały",
+            Shared.Utils.Data.CamParts.MaterialOverhead => "Narzut materiałowy", _ => "Inne koszty",
+        };
+        static int Order(char kind) => kind switch { 'H' => 0, 'M' => 1, 'V' => 2, _ => 3 };
+        static string At(DateTimeOffset? at, string? by) => at is { } a ? $"{a.LocalDateTime:yyyy-MM-dd HH:mm} · {by}" : "";
+        return new StructureCamView(row.Wp!, row.Name, cycle, row.CamEstimate ?? "", row.CamEntered,
+            [.. parts.Select(p => new StructureCamPart(name(p.Item.Cam), p.Item.Part, p.Item.Status, p.Item.Currency,
+                [.. (p.Detail?.Lines ?? []).OrderBy(l => Order(l.Kind)).ThenBy(l => l.Year).Select(l => new StructureCamLine(Label(l.Kind), l.Year, l.Value))],
+                p.Item.ForecastFinish?.ToString("yyyy-MM-dd") ?? "",
+                At(p.Item.SubmittedAt, p.Item.SubmittedBy), At(p.Item.ReviewedAt, p.Item.ReviewedBy), p.Item.ReviewNote ?? p.Item.Justification ?? "",
+                [.. (p.Detail?.History ?? []).Select(h => new StructureCamEvent($"{h.At.LocalDateTime:yyyy-MM-dd HH:mm}", h.By, h.Status, h.Summary, h.Comment ?? ""))]))]);
+    }
 
     private StructureSession Loaded(string? code) =>
         _sessions.TryGetValue(Code(code), out var session) && session.Structure is not null

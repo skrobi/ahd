@@ -31,6 +31,7 @@ const columns: StructureColumn[] = [
   col('CamOther', 'CAM Other', 'WBS Attributes', 150, 'cam', false),
   col('CostCategory', 'Cost Category', 'WBS Attributes', 140, 'category', false),
   col('Mpk', 'MPK', 'WBS Attributes', 120, 'mpk', false),
+  col('CamEstimate', 'Estymacja CAM', 'WBS Attributes', 220, null, false),
   col('Start', 'Baseline Start', 'Baseline', 110, 'date', false, true),
   col('Finish', 'Baseline Finish', 'Baseline', 110, 'date', false, true),
   col('BacHours', 'BAC Hours', 'Baseline', 110, 'number'),
@@ -73,7 +74,8 @@ function p1sValues(id: string, index: number, inherited: boolean): Record<string
       opsBacHours: hours * 0.92, evHours: hours * ((s % 70) / 100), percentComplete: s % 70,
       materialValue: wp ? (s % 40) * 1200 : null, actualMaterial: wp ? (s % 20) * 900 : null,
       pvCost: bac * 0.45, evCost: bac * ((s % 70) / 100), acwp: bac * ((s % 80) / 100), cpi: (s % 70) / Math.max(1, s % 80) || null,
-      camTone: wp ? ['ok', 'crit'][s % 2] : null, camEstimate: null,
+      camTone: wp ? ['ok', 'crit'][s % 2] : null,
+      camEstimate: wp ? (s % 3 === 0 ? 'Zatwierdzona' : 'Wysłana') : null, camEntered: wp ? (s % 3 === 0 ? '2/2' : '1/2') : null,
     });
   }
   return values.get(id)!;
@@ -94,7 +96,7 @@ const nodeWps = new Map<string, Record<string, unknown>>();
 const candidatesOf = new Map<string, Array<[string, string, number, string | null]>>();
 
 function nodeValues(id: string, wpKey: string | null, preset: boolean): Record<string, unknown> {
-  if (!nodeWps.has(id)) nodeWps.set(id, preset ? { wp: wpKey, cam: '1002', costCategory: 'Labor', mpk: 'W-301', start: '2025-02-01', finish: '2027-06-30', bacHours: 6400, bacMaterial: 180000, bac: 1_350_000 } : { wp: null });
+  if (!nodeWps.has(id)) nodeWps.set(id, preset ? { wp: wpKey, camEstimate: 'Brakuje 1 z 2 · cykl 2026-12', camTone: 'crit', camEntered: '1/2', cam: '1002', costCategory: 'Labor', mpk: 'W-301', start: '2025-02-01', finish: '2027-06-30', bacHours: 6400, bacMaterial: 180000, bac: 1_350_000 } : { wp: null });
   return nodeWps.get(id)!;
 }
 
@@ -152,6 +154,27 @@ function view(code: string): StructureView {
 
 export const structureMocks: Record<string, MockHandler> = {
   'Projects.GetStructure': (params) => view((params as { code: string }).code),
+  'Projects.CamEstimates': (params) => {
+    const { rowId } = params as { code: string; rowId: string };
+    return {
+      wp: rowId.replace(/^.*?(\d+)$/, '$1'), name: 'Pakiet roboczy (atrapa)', cycle: '2026-12', state: 'Wysłana – czeka na zatwierdzenie', entered: '1/2',
+      parts: [
+        {
+          cam: 'Anna Nowak', part: 'robocizna', status: 'Wysłana', currency: 'PLN', finish: '2027-06-30', submitted: '2026-12-05 10:14 – Anna Nowak',
+          reviewed: null, note: null,
+          lines: [
+            { label: 'Godziny ETC', year: 2026, value: 120 }, { label: 'Godziny ETC', year: 2027, value: 480 },
+            { label: 'Inne koszty', year: 2027, value: 15000 },
+          ],
+          history: [
+            { when: '2026-12-04 15:02', by: 'Anna Nowak', status: 'Szkic', summary: 'zapisana (godziny 2027: 0 → 480)', comment: null },
+            { when: '2026-12-05 10:14', by: 'Anna Nowak', status: 'Wysłana', summary: 'wysłana do Finansów', comment: null },
+          ],
+        },
+        { cam: 'Jan Kowalski', part: 'materiały', status: 'Do uzupełnienia', currency: 'PLN', finish: null, submitted: null, reviewed: null, note: null, lines: [], history: [] },
+      ],
+    };
+  },
   'Projects.SaveStructureCells': (params) => {
     const { code, edits } = params as { code: string; edits: Array<{ rowId: string; changes: Record<string, string | null> }> };
     const results = edits.map(({ rowId, changes }) => {
