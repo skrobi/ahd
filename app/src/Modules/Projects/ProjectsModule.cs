@@ -17,6 +17,8 @@ namespace PzlEv.Modules.Projects;
 public sealed class ProjectsModule : IModule
 {
     private ProjectService? _service;
+    // Sesje struktury programów – wspólne dla ekranu programu (StructureApi) i modułu CAM (CamWorkPackagesSource).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, StructureSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
 
     public string Key => ModuleKeys.Projects;
 
@@ -40,7 +42,8 @@ public sealed class ProjectsModule : IModule
             () => services.Contracts.Get<IRunPanels>(),
             () => services.Contracts.Get<ICamReview>());
         services.Contracts.Register<IProjectProcessSource>(new ProjectProcessSource(_service));
-        services.Contracts.Register<ICamWorkPackages>(new CamWorkPackagesSource(_service));
+        ProjectService projects = _service;
+        services.Contracts.Register<ICamWorkPackages>(new CamWorkPackagesSource(projects, code => _sessions.GetOrAdd(code, c => new StructureSession(projects, c))));
         services.Contracts.Register<ICostAssignment>(new CostAssignmentSource(_service));
     }
 
@@ -57,7 +60,7 @@ public sealed class ProjectsModule : IModule
         var structure = new StructureApi(service, new StructureUi(
             (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)),
             title => UiThread.Invoke(() => dialogs.OpenExcel(title)),
-            import => UiThread.InvokeAsync(import.SignIn)));
+            import => UiThread.InvokeAsync(import.SignIn)), _sessions);
         // Wskaźniki i Struktura – jedna sesja struktury programu (jeden odczyt kosztów, P1S i produkcji na otwarcie programu).
         var overview = new ProjectOverviewService(service, structure.Session);
         if (service.Runs is { } finishedRuns)

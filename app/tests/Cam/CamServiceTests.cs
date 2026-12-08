@@ -41,7 +41,7 @@ public sealed class CamServiceTests : IDisposable
 
         public IReadOnlyList<CamPerson> Cams() => [new("0412", "Anna Nowak", "anna.nowak@pzl.pl")];
 
-        public IReadOnlyList<CamWorkPackage> WorkPackages(string cam) => [CamEstimatesTests.Wp()];
+        public IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false) => [CamEstimatesTests.Wp()];
 
         /// <summary>WP programów: PAF – WP-1 (wymagany), WP-2 zakończony (niewymagany); M28 – WP-3 innego CAM-a.</summary>
         /// <summary>Części WP programów zamiast domyślnych (estymacja dzielona).</summary>

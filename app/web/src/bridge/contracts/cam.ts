@@ -104,8 +104,11 @@ type Wp = { cam: string; project: string; wp: string };
 
 export type CamMethods = {
   'Cam.Get': { params: void; result: CamStart };
-  /** WP CAM-a ze struktur programów (wolny odczyt) i lista zadań cyklu. */
-  'Cam.Load': { params: { cam: string }; result: CamWorklist };
+  /**
+   * WP CAM-a ze struktur programów i lista zadań cyklu. Koszty i produkcja programu – z wcześniejszego odczytu programu (pierwszy – wolny);
+   * refresh – od nowa („Odśwież”).
+   */
+  'Cam.Load': { params: { cam: string; refresh?: boolean }; result: CamWorklist };
   /** Lista zadań od nowa – tylko estymacje (po zamknięciu formularza). */
   'Cam.Worklist': { params: { cam: string }; result: CamWorklist };
   /** currency null – domyślna (waluta programu, gdy wspólna). */
