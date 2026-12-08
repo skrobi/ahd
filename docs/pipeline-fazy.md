@@ -225,7 +225,11 @@ importu ręcznego). **Import źródeł** importuje pliki źródeł programu **ty
 plik z błędem, niedostępna lokalizacja albo przerwanie – wszystkie pliki zapisane w tym imporcie są wycofywane (wersje plików i dane
 kanoniczne usunięte, decyzja „wycofany”, import „wycofany – zestaw niekompletny”, problem „zestaw niekompletny”; przy kolejnym imporcie
 pliki są pobierane ponownie), np. prefiks `ACTUALS_ZEUS` znajduje dwa pliki, pierwszy zapisany, w drugim błąd – pierwszy jest wycofany.
-Każde źródło programu musi mieć pliki w lokalizacjach (brak – ERROR „brak plików w lokalizacjach”, zestaw niekompletny). Błędów obu
+Każde źródło programu musi mieć pliki w lokalizacjach (brak – ERROR „brak plików w lokalizacjach”, zestaw niekompletny). Program jest
+zwykle w jednej lokalizacji: import źródeł programu (przebieg i „Importuj źródła”) czyta najpierw lokalizację, w której ostatnio były pliki
+jego źródeł (`IImportStore.SourceLocations`, `ImportService.ProgramOrder`), a gdy wszystkie źródła programu mają już pliki, pozostałych
+lokalizacji nie sprawdza; pliki bez zmian są pomijane bez pobierania, więc przy aktualnych danych import kończy się na liście plików jednej
+lokalizacji. Niedostępna lokalizacja jest wtedy tylko WARNING („pominięta”); ERROR – gdy źródłom programu zabrakło plików. Błędów obu
 etapów **nie można zaakceptować** (`RunActions.Rejects`) – przebieg odrzucony: po poprawie parametrów albo plików „Wykonaj ponownie”
 etap albo nowe uruchomienie. **W trakcie importu RABIT** (ekran Import – pełny import, blokada `import`) przebiegi są zablokowane
 (`ISourceImport.Busy`): nowe uruchomienie odrzucone („Przebieg zablokowany – trwa import RABIT …”), etapy uruchomień nie są wykonywane
