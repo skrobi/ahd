@@ -70,9 +70,10 @@ public sealed class SqlPzlProdSource(SqlDatabase db) : IPzlProdSource
     }
 
     /// <summary>
-    /// Odczyt na żywo zakresu projektu – zapytanie sql/pzlprod/produkcja.sql (wbudowane): PSPNR, reguły wydzieleń
+    /// Odczyt na żywo zakresu projektu – zapytanie sql/pzlprod/produkcja.sql (wbudowane, kroki „-- @krok”): PSPNR, reguły wydzieleń
     /// i parametry do tabel tymczasowych sesji (bez praw zapisu w PZLPROD), wynik – godziny i daty po elemencie (P1S albo
-    /// wydzielenie) i materiały po PSPNR (docs/zrodla-danych.md, rozdz. 6).
+    /// wydzielenie) i materiały po PSPNR (docs/zrodla-danych.md, rozdz. 6). Produktywność IPT (niezależna od programu) – raz na dzień
+    /// i okno (Productivity); filtr PSPNR w typie kolumny widoku (KeyFilter); czas każdego kroku – log „PZLPROD produkcja”.
     /// </summary>
     public IReadOnlyList<ProductionValues> Production(IReadOnlyCollection<string> pspnrs, IReadOnlyCollection<VirtualRule> rules, ProductionParameters parameters)
     {
@@ -80,6 +81,7 @@ public sealed class SqlPzlProdSource(SqlDatabase db) : IPzlProdSource
         var keys = pspnrs.Select(Number).OfType<long>().Distinct().ToList();
         if (keys.Count == 0)
             return [];
+        var steps = new StepTimer();
         using var connection = db.Open();
         connection.Execute(
             """
@@ -95,14 +97,26 @@ public sealed class SqlPzlProdSource(SqlDatabase db) : IPzlProdSource
         connection.Execute("INSERT INTO #djk (Prefix, Share) VALUES (@Prefix, @Share);", parameters.Djk.Select(d => new { d.Prefix, d.Share }));
         connection.Execute("INSERT INTO #delivered (Status) VALUES (@Status);", parameters.DeliveredStatuses.Select(s => new { Status = s }));
 
-        using var results = connection.QueryMultiple(_query.Value, new { months = parameters.ProductivityMonths, divideZClo = parameters.DivideByZClo },
-            commandTimeout: Timeout);
-        var hours = results.Read<HoursRow>().ToList();
-        var materials = results.Read<MaterialRow>().ToDictionary(r => r.Pspnr);
-        var undelivered = results.Read<(string Pspnr, int? DeliveryYear, decimal Value)>().GroupBy(r => r.Pspnr)
-            .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<int, decimal>)g.ToDictionary(r => r.DeliveryYear ?? 0, r => r.Value));
-        var etcByYear = results.Read<(string Pspnr, string? VirtualCode, int? PlanYear, decimal EtcHours)>().GroupBy(r => (r.Pspnr, r.VirtualCode))
-            .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<int, decimal>)g.ToDictionary(r => r.PlanYear ?? 0, r => r.EtcHours));
+        var productivity = steps.Time("produktywność IPT", () => Productivity(connection, parameters.ProductivityMonths));
+        connection.Execute(Step("produktywnosc_tabela"), commandTimeout: Timeout);
+        connection.Execute("INSERT INTO #productivity (IPT, Factor) VALUES (@Ipt, @Factor);", productivity, commandTimeout: Timeout);
+        var (ahdd, apd) = steps.Time("klucze PSPNR", () => (KeyFilter(connection, "vAHDD", "a", "#ahddKey"), KeyFilter(connection, "vAPD", "v", "#apdKey")));
+        steps.Time("operacje vAHDD", () => connection.Execute(Step("operacje").Replace("$(ahddFilter)", ahdd), commandTimeout: Timeout));
+        steps.Time("materiały vAPD", () => connection.Execute(Step("materialy").Replace("$(apdFilter)", apd), commandTimeout: Timeout));
+
+        var (hours, materials, undelivered, etcByYear) = steps.Time("wyniki", () =>
+        {
+            using var results = connection.QueryMultiple(Step("wyniki"), new { divideZClo = parameters.DivideByZClo }, commandTimeout: Timeout);
+            var hourRows = results.Read<HoursRow>().ToList();
+            var materialRows = results.Read<MaterialRow>().ToDictionary(r => r.Pspnr);
+            var byDeliveryYear = results.Read<(string Pspnr, int? DeliveryYear, decimal Value)>().GroupBy(r => r.Pspnr)
+                .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<int, decimal>)g.ToDictionary(r => r.DeliveryYear ?? 0, r => r.Value));
+            var byPlanYear = results.Read<(string Pspnr, string? VirtualCode, int? PlanYear, decimal EtcHours)>().GroupBy(r => (r.Pspnr, r.VirtualCode))
+                .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<int, decimal>)g.ToDictionary(r => r.PlanYear ?? 0, r => r.EtcHours));
+            return (hourRows, materialRows, byDeliveryYear, byPlanYear);
+        });
+        Logger.Information("PZLPROD produkcja: {Count} PSPNR, filtr PSPNR vAHDD {Ahdd}, vAPD {Apd} – {Steps}", keys.Count,
+            ahdd == NoFilter ? "brak" : "tak", apd == NoFilter ? "brak" : "tak", steps.Summary);
         // Materiały – na elemencie P1S, nie na wydzieleniu.
         ProductionValues WithMaterials(ProductionValues v, MaterialRow? m) => m is null || v.VirtualCode is not null ? v
             : v with { ActualMaterial = m.Delivered, MaterialValue = m.Value, MaterialFee = m.Fee, Parts = m.Parts, PartsDelivered = m.PartsDelivered,
@@ -118,16 +132,112 @@ public sealed class SqlPzlProdSource(SqlDatabase db) : IPzlProdSource
         return values;
     }
 
-    /// <summary>Zapytanie z pliku sql/pzlprod/produkcja.sql z nazwami widoków PZLPROD (schemat z konfiguracji).</summary>
-    private readonly Lazy<string> _query = new(() =>
+    private static readonly Serilog.ILogger Logger = Serilog.Log.ForContext("Module", "pzlprod");
+
+    private const string NoFilter = "1 = 1";
+
+    // Produktywność IPT (Σ CzTechPon ÷ Σ CzRzecz z vAHDD_PL_CPI w oknie) – ta sama dla każdego programu: odczyt raz na dzień i okno.
+    private readonly Lock _productivityGate = new();
+    private (int Months, DateOnly Day, IReadOnlyList<ProductivityRow> Rows)? _productivity;
+
+    private IReadOnlyList<ProductivityRow> Productivity(System.Data.IDbConnection connection, int months)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        lock (_productivityGate)
+            if (_productivity is { } cached && cached.Months == months && cached.Day == today)
+                return cached.Rows;
+        var rows = connection.Query<ProductivityRow>(Step("produktywnosc"), new { months }, commandTimeout: Timeout).ToList();
+        lock (_productivityGate)
+            _productivity = (months, today, rows);
+        return rows;
+    }
+
+    /// <summary>Wiersz produktywności IPT – wartości w typach źródła (wstawiane z powrotem do #productivity bez zmiany typu).</summary>
+    private sealed class ProductivityRow
+    {
+        public object? Ipt { get; set; }
+        public object? Factor { get; set; }
+    }
+
+    /// <summary>Typ kolumny PSPNR widoku (sys.columns): nazwa, długość, precyzja, skala; null – brak kolumny albo odczytu.</summary>
+    private sealed record KeyColumn(string TypeName, int MaxLength, int Precision, int Scale);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, KeyColumn?> _keyColumns = new();
+
+    /// <summary>
+    /// Filtr PSPNR widoku bez funkcji na kolumnie (serwer może szukać po PSPNR zamiast czytać cały widok): tabela keyTable w typie
+    /// i sortowaniu kolumny widoku, wypełniona PSPNR zakresu – liczba (typ liczbowy) albo tekst z zerami wiodącymi do długości kolumny
+    /// i bez nich (typ tekstowy). Dopasowanie elementu zostaje w zapytaniu (TRY_CONVERT) – filtr tylko zawęża odczyt. Inny typ – bez filtra.
+    /// </summary>
+    private string KeyFilter(System.Data.IDbConnection connection, string view, string alias, string keyTable)
+    {
+        var table = db.Table(view);
+        var column = _keyColumns.GetOrAdd(table, t =>
+        {
+            try
+            {
+                return connection.QueryFirstOrDefault<KeyColumn>(
+                    """
+                    SELECT TYPE_NAME(c.system_type_id) AS TypeName, CAST(c.max_length AS INT) AS MaxLength,
+                           CAST(c.precision AS INT) AS Precision, CAST(c.scale AS INT) AS Scale
+                    FROM sys.columns c
+                    WHERE c.object_id = OBJECT_ID(@t) AND c.name = 'PSPNR'
+                    """, new { t }, commandTimeout: Timeout);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Logger.Warning(ex, "PZLPROD: typ kolumny PSPNR {Table} – odczyt bez filtra PSPNR", t);
+                return null;
+            }
+        });
+        string? fill = column?.TypeName.ToLowerInvariant() switch
+        {
+            "tinyint" or "smallint" or "int" or "bigint" =>
+                $"SELECT DISTINCT TRY_CONVERT({column!.TypeName}, p.PSPNR) FROM #pspnr p WHERE TRY_CONVERT({column.TypeName}, p.PSPNR) IS NOT NULL",
+            "decimal" or "numeric" =>
+                $"SELECT DISTINCT TRY_CONVERT({column!.TypeName}({column.Precision},{column.Scale}), p.PSPNR) FROM #pspnr p " +
+                $"WHERE TRY_CONVERT({column.TypeName}({column.Precision},{column.Scale}), p.PSPNR) IS NOT NULL",
+            "char" or "varchar" or "nchar" or "nvarchar" => Text(column!.TypeName.StartsWith('n') ? column.MaxLength / 2 : column.MaxLength),
+            _ => null,
+        };
+        if (fill is null)
+            return NoFilter;
+        connection.Execute($"SELECT TOP (0) {alias}.PSPNR INTO {keyTable} FROM {table} {alias} WHERE 1 = 0; INSERT INTO {keyTable} (PSPNR) {fill};",
+            commandTimeout: Timeout);
+        return $"{alias}.PSPNR IN (SELECT k.PSPNR FROM {keyTable} k)";
+
+        // Tekst: PSPNR bez zer i z zerami do długości kolumny (np. CHAR(8) – 00000101); dłuższe niż kolumna – pominięte (nie zmieszczą się).
+        static string Text(int length)
+        {
+            var pad = length is >= 1 and <= 20 ? length : 20;
+            var fits = length > 0 ? $"WHERE LEN(k.Value) <= {length}" : "";
+            return $"SELECT DISTINCT k.Value FROM #pspnr p CROSS APPLY (VALUES (CAST(p.PSPNR AS VARCHAR(20))), " +
+                   $"(RIGHT(REPLICATE('0', 20) + CAST(p.PSPNR AS VARCHAR(20)), {pad}))) k(Value) {fits}";
+        }
+    }
+
+    /// <summary>Krok zapytania sql/pzlprod/produkcja.sql (znacznik „-- @krok nazwa”) z nazwami widoków PZLPROD.</summary>
+    private string Step(string name) =>
+        _steps.Value.TryGetValue(name, out var sql) ? sql : throw new InvalidOperationException($"Brak kroku {name} w PzlEv.PzlProd.produkcja.sql");
+
+    /// <summary>Kroki zapytania z pliku sql/pzlprod/produkcja.sql z nazwami widoków PZLPROD (schemat z konfiguracji).</summary>
+    private readonly Lazy<IReadOnlyDictionary<string, string>> _steps = new(() =>
     {
         using var stream = typeof(SqlPzlProdSource).Assembly.GetManifestResourceStream("PzlEv.PzlProd.produkcja.sql")
             ?? throw new InvalidOperationException("Brak wbudowanego zapytania PzlEv.PzlProd.produkcja.sql");
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd()
+        var text = reader.ReadToEnd()
             .Replace("$(vAHDD_PL_CPI)", db.Table("vAHDD_PL_CPI"))
             .Replace("$(vAHDD)", db.Table("vAHDD"))
             .Replace("$(vAPD)", db.Table("vAPD"));
+        var steps = new Dictionary<string, string>(StringComparer.Ordinal);
+        const string marker = "-- @krok ";
+        foreach (var part in text.Replace("\r\n", "\n").Split("\n" + marker).Skip(1))
+        {
+            var newline = part.IndexOf('\n');
+            steps[part[..newline].Trim()] = part[(newline + 1)..].Trim();
+        }
+        return steps;
     });
 
     private sealed class HoursRow

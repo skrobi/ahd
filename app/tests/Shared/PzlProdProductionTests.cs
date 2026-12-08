@@ -83,6 +83,37 @@ public sealed class PzlProdProductionTests : IDisposable
         Assert.Empty(new SqlPzlProdSource(_prod).Production([], [Paint], ProductionParameters.Default));
     }
 
+    /// <summary>PSPNR liczbowy w widokach – filtr PSPNR w typie kolumny (bez zer wiodących), wyniki jak dla PSPNR tekstowego.</summary>
+    [SqlFact]
+    public void Numeric_pspnr_columns_are_filtered_in_their_own_type()
+    {
+        var prod = new SqlDatabase(new SqlSettings("", "", TestDatabase.Schema, $"N{Guid.NewGuid():N}"[..9] + "_", ConnectionString: TestDatabase.ConnectionString!), "test");
+        using var connection = prod.Open();
+        connection.Execute(
+            $"""
+            SELECT * INTO {prod.Table("vAHDD")} FROM {_prod.Table("vAHDD")} WHERE 1 = 0;
+            ALTER TABLE {prod.Table("vAHDD")} ALTER COLUMN PSPNR BIGINT;
+            INSERT INTO {prod.Table("vAHDD")} SELECT * FROM {_prod.Table("vAHDD")};
+            SELECT * INTO {prod.Table("vAHDD_PL_CPI")} FROM {_prod.Table("vAHDD_PL_CPI")};
+            SELECT * INTO {prod.Table("vAPD")} FROM {_prod.Table("vAPD")} WHERE 1 = 0;
+            ALTER TABLE {prod.Table("vAPD")} ALTER COLUMN PSPNR DECIMAL(12,0);
+            INSERT INTO {prod.Table("vAPD")} SELECT * FROM {_prod.Table("vAPD")};
+            """);
+        try
+        {
+            var values = new SqlPzlProdSource(prod).Production(["00000101", "102"], [], ProductionParameters.Default).ToDictionary(v => v.Pspnr);
+            var text = new SqlPzlProdSource(_prod).Production(["00000101", "102"], [], ProductionParameters.Default).ToDictionary(v => v.Pspnr);
+
+            Assert.Equal(["101", "102"], values.Keys.Order());
+            Assert.Equal((text["101"].BacHours, text["101"].EtcHours, text["101"].MaterialValue, text["102"].BacHours),
+                (values["101"].BacHours, values["101"].EtcHours, values["101"].MaterialValue, values["102"].BacHours));
+        }
+        finally
+        {
+            connection.Execute($"DROP TABLE {prod.Table("vAHDD")}; DROP TABLE {prod.Table("vAHDD_PL_CPI")}; DROP TABLE {prod.Table("vAPD")};");
+        }
+    }
+
     [SqlFact]
     public void Virtual_element_takes_operations_of_its_rule_and_they_are_subtracted_from_parent()
     {
