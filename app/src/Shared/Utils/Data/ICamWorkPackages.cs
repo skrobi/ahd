@@ -124,9 +124,10 @@ public interface ICamWorkPackages
 
     /// <summary>
     /// Części WP CAM-a we wszystkich programach (CamParts – rodzaje kosztu, które estymuje; struktura każdego programu z jego danymi); program
-    /// bez danych – pominięty z notatką w DataNote.
+    /// bez danych – pominięty z notatką w DataNote. Koszty i produkcja programu mogą pochodzić z wcześniejszego odczytu (sesja struktury
+    /// programu); refresh – odczyt od nowa.
     /// </summary>
-    IReadOnlyList<CamWorkPackage> WorkPackages(string cam);
+    IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false);
 
     /// <summary>
     /// Części WP z przypisanym CAM-em w programie (project null – we wszystkich programach; WP z kilkoma CAM-ami rodzajów kosztu – część

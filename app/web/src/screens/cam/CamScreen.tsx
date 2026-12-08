@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { bridge } from '../../bridge/bridge';
 import type { CamTone, CamWorklist, SummaryTile } from '../../bridge/contracts/cam';
 import { useBridgeQuery } from '../../bridge/hooks';
@@ -9,6 +9,9 @@ import { WorklistView } from './WorklistView';
 import './cam.css';
 
 export type CamTab = 'estimates' | 'progress' | 'results';
+
+/** CAM wybrany ostatnio – powrót na ekran wczytuje tego CAM-a, a nie pierwszego z listy. */
+let lastCam: string | null = null;
 
 export const BADGE: Record<CamTone, Tone> = { '': 'neutral', ok: 'ok', warn: 'warning', crit: 'error', info: 'info', stale: 'stale' };
 
@@ -34,24 +37,29 @@ export function Tiles({ tiles, label }: { tiles: SummaryTile[]; label: string })
 export function CamScreen({ tab }: { tab: CamTab }) {
   const { notifyError } = useNotify();
   const start = useBridgeQuery('Cam.Get');
-  const [cam, setCam] = useState<string | null>(null);
+  const [cam, setCam] = useState<string | null>(lastCam);
   const [list, setList] = useState<CamWorklist | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cams = start.data?.cams ?? [];
-  const current = cam ?? cams[0]?.code ?? null;
+  const current = (cam && cams.some((c) => c.code === cam) ? cam : cams[0]?.code) ?? null;
+  // Numer ostatniego wczytania – odpowiedź wcześniej wybranego CAM-a, która przyjdzie później, nie nadpisuje listy.
+  const request = useRef(0);
 
-  /** WP CAM-a ze struktur programów (wolny odczyt) i lista zadań cyklu. */
-  const load = useCallback(async (code: string) => {
+  /** WP CAM-a ze struktur programów i lista zadań cyklu; refresh – koszty i produkcja programów od nowa („Odśwież”). */
+  const load = useCallback(async (code: string, refresh = false) => {
+    const no = ++request.current;
     setLoading(true);
     setError(null);
     try {
-      setList(await bridge().call('Cam.Load', { cam: code }, { timeoutMs: 600_000 }));
+      const result = await bridge().call('Cam.Load', { cam: code, refresh }, { timeoutMs: 600_000 });
+      if (no === request.current) setList(result);
     } catch (e) {
+      if (no !== request.current) return;
       setList(null);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (no === request.current) setLoading(false);
     }
   }, []);
 
@@ -91,11 +99,12 @@ export function CamScreen({ tab }: { tab: CamTab }) {
           <div className="cam-bar">
             <label className="cam-field" title="Wersja testowa – wybór CAM-a z listy; później CAM z uprawnień zalogowanego użytkownika">
               <span>CAM</span>
-              <select className="ui-input" value={current ?? ''} disabled={cams.length === 0} onChange={(e) => setCam(e.target.value)}>
+              <select className="ui-input" value={current ?? ''} disabled={cams.length === 0} onChange={(e) => setCam((lastCam = e.target.value))}>
                 {cams.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
               </select>
             </label>
-            <Button icon="refresh" variant="ghost" size="sm" disabled={!current || loading} onClick={() => current && void load(current)}>Odśwież</Button>
+            <Button icon="refresh" variant="ghost" size="sm" disabled={!current || loading} onClick={() => current && void load(current, true)}
+              title="Koszty ACTUALS i produkcja programów od nowa">Odśwież</Button>
             <span className="cam-cycle">{list?.cycleText ?? start.data.cycleText}</span>
           </div>
           {start.data.message && <Alert tone="info">{start.data.message}</Alert>}

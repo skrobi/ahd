@@ -9,8 +9,10 @@ namespace PzlEv.Modules.Projects.Services;
 /// <summary>
 /// Kontrakt ICamWorkPackages (moduł CAM): CAM-owie z „WP i CAM” programów, WP CAM-a ze struktury każdego programu
 /// (ProjectService.StructureOf – wiersz własnego WP, najwyżej w drzewie) i zapis zatwierdzonej estymacji (ApplyCamEstimate).
+/// WP CAM-a z kosztami – z sesji struktury programu (sessions – te same sesje co ekran programu, StructureApi.Session: koszty ACTUALS
+/// i produkcja PZLPROD czytane raz, nie przy każdym wyborze CAM-a); bez sesji – StructureOf przy każdym odczycie.
 /// </summary>
-public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPackages
+public sealed class CamWorkPackagesSource(ProjectService service, Func<string, StructureSession>? sessions = null) : ICamWorkPackages
 {
     private static readonly ILogger Logger = Log.ForContext("Module", "projects");
 
@@ -29,9 +31,12 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
     /// <summary>Najwyżej tyle struktur programów naraz (PZLPROD i baza środowiska – osobne połączenia).</summary>
     public const int Parallelism = 3;
 
-    /// <summary>Części WP, w których CAM estymuje choć jeden rodzaj kosztu albo jest CAM-em głównym.</summary>
-    public IReadOnlyList<CamWorkPackage> WorkPackages(string cam) =>
-        Collect(_ => true, value => string.Equals(value, cam, StringComparison.OrdinalIgnoreCase), costs: true);
+    /// <summary>
+    /// Części WP, w których CAM estymuje choć jeden rodzaj kosztu albo jest CAM-em głównym; refresh – koszty i produkcja programów od nowa
+    /// (inaczej – z sesji struktury programu, jeśli była już wczytana).
+    /// </summary>
+    public IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false) =>
+        Collect(_ => true, value => string.Equals(value, cam, StringComparison.OrdinalIgnoreCase), costs: true, refresh);
 
     // Lista wymaganych WP (etap przebiegu, postęp estymacji) – bez kosztów ACTUALS (ACWP, waluta), które są najdroższą częścią struktury.
     public IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project) =>
@@ -41,7 +46,7 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
     /// WP z CAM-em spełniającym isCam w programach spełniających inProject: struktura każdego programu raz, programy równolegle
     /// (Parallelism), kolejność programów jak na liście; czas każdego programu w dzienniku aplikacji (log).
     /// </summary>
-    private List<CamWorkPackage> Collect(Func<string, bool> inProject, Func<string?, bool> isCam, bool costs)
+    private List<CamWorkPackage> Collect(Func<string, bool> inProject, Func<string?, bool> isCam, bool costs, bool refresh = false)
     {
         bool IsCam(string? value) => isCam(value);
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -74,7 +79,9 @@ public sealed class CamWorkPackagesSource(ProjectService service) : ICamWorkPack
 
         List<CamWorkPackage> Of(ProjectInfo project)
         {
-            var (structure, rates, note) = service.StructureOf(project.Code, mapping, departmentRates, fxRates, today, costs);
+            var (structure, rates, note) = costs && sessions is not null
+                ? sessions(project.Code).Current(refresh)
+                : service.StructureOf(project.Code, mapping, departmentRates, fxRates, today, costs);
             var weekly = RunDefinitions.CamWeekly(service.RunDefinitionOf(project.Code));
             // WP z kilkoma CAM-ami rodzajów kosztu – część na każdego CAM-a (CamParts.Split); CAM główny – także daty.
             return structure.Rows.Where(r => r.Wp is not null).GroupBy(r => r.Wp!, StringComparer.OrdinalIgnoreCase)

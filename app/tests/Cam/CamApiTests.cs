@@ -16,6 +16,7 @@ public sealed class CamApiTests : IDisposable
     private readonly TestServices _services = new();
     private readonly string _root = Path.Combine(Path.GetTempPath(), "pzlev-" + Guid.NewGuid().ToString("N"));
     private TestDatabase? _database;
+    private readonly List<bool> _refreshes = [];
 
     public CamApiTests() => Directory.CreateDirectory(_root);
 
@@ -25,11 +26,15 @@ public sealed class CamApiTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private sealed class Packages : ICamWorkPackages
+    private sealed class Packages(List<bool>? refreshes = null) : ICamWorkPackages
     {
         public IReadOnlyList<CamPerson> Cams() => [new("0412", "Anna Nowak", "anna.nowak@pzl.pl")];
 
-        public IReadOnlyList<CamWorkPackage> WorkPackages(string cam) => [CamEstimatesTests.Wp()];
+        public IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false)
+        {
+            refreshes?.Add(refresh);
+            return [CamEstimatesTests.Wp()];
+        }
 
         public IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project) => [CamEstimatesTests.Wp()];
 
@@ -40,7 +45,7 @@ public sealed class CamApiTests : IDisposable
     private BridgeRouter Router()
     {
         _database = new TestDatabase(presets: true);
-        var service = new CamService(new SqlCamStore(_database.Sql), () => new Packages(), _services.App(_root, _database.Sql));
+        var service = new CamService(new SqlCamStore(_database.Sql), () => new Packages(_refreshes), _services.App(_root, _database.Sql));
         var router = new BridgeRouter(ModuleKeys.Cam);
         new CamApi(service).Register(router);
         return router;
@@ -75,6 +80,17 @@ public sealed class CamApiTests : IDisposable
         Assert.Equal(["PAF", "Razem"], results.Rows.Select(r => r.Program));
         Assert.True(results.Rows[^1].IsTotal);
         Assert.Equal(8, results.Tiles.Count);
+    }
+
+    /// <summary>Cam.Load: „Odśwież” (refresh) – koszty i produkcja programów od nowa, wybór CAM-a – z wcześniejszego odczytu.</summary>
+    [SqlFact]
+    public async Task Load_reads_program_data_again_only_on_refresh()
+    {
+        var router = Router();
+        await Call(router, "Cam.Load", """{"cam":"0412"}""");
+        await Call(router, "Cam.Load", """{"cam":"0412","refresh":true}""");
+        Assert.Equal([false, true], _refreshes);
+        Assert.Single((await Call(router, "Cam.Worklist", """{"cam":" 0412 "}""")).GetProperty("rows").EnumerateArray());
     }
 
     [SqlFact]
