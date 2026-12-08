@@ -1,3 +1,4 @@
+using PzlEv.Modules.Cam.Models;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Utils.Data;
 
@@ -26,6 +27,23 @@ public sealed class CamReviewSource(CamService service) : ICamReview
     public CamDecision Return(CamReviewItem item, string note) => Decision(item, service.Decide(item, e => service.Return(e, note)));
 
     public CamDecision Reopen(CamReviewItem item, string comment) => Decision(item, service.Decide(item, e => service.Reopen(e, comment)));
+
+    public CamReviewDetail? Detail(CamReviewItem item) =>
+        service.Detail(item.Project, item.Wp, item.Period, item.Cam) is { } detail
+            ? new CamReviewDetail(
+                [.. detail.Estimate.Lines.OrderBy(l => l.Kind).ThenBy(l => l.Year).Select(l => new CamReviewLine(l.Kind, l.Year, l.Proposal, l.Value))],
+                detail.Estimate.ForecastStart, detail.Estimate.ForecastFinish, detail.Estimate.Justification,
+                [.. detail.History.Select(h => new CamReviewEvent(h.At, h.By, h.Status, h.Summary, h.Comment))])
+            : null;
+
+    public CamDecision Correct(CamReviewItem item, IReadOnlyList<CamReviewLine> lines, string comment) =>
+        Decision(item, service.Decide(item, e => service.Correct(e, [.. lines.Select(l => new CamEstimateLine(l.Kind, l.Year, l.Proposal, l.Value))], comment)));
+
+    public CamDecision NewRound(string project, CamCycle cycle, string comment)
+    {
+        var outcome = service.NewRound(project, cycle, comment);
+        return new CamDecision(outcome.Ok, outcome.Message);
+    }
 
     private static CamDecision Decision(CamReviewItem item, CamOutcome outcome) =>
         new(outcome.Ok, outcome.Message, outcome.Estimate is { } saved ? CamService.Item(saved, item.Name, item.Required) : null);

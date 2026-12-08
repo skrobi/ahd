@@ -52,6 +52,21 @@ public static class CamScreen
         : $"Cykl: zamknięcie okresu {cycle.Period}" + (cycle.Deadline is { } d ? $" · termin {d:yyyy-MM-dd}" : " · termin – brak tygodnia zamykającego w kalendarzu")
           + (weekly is { } w ? $" · programy tygodniowe: tydzień {w.Period}" + (w.Deadline is { } wd ? $", termin {wd:yyyy-MM-dd}" : "") : "");
 
+    /// <summary>
+    /// Cykle listy zadań: programy CAM-a z otwartą estymacją (przebieg doszedł do etapu ETC) – cykl i termin każdego; bez nich – dlaczego
+    /// lista jest pusta.
+    /// </summary>
+    public static string CyclesText(IReadOnlyDictionary<string, CamCycle> cycles, IReadOnlyList<CamWorkPackage> wps)
+    {
+        var mine = wps.Select(w => w.Project).Distinct(StringComparer.OrdinalIgnoreCase).Where(cycles.ContainsKey)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        if (mine.Count == 0)
+            return "Żaden program nie czeka teraz na Twoje estymacje – zadania pojawią się, gdy przebieg programu dojdzie do etapu ETC.";
+        return "Estymacje: " + string.Join(" · ", mine.GroupBy(p => cycles[p].Period).OrderBy(g => g.Key).Select(g =>
+            $"{(CamCycles.IsWeek(g.Key) ? "tydzień" : "okres")} {g.Key}" + (cycles[g.First()].Deadline is { } d ? $" (termin {d:yyyy-MM-dd})" : "")
+            + $" – {string.Join(", ", g)}"));
+    }
+
     public static string ProgressText(IReadOnlyList<CamWorkItem> items)
     {
         var ready = items.Count(i => i.Estimate.Status is CamStatuses.Sent or CamStatuses.Approved);

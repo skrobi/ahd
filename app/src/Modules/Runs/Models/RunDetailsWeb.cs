@@ -94,6 +94,31 @@ public sealed record RunCamNotifyView(string Title, bool CanResend, IReadOnlyLis
 public sealed record RunCamView(string Cycle, string Summary, bool Editable, int Required, int Approved, int Sent, int AtCam, int Missing, string Message,
     IReadOnlyList<RunCamItem> Items, RunCamNotifyView? Notify);
 
-/// <summary>Decyzja o estymacji WP: approve, return (uwaga), reopen (komentarz); Version – wersja widziana na ekranie.</summary>
-/// <summary>Decyzja o estymacji części WP: Cam – CAM części (estymacja dzielona; null – jedyna część WP).</summary>
-public sealed record RunCamDecisionRequest(string Project, long PinId, int StepNo, string Wp, string Decision, string? Note, DateTimeOffset? Version, string? Cam = null);
+/// <summary>
+/// Decyzja o estymacji części WP: approve, return (uwaga), reopen (komentarz), correct („Popraw i zatwierdź” – Lines, komentarz w Note);
+/// Version – wersja widziana na ekranie; Cam – CAM części (estymacja dzielona; null – jedyna część WP).
+/// </summary>
+public sealed record RunCamDecisionRequest(string Project, long PinId, int StepNo, string Wp, string Decision, string? Note, DateTimeOffset? Version, string? Cam = null,
+    IReadOnlyList<RunCamLineEdit>? Lines = null);
+
+/// <summary>Wiersz lat estymacji: rodzaj kosztu (H – godziny, M – materiały, V – narzut materiałowy, O – inne koszty), opis, rok, propozycja systemu, wartość.</summary>
+public sealed record RunCamLine(string Kind, string Label, int Year, decimal? Proposal, decimal Value);
+
+/// <summary>Zdarzenie historii estymacji: kiedy, kto (konto Windows), status po zdarzeniu, co się zmieniło, komentarz.</summary>
+public sealed record RunCamEvent(string When, string By, string Status, string Summary, string Comment);
+
+/// <summary>Estymacja części WP CAM-a (wiersz panelu etapu).</summary>
+public sealed record RunCamDetailRequest(string Project, long PinId, int StepNo, string Wp, string? Cam = null);
+
+/// <summary>
+/// Szczegóły estymacji części WP w panelu etapu: wiersze lat, prognoza, uzasadnienie CAM-a, historia (kto i kiedy zapisywał, wysyłał,
+/// oceniał i poprawiał – od najnowszego); CanCorrect – „Popraw i zatwierdź” (decyzje możliwe, estymacja wysłana albo zatwierdzona); Version – do decyzji.
+/// </summary>
+public sealed record RunCamDetailView(string Wp, string Name, string Cam, string? Part, string Status, string? Currency, IReadOnlyList<RunCamLine> Lines,
+    string Forecast, string Justification, IReadOnlyList<RunCamEvent> History, bool CanCorrect, DateTimeOffset? Version);
+
+/// <summary>Poprawiona wartość roku (decyzja „correct”): rodzaj kosztu (H, M, V, O), rok, wartość.</summary>
+public sealed record RunCamLineEdit(string Kind, int Year, decimal Value);
+
+/// <summary>Nowa runda estymacji programu w cyklu etapu z komentarzem dla CAM-ów.</summary>
+public sealed record RunCamRoundRequest(string Project, long PinId, int StepNo, string? Comment);

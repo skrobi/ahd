@@ -2,6 +2,7 @@ using PzlEv.Modules.Cam.Data;
 using PzlEv.Modules.Cam.Models;
 using PzlEv.Modules.Cam.Services;
 using PzlEv.Shared.Models;
+using PzlEv.Shared.Models.Db;
 using PzlEv.Shared.Utils.Data;
 using PzlEv.Shared.Utils.Data.Sql;
 using PzlEv.Shared.Utils.Mail;
@@ -364,6 +365,133 @@ public sealed class CamServiceTests : IDisposable
         Assert.True(service.Approve(store.Estimate("PAF", "WP-1", "2026-10")!).Ok);
         Assert.Equal(2, _packages.Applied.Count);
         Assert.Equal(corrected.Estimate!.Total(CamLineKinds.Material), _packages.Applied[1].Material);
+    }
+
+    /// <summary>
+    /// „Popraw i zatwierdź”: Finanse zmieniają wartości lat wysłanej (albo zatwierdzonej) estymacji z komentarzem – zapis do „Harmonogram
+    /// i budżet”, status Zatwierdzona, historia „było → jest” z kontem i komentarzem; bez zmian, wartość ujemna, rok spoza estymacji, krótki
+    /// komentarz i nieaktualny wiersz – odmowa bez zapisu. Kolejny cykl startuje od poprawionej estymacji.
+    /// </summary>
+    [SqlFact]
+    public void Finance_corrects_estimate_values_with_comment_and_the_correction_becomes_the_last_approved_estimate()
+    {
+        var (service, store, app) = Create();
+        var wp = CamEstimatesTests.Wp();
+        var sent = service.Save(wp, CamEstimates.New(wp, "2026-10", new DateOnly(2026, 10, 20)) with { Justification = "opóźnienie dostaw kooperacji" }, submit: true);
+        Assert.True(sent.Ok, sent.Message);
+        var seen = store.Estimate("PAF", "WP-1", "2026-10")!;
+        var hours = seen.Lines.Single(l => l.Kind == CamLineKinds.Hours && l.Year == 2027);
+        const string comment = "korekta godzin wg planu produkcji";
+        _services.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.False(service.Correct(seen, [hours with { Value = hours.Value + 100 }], "za mało").Ok);
+        Assert.False(service.Correct(seen, [hours with { Value = -1 }], comment).Ok);
+        Assert.False(service.Correct(seen, [hours with { Year = 2040, Value = 5 }], comment).Ok);
+        Assert.Contains("bez zmian", service.Correct(seen, [hours], comment).Message);
+        Assert.Empty(_packages.Applied);
+
+        var corrected = service.Correct(seen, [hours with { Value = hours.Value + 100 }], comment);
+
+        Assert.True(corrected.Ok, corrected.Message);
+        Assert.Equal((CamStatuses.Approved, comment), (corrected.Estimate!.Status, corrected.Estimate.ReviewNote));
+        Assert.Equal((decimal?)(seen.Total(CamLineKinds.Hours) + 100), Assert.Single(_packages.Applied).Hours);
+        var history = service.History(corrected.Estimate);
+        Assert.StartsWith("poprawiona przez Finanse (godziny 2027:", history[0].Summary);
+        Assert.Contains("zatwierdzona – „Harmonogram i budżet”: ETC HOURS", history[0].Summary);
+        Assert.Equal((CamStatuses.Approved, app.User.Account, comment), (history[0].Status, history[0].By, history[0].Comment));
+        Assert.Contains(app.Journal.Recent(10), j => j.Message.Contains("poprawiona przez Finanse"));
+        Assert.False(service.Correct(seen, [hours with { Value = 1 }], comment).Ok);                 // nieaktualny wiersz listy
+        Assert.Equal(hours.Value + 100, service.LastApproved(corrected.Estimate with { Cycle = "2026-11" })!
+            .Lines.Single(l => l.Kind == CamLineKinds.Hours && l.Year == 2027).Value);               // następny cykl – od poprawki
+
+        // Zatwierdzoną też można poprawić.
+        _services.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(service.Correct(corrected.Estimate, [hours with { Value = 0 }], "godziny 2027 przejmuje kooperant").Ok);
+        Assert.Equal(2, _packages.Applied.Count);
+    }
+
+    /// <summary>
+    /// Nowa runda estymacji programu: wysłane i zatwierdzone estymacje programu w cyklu wracają do CAM-ów jako zwrócone z komentarzem;
+    /// „Harmonogram i budżet” bez zmian; inne programy – bez zmian; komentarz wymagany; jeden wpis w dzienniku.
+    /// </summary>
+    [SqlFact]
+    public void New_round_returns_sent_and_approved_estimates_of_the_program_to_cams()
+    {
+        var (service, store, app) = Create();
+        var cycle = new CamCycle("2026-10", new DateOnly(2026, 10, 30));
+        foreach (var wp in new[] { CamEstimatesTests.Wp(), CamEstimatesTests.Wp("WP-2"), CamEstimatesTests.Wp("WP-3", project: "M28") })
+            Assert.True(service.Save(wp, CamEstimates.New(wp, "2026-10", new DateOnly(2026, 10, 20)) with { Justification = "opóźnienie dostaw kooperacji" }, submit: true).Ok);
+        _services.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(service.Approve(store.Estimate("PAF", "WP-1", "2026-10")!).Ok);
+        _services.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.False(service.NewRound("PAF", cycle, "za mało").Ok);
+        var round = service.NewRound("PAF", cycle, "nowe założenia budżetu na 2027");
+
+        Assert.True(round.Ok, round.Message);
+        Assert.Contains("wróciło 2", round.Message);
+        Assert.Equal((CamStatuses.Returned, "nowe założenia budżetu na 2027"),
+            (store.Estimate("PAF", "WP-1", "2026-10")!.Status, store.Estimate("PAF", "WP-1", "2026-10")!.ReviewNote));
+        Assert.Equal(CamStatuses.Returned, store.Estimate("PAF", "WP-2", "2026-10")!.Status);
+        Assert.Equal(CamStatuses.Sent, store.Estimate("M28", "WP-3", "2026-10")!.Status);              // inny program
+        Assert.Single(_packages.Applied);                                                            // „Harmonogram i budżet” bez zmian
+        Assert.StartsWith("nowa runda estymacji", service.History(store.Estimate("PAF", "WP-1", "2026-10")!)[0].Summary);
+        Assert.Single(app.Journal.Recent(10), j => j.Message.StartsWith("Nowa runda estymacji PAF"));
+        Assert.Contains("nic nie wróciło", service.NewRound("PAF", cycle, "druga runda bez wysłanych").Message);
+    }
+
+    /// <summary>Atrapa przebiegów: programy z otwartym cyklem estymacji (przebieg doszedł do etapu ETC).</summary>
+    private sealed class OpenRuns(Dictionary<string, string> open) : IRunLauncher
+    {
+        public event Action<string>? Finished { add { } remove { } }
+        public event Action<string, string>? Progress { add { } remove { } }
+        public bool IsRunning(string project) => false;
+        public IReadOnlyDictionary<string, RunPinRow> Latest() => new Dictionary<string, RunPinRow>();
+        public IReadOnlyList<RunPinRow> Pins(string project, int count) => [];
+        public IReadOnlyList<RunIssueRow> Issues(long pinId) => [];
+        public IReadOnlyList<RunStepRow> Steps(long pinId) => [];
+        public bool CanContinue(long pinId) => false;
+        public bool CanConfirm(long pinId, int stepNo) => false;
+        public bool CanRerun(long pinId, int stepNo) => false;
+        public Task<string?> Start(string project) => Task.FromResult<string?>(null);
+        public Task<string?> Continue(string project, long pinId) => Task.FromResult<string?>(null);
+        public Task<string?> Confirm(string project, long pinId, int stepNo, string comment) => Task.FromResult<string?>(null);
+        public Task<string?> Rerun(string project, long pinId, int stepNo) => Task.FromResult<string?>(null);
+        public IReadOnlyDictionary<string, string> CamOpenCycles() => open;
+    }
+
+    /// <summary>
+    /// Lista zadań CAM-a: tylko WP programów, w których przebieg doszedł do etapu ETC, w cyklu tego przebiegu; bez takich programów – pusta;
+    /// bez modułu Przebiegi – cykl z kalendarza dla wszystkich programów. Postęp estymacji – tylko programy z otwartym cyklem.
+    /// </summary>
+    [SqlFact]
+    public void Worklist_shows_only_programs_whose_run_reached_the_etc_step_in_the_run_cycle()
+    {
+        var app = _services.App(_root, _database!.Sql);
+        var open = new Dictionary<string, string> { ["PAF"] = "2026-T41" };
+        var service = new CamService(new SqlCamStore(_database.Sql), () => _packages, app, _mail, () => new OpenRuns(open));
+        var paf = CamEstimatesTests.Wp();
+        var m28 = CamEstimatesTests.Wp("WP-3", project: "M28");
+
+        var cycles = service.OpenCycles([paf, m28]);
+        var item = Assert.Single(service.Worklist([paf, m28], cycles));
+
+        Assert.Equal(("PAF", "2026-T41", CamStatuses.ToDo), (item.Wp.Project, item.Estimate.Cycle, item.Estimate.Status));
+        Assert.True(cycles["PAF"].Weekly);
+        Assert.Contains("tydzień 2026-T41", CamScreen.CyclesText(cycles, [paf, m28]));
+        open.Clear();
+        Assert.Empty(service.Worklist([paf, m28], service.OpenCycles([paf, m28])));
+        Assert.StartsWith("Żaden program nie czeka", CamScreen.CyclesText(service.OpenCycles([paf, m28]), [paf, m28]));
+
+        var (calendar, _, _) = Create();                                                             // bez modułu Przebiegi
+        Assert.Null(calendar.RunCycles());
+        Assert.Equal(2, calendar.Worklist([paf, m28], calendar.OpenCycles([paf, m28])).Count);
+
+        open["M28"] = "2026-10";
+        var progress = service.Progress(service.RunCycles()!);
+        Assert.Equal("2026-10", progress.Cycle.Period);
+        Assert.NotEmpty(progress.Items);
+        Assert.All(progress.Items, i => Assert.Equal("M28", i.Project));
     }
 
     /// <summary>Kontrakt ICamReview (etap przebiegu „Estymacje CAM”, kolory struktury): wymagane WP wobec zatwierdzonych, decyzje z kontrolą wersji.</summary>

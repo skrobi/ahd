@@ -3,7 +3,7 @@ import { MockError, type MockHandler } from './mockTransport';
 
 // Atrapa ekranu CAM – lista zadań cyklu, formularz estymacji (wyliczenia w skrócie jak CamScreen.Calculate), wyniki EV i postęp.
 const pl = (v: number, d = 0) => new Intl.NumberFormat('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions).format(v);
-const cycleText = 'Cykl: zamknięcie okresu 2026-11 · termin 2026-11-27';
+const cycleText = 'Estymacje: okres 2026-11 (termin 2026-11-27) – BH-KITS, M28';
 
 type Wp = { project: string; wp: string; name: string; production: boolean; baselineFinish: string; currency: string; rate: number; bac: number; acwp: number };
 type Est = { status: string; forecastStart: string | null; forecastFinish: string | null; actualStart: string | null; actualFinish: string | null; justification: string;

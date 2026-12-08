@@ -453,6 +453,7 @@ public sealed class RunServiceTests : IDisposable
 
         steps = store.Steps(pin.PinId);
         Assert.Equal((RunStepStatuses.Done, RunActions.ApproveEtc, RunStepStatuses.NeedsAction), (steps[3].Status, steps[4].Action, steps[4].Status));
+        Assert.Equal("2026-T40", service.CamOpenCycles()["PAF"]);                                 // Zatwierdzenie ETC czeka – cykl nadal otwarty dla CAM-ów
         Assert.All(cams.Notified, n => Assert.False(n.Resend));   // ponowne sprawdzenie – bez ponownej wysyłki do powiadomionych
     }
 
@@ -478,10 +479,12 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved, templates.Save(definition, isActive: true).Status);
         var cams = new FakeCamReview();
         var service = new RunService(store, app, ProgramReady(app), cams: () => cams);
+        Assert.Empty(service.CamOpenCycles());                                                     // bez przebiegu – CAM nie widzi WP programu
 
         service.Execute("PAF");
 
         var pin = store.Pins("PAF", 1)[0];
+        Assert.Equal("2026-T40", service.CamOpenCycles()["PAF"]);                                 // przebieg w etapie ETC – CAM widzi WP w cyklu przebiegu
         Assert.False(store.RunWeek(pin.RunId).IsClosing);                                         // 2026-10-02 – tydzień 40, nie zamyka okresu
         Assert.Equal([("2026-T40", (long?)pin.PinId, false)], cams.Notified);                     // cykl tygodniowy – z szablonu (warunek klocka)
         Assert.Equal(("2026-T40", RunStepStatuses.NeedsAction), (cams.AskedPeriod, store.Steps(pin.PinId)[3].Status));   // stan estymacji – ten sam cykl; czeka na Finanse
@@ -493,6 +496,7 @@ public sealed class RunServiceTests : IDisposable
         service.Confirm(pin.PinId, 4, "ETC zatwierdzone przez Finanse");
         Assert.Equal(RunStepStatuses.Done, store.Steps(pin.PinId)[3].Status);
         Assert.Equal(3, store.Issues(pin.PinId).Count(i => i.StepNo == 4 && i.CheckName == RunService.CamNotifyCheck));   // powiadomienia zostają po akceptacji
+        Assert.False(service.CamOpenCycles().ContainsKey("PAF"));                                 // przebieg zakończony – cykl zamknięty
 
         // Cykl miesięczny (przebieg zamykający) – w tygodniu bez zamknięcia etap pominięty, bez powiadomień.
         Assert.Equal(PzlEv.Shared.Models.Dictionaries.SaveStatus.Saved,
@@ -502,6 +506,7 @@ public sealed class RunServiceTests : IDisposable
         Assert.Equal(RunStepStatuses.Done, store.Steps(monthly.PinId)[3].Status);
         Assert.StartsWith("Etap pominięty – przebieg w środku okresu", Assert.Single(store.Issues(monthly.PinId), i => i.StepNo == 4).Message);
         Assert.Single(cams.Notified);
+        Assert.Empty(service.CamOpenCycles());                                                     // etap ETC pominięty – CAM nie widzi WP
     }
 
     /// <summary>

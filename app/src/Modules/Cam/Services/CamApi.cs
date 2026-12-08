@@ -19,7 +19,8 @@ public sealed class CamApi(CamService service)
     private readonly Dictionary<(string, string), (CamWorkPackage Wp, CamEstimate Estimate)> _opened = [];
     private (string Cycle, CamProgress Progress)? _progress;
 
-    private sealed record Loaded(CamPerson Cam, IReadOnlyList<CamWorkPackage> Wps, CamCycle Cycle, CamCycle? Weekly, IReadOnlyList<CamWorkItem> Items);
+    /// <summary>WP CAM-a (wszystkie – wyniki EV), cykle programów otwarte dla CAM-ów (lista zadań – tylko ich WP) i lista zadań.</summary>
+    private sealed record Loaded(CamPerson Cam, IReadOnlyList<CamWorkPackage> Wps, IReadOnlyDictionary<string, CamCycle> Cycles, IReadOnlyList<CamWorkItem> Items);
 
     public void Register(BridgeRouter router)
     {
@@ -42,14 +43,16 @@ public sealed class CamApi(CamService service)
             [.. cams.Select(c => new CamPersonView(c.Code, c.Label))], CamScreen.CycleText(service.Cycle(), null));
     }
 
-    /// <summary>WP CAM-a ze struktur programów (wolny odczyt), cykl miesięczny i tygodniowy (gdy program estymuje co tydzień), lista zadań.</summary>
+    /// <summary>
+    /// WP CAM-a ze struktur programów (wolny odczyt), cykle programów, w których przebieg doszedł do etapu ETC (CamService.OpenCycles),
+    /// lista zadań – tylko WP tych programów, w cyklu ich przebiegu.
+    /// </summary>
     public CamWorklist Load(string cam)
     {
         var person = service.Cams().FirstOrDefault(c => Same(c.Code, cam)) ?? throw new BridgeException("NotFound", $"CAM {cam} nie ma WP w programach – odśwież listę.");
         var wps = service.WorkPackages(person.Code);
-        var cycle = service.Cycle();
-        var weekly = wps.Any(w => w.WeeklyCycle) ? service.Cycle(true) : null;
-        var loaded = new Loaded(person, wps, cycle, weekly, service.Worklist(wps, cycle, weekly));
+        var cycles = service.OpenCycles(wps);
+        var loaded = new Loaded(person, wps, cycles, service.Worklist(wps, cycles));
         lock (_gate)
         {
             _loaded = loaded;
@@ -62,7 +65,7 @@ public sealed class CamApi(CamService service)
     public CamWorklist Worklist(string cam)
     {
         var loaded = Current(cam);
-        loaded = loaded with { Items = service.Worklist(loaded.Wps, loaded.Cycle, loaded.Weekly) };
+        loaded = loaded with { Items = service.Worklist(loaded.Wps, loaded.Cycles) };
         lock (_gate)
             _loaded = loaded;
         return View(loaded);
@@ -106,16 +109,23 @@ public sealed class CamApi(CamService service)
         return new CamSaveResult(true, outcome.Message, Editor(wp, saved));
     }
 
-    /// <summary>Postęp estymacji cyklu we wszystkich programach (struktura każdego programu z CAM-ami) – raz na cykl, Refresh – od nowa.</summary>
+    /// <summary>
+    /// Postęp estymacji programów, w których przebieg doszedł do etapu ETC (struktura każdego programu z CAM-ami) – raz na zestaw cykli,
+    /// Refresh – od nowa.
+    /// </summary>
     public CamProgress Progress(bool refresh)
     {
-        var cycle = service.Cycle();
+        // Bez modułu Przebiegi – cykl z kalendarza we wszystkich programach (jak dotąd).
+        var cycles = service.RunCycles();
+        var key = cycles is null ? service.Cycle().Period
+            : string.Join(";", cycles.OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase).Select(c => $"{c.Key}={c.Value.Period}"));
         lock (_gate)
-            if (!refresh && _progress is { } cached && cached.Cycle == cycle.Period)
+            if (!refresh && _progress is { } cached && cached.Cycle == key)
                 return cached.Progress;
-        var progress = CamScreen.Progress(service.Progress(cycle), cycle, service.Cams(), DateOnly.FromDateTime(DateTime.Today));
+        var review = cycles is null ? service.Progress(service.Cycle()) : service.Progress(cycles);
+        var progress = CamScreen.Progress(review, review.Cycle, service.Cams(), DateOnly.FromDateTime(DateTime.Today));
         lock (_gate)
-            _progress = (cycle.Period, progress);
+            _progress = (key, progress);
         return progress;
     }
 
@@ -149,7 +159,7 @@ public sealed class CamApi(CamService service)
     };
 
     private static CamWorklist View(Loaded loaded) =>
-        new(loaded.Cam.Code, CamScreen.CycleText(loaded.Cycle, loaded.Weekly), CamScreen.ProgressText(loaded.Items), CamScreen.LoadStatus(loaded.Cam, loaded.Wps),
+        new(loaded.Cam.Code, CamScreen.CyclesText(loaded.Cycles, loaded.Wps), CamScreen.ProgressText(loaded.Items), CamScreen.LoadStatus(loaded.Cam, loaded.Wps),
             [.. loaded.Items.Select(CamScreen.Row)], CamResults.SingleCurrency(loaded.Wps));
 
     private Loaded Current(string cam)
