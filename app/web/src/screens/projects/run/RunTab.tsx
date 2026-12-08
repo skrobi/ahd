@@ -216,7 +216,7 @@ function Decision({ code, pinId, step, currencySets, onDone }: { code: string; p
         <h2>Twoja decyzja – etap {step.no} „{step.name}”</h2>
         <p className="muted">{failed ? 'Przebieg stoi, dopóki nie wybierzesz jednej z dróg.' : 'Przebieg czeka na Twoje potwierdzenie.'}</p>
       </header>
-      {(step.action === 'Zatwierdzenie ETC' || step.action === START_ETC) && <CamReview code={code} pinId={pinId} stepNo={step.no} />}
+      {(step.action === 'Zatwierdzenie ETC' || step.action === START_ETC) && <CamReview code={code} pinId={pinId} stepNo={step.no} stage={step.action === START_ETC ? 'start' : 'approve'} />}
       <div className="run-decision__options">
         {step.canRerun && failed && step.action === VERIFY && (
           <div className="run-option">

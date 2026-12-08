@@ -5,6 +5,7 @@ import { useBridgeQuery } from '../../../bridge/hooks';
 import { Alert, Button, LoadingIndicator, Modal, StatusBadge, useNotify, type Tone } from '../../../ui/components';
 import { formatNumber } from '../../../ui/format';
 import { CamEstimateDialog } from './CamEstimateDialog';
+import { camReadiness, type CamStage } from './camReady';
 
 // Estymacje CAM etapu „Zatwierdzenie ETC” (dotąd panel WPF): liczniki wymaganych WP, decyzje Finansów (zatwierdź / zwróć z uwagą /
 // otwórz ponownie z komentarzem / popraw i zatwierdź), szczegóły estymacji z historią, nowa runda estymacji (wszystkie wysłane i zatwierdzone
@@ -18,7 +19,8 @@ type Ask = { item: RunCamItem; decision: 'return' | 'reopen' } | { item: null; d
 /** Pozycja listy – część WP jednego CAM-a (estymacja dzielona: kilka pozycji tego samego WP). */
 const rowKey = (i: RunCamItem) => `${i.wp}/${i.cam}`;
 
-export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number; stepNo: number }) {
+/** stage – etap, na którym przebieg czeka (podpowiedź, czy można iść dalej); bez niego – podgląd w szczegółach przebiegu. */
+export function CamReview({ code, pinId, stepNo, stage }: { code: string; pinId: number; stepNo: number; stage?: CamStage }) {
   const { notifyError } = useNotify();
   const q = useBridgeQuery('Runs.Cam', { project: code, pinId, stepNo });
   const [state, setState] = useState<RunCam | null>(null);
@@ -62,6 +64,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
     );
   if (!cam) return null;
   const items = onlyRequired ? cam.items.filter((i) => i.required) : cam.items;
+  const readiness = camReadiness(cam, stage);
   return (
     <div className="cam-review">
       <div className="cam-review__head">
@@ -84,6 +87,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
         <span className="run-chip is-new"><strong>{cam.missing}</strong> brak</span>
       </div>
       <p className="muted">{cam.summary}</p>
+      {readiness && <Alert tone={readiness.tone} title={readiness.title}>{readiness.text}</Alert>}
       {cam.message && <Alert tone="info">{cam.message}</Alert>}
       {!cam.editable && <p className="muted">Decyzje – tylko w ostatnim uruchomieniu, gdy etap czeka na akceptację.</p>}
       <div className="rd-scroll">

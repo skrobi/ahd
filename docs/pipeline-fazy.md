@@ -425,7 +425,9 @@ co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuj
   10 znaków), Otwórz ponownie zatwierdzoną (komentarz min. 10 znaków), „Szczegóły / popraw” – okno estymacji (`CamEstimateDialog.tsx`):
   wartości lat CAM-a z propozycją, prognoza, uzasadnienie, historia (kto – konto Windows – i kiedy zapisał, wysłał, ocenił, poprawił;
   podgląd w każdym uruchomieniu) i „Popraw i zatwierdź” (zmienione lata i komentarz min. 10 znaków), „Nowa runda estymacji…” (komentarz
-  min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka
+  min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka; podpowiedź nad listą (`camReady.ts`): w Uruchomieniu ETC –
+  „Czekam na CAM-ów: wysłane X z Y” albo „CAM-owie wysłali wszystko” z „Sprawdź ponownie”, w Zatwierdzeniu ETC – ile czeka na decyzję
+  albo „Wszystkie wymagane zatwierdzone – możesz zaakceptować etap”
   i przebieg nie trwa; estymacja zmieniona od wczytania – odmowa (`Stale`, lista odświeżona); termin cyklu minął – komunikat. Etap
   z powiadomieniem CAM-ów – lista powiadomień cyklu i „Wyślij ponownie”.
 - **Szczegóły przebiegu** – zakładki:
