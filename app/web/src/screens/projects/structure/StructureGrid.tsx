@@ -260,6 +260,7 @@ export function StructureGrid(props: Props) {
       const data = visibleRows[cell.r]?.original;
       const col = meta(cell.c);
       if (data && ACWP_COLUMNS.includes(col.key) && !data.candidate) return props.onCellAction(data, col);
+      if (data && col.key === 'CamEstimate' && data.row.wp && data.row.camEntered) return props.onCellAction(data, col);
       if (props.readOnly) return props.onNotice(READ_ONLY);
       const blocked = data && ['Wp', 'Cam', 'CostCategory', 'Mpk', 'CamHours', 'CamMaterials', 'CamMaterialOverhead', 'CamOther'].includes(col.key) ? wpBlocked(data.row) : undefined;
       props.onNotice(
@@ -605,7 +606,8 @@ export function StructureGrid(props: Props) {
                       (col.key === 'Gaps' ? (data.row.gap ?? undefined)
                       : col.key === 'Name' ? (data.candidate ? `Nowy element PSP z ACTUALS (nie ma go w nakładce) – pod „${data.candidate.parentName}”. PPM → „Dodaj do struktury”.` : (data.row.note ?? data.row.name))
                       : col.key === 'Wp' ? (data.row.wp ? `WP ${data.row.wp}${data.row.wp.startsWith('V-') ? ' (numer wirtualny węzła)' : ''}` : blocked)
-                      : ACWP_COLUMNS.includes(col.key) && !data.candidate ? 'Dwuklik – „Zmiany ACWP”' : undefined)
+                      : ACWP_COLUMNS.includes(col.key) && !data.candidate ? 'Dwuklik – „Zmiany ACWP”'
+                      : col.key === 'CamEstimate' && data.row.camEntered ? `${data.row.camEstimate ?? ''}\nDwuklik – kto i co wprowadził` : undefined)
                     }
                     onPointerDown={(e) => {
                       if (e.button !== 0 || isEditing) return;
@@ -649,6 +651,10 @@ export function StructureGrid(props: Props) {
                       </span>
                     ) : col.key === 'Gaps' && data.row.gap ? (
                       <span className="sg__gap">⚠</span>
+                    ) : col.key === 'CamEstimate' && data.row.camEntered ? (
+                      <span className="sg__cam-entered">
+                        <Icon name="history" /> <strong>[{data.row.camEntered}]</strong> {display(data.row, col)}
+                      </span>
                     ) : col.key === 'Cam' ? (
                       camCell(data)
                     ) : col.editor && col.editor in lookups ? (

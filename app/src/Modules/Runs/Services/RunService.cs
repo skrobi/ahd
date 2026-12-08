@@ -346,6 +346,45 @@ public sealed class RunService(IRunStore store, AppServices services, Func<ISour
         return false;
     }
 
+    /// <summary>
+    /// Cykle estymacji otwarte dla CAM-ów (program → kod cyklu): najnowsze uruchomienie programu nie zamyka cyklu (nie zamrożone,
+    /// nie zakończone – jak CamCycleClosed), a któreś uruchomienie tego cyklu doszło do etapu „Uruchomienie ETC” albo „Zatwierdzenie ETC”
+    /// (etap wykonywany, czeka, zakończony albo nieaktualny po ponownym wykonaniu wcześniejszego etapu; etap pominięty warunkiem – nie).
+    /// Program bez takiego uruchomienia – CAM nie widzi jego WP (docs/pipeline-fazy.md, rozdz. 4.1).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> CamOpenCycles()
+    {
+        var open = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (project, latest) in store.Latest())
+        {
+            if (latest.IsFrozen || latest.Status is RunStatuses.Ok or RunStatuses.Warnings or RunStatuses.Errors)
+                continue;
+            var cycle = CamCycleCode(latest);
+            // Uruchomienia od najnowszego – ten sam cykl to kolejne przypięcia tego tygodnia albo okresu.
+            foreach (var pin in store.Pins(project, 30))
+            {
+                if (!string.Equals(CamCycleCode(pin), cycle, StringComparison.OrdinalIgnoreCase))
+                    break;
+                if (EtcReached(pin))
+                {
+                    open[project] = cycle;
+                    break;
+                }
+            }
+        }
+        return open;
+    }
+
+    /// <summary>Uruchomienie doszło do etapu ETC (Uruchomienie albo Zatwierdzenie ETC), który nie był pominięty warunkiem tygodnia.</summary>
+    private bool EtcReached(RunPinRow pin)
+    {
+        var definition = DefinitionOf(pin);
+        var closing = store.RunWeek(pin.RunId).IsClosing;
+        return store.Steps(pin.PinId).Any(s => RunActions.HasCondition(s.Action)
+            && s.Status is not (RunStepStatuses.Waiting or RunStepStatuses.Ready)
+            && (definition.Steps.FirstOrDefault(d => d.No == s.StepNo)?.RunsIn(closing) ?? true));
+    }
+
     /// <summary>Definicja zapisana w uruchomieniu (bez niej – wbudowana).</summary>
     private RunDefinition DefinitionOf(RunPinRow pin) => RunWorkflowEngine.Deserialize(store.DefinitionOf(pin.PinId)) ?? RunDefinitions.BuiltIn;
 

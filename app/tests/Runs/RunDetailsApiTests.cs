@@ -60,9 +60,32 @@ public sealed class RunDetailsApiTests
 
         public CamDecision Reopen(CamReviewItem item, string comment) => new(true, "Otwarto");
 
-        public CamNotifyResult Notify(string project, CamCycle cycle, long? pinId, bool resend) => new([], []);
+        public CamNotifyResult Notify(string project, CamCycle cycle, long? pinId, bool resend)
+        {
+            Notified.Add(resend);
+            return new([], []);
+        }
 
         public IReadOnlyList<CamNotification> Notifications(string project, string cycle) => [];
+
+        public List<bool> Notified { get; } = [];
+
+        public CamReviewDetail? Detail(CamReviewItem item) =>
+            new([new CamReviewLine('H', 2027, 90, 100), new CamReviewLine('M', 2027, null, 50)], new DateOnly(2027, 1, 1), new DateOnly(2027, 6, 30), "bo tak",
+                [new CamReviewEvent(At, "cam", CamStatuses.Sent, "wysłana do Finansów", "bo tak")]);
+
+        public CamDecision Correct(CamReviewItem item, IReadOnlyList<CamReviewLine> lines, string comment)
+        {
+            Decisions.Add($"correct {item.Wp} {string.Join(",", lines.Select(l => $"{l.Kind}{l.Year}={l.Value}"))} {comment}");
+            Item = item with { Status = CamStatuses.Approved };
+            return new CamDecision(true, "Poprawiono", Item);
+        }
+
+        public CamDecision NewRound(string project, CamCycle cycle, string comment)
+        {
+            Decisions.Add($"round {cycle.Period} {comment}");
+            return new CamDecision(true, "Nowa runda: do CAM-ów wróciło 1 estymacji.");
+        }
     }
 
     private static RunDetailsApi Api(RunPinRow[]? pins = null, Cams? cams = null, List<string>? reopened = null, bool running = false,
@@ -210,6 +233,49 @@ public sealed class RunDetailsApiTests
 
         var refused = await Call(router, "Runs.CamDecision", $$"""{"project":"P1","pinId":2,"stepNo":3,"wp":"WP-1","decision":"return","note":"za mało","version":{{version}}}""");
         Assert.Equal("Refused", refused.GetProperty("error").GetProperty("code").GetString());   // już zatwierdzona
+    }
+
+    /// <summary>
+    /// Szczegóły estymacji (wiersze lat, historia – kto i kiedy) – podgląd w każdym uruchomieniu; „Popraw i zatwierdź” i nowa runda – tylko
+    /// gdy decyzje możliwe; komentarz nowej rundy wymagany, po niej ponowne powiadomienie CAM-ów.
+    /// </summary>
+    [Fact]
+    public async Task Cam_detail_shows_history_and_finance_corrects_values_or_starts_a_new_round()
+    {
+        var cams = new Cams();
+        var api = Api(cams: cams);
+        var router = new BridgeRouter(ModuleKeys.Projects);
+        api.Register(router);
+
+        var detail = api.CamDetail(new RunCamDetailRequest("P1", 2, 3, "WP-1", "C1"));
+        Assert.True(detail.CanCorrect);
+        Assert.Equal(("H", "Godziny ETC", 2027, 100m), (detail.Lines[0].Kind, detail.Lines[0].Label, detail.Lines[0].Year, detail.Lines[0].Value));
+        Assert.Equal(("M", "Materiały"), (detail.Lines[1].Kind, detail.Lines[1].Label));
+        Assert.Equal(("cam", CamStatuses.Sent, "wysłana do Finansów"), (detail.History[0].By, detail.History[0].Status, detail.History[0].Summary));
+        Assert.Equal("2027-01-01 – 2027-06-30", detail.Forecast);
+        Assert.False(Api(pins: [Pin(3), Pin(2)], cams: cams).CamDetail(new RunCamDetailRequest("P1", 2, 3, "WP-1")).CanCorrect);   // nie najnowsze – podgląd
+        Assert.Equal("NotFound", Assert.Throws<BridgeException>(() => api.CamDetail(new RunCamDetailRequest("P1", 2, 3, "WP-7"))).Code);
+
+        var version = System.Text.Json.JsonSerializer.Serialize(At);
+        var badKind = await Call(router, "Runs.CamDecision",
+            $$"""{"project":"P1","pinId":2,"stepNo":3,"wp":"WP-1","decision":"correct","note":"korekta wg planu","version":{{version}},"cam":"C1","lines":[{"kind":"X","year":2027,"value":5}]}""");
+        Assert.Equal(BridgeErrorCodes.InvalidParams, badKind.GetProperty("error").GetProperty("code").GetString());
+        var corrected = await Call(router, "Runs.CamDecision",
+            $$"""{"project":"P1","pinId":2,"stepNo":3,"wp":"WP-1","decision":"correct","note":"korekta wg planu","version":{{version}},"cam":"C1","lines":[{"kind":"H","year":2027,"value":120}]}""");
+        Assert.Equal("Poprawiono", corrected.GetProperty("result").GetProperty("message").GetString());
+        Assert.Equal(["correct WP-1 H2027=120 korekta wg planu"], cams.Decisions);
+
+        var shortComment = await Call(router, "Runs.CamNewRound", """{"project":"P1","pinId":2,"stepNo":3,"comment":"krótko"}""");
+        Assert.Equal(BridgeErrorCodes.InvalidParams, shortComment.GetProperty("error").GetProperty("code").GetString());
+        var round = await Call(router, "Runs.CamNewRound", """{"project":"P1","pinId":2,"stepNo":3,"comment":"nowe założenia budżetu"}""");
+        Assert.Equal("Nowa runda: do CAM-ów wróciło 1 estymacji. Powiadomienia e-mail: wysłane 0 z 0.", round.GetProperty("result").GetProperty("message").GetString());
+        Assert.Equal("round 2026-11 nowe założenia budżetu", cams.Decisions[^1]);
+        Assert.Equal([true], cams.Notified);                                                       // ponowna wysyłka – także do powiadomionych w cyklu
+
+        var otherRouter = new BridgeRouter(ModuleKeys.Projects);
+        Api(pins: [Pin(3), Pin(2)], cams: cams).Register(otherRouter);
+        var refused = await Call(otherRouter, "Runs.CamNewRound", """{"project":"P1","pinId":2,"stepNo":3,"comment":"nowe założenia budżetu"}""");
+        Assert.Equal("Refused", refused.GetProperty("error").GetProperty("code").GetString());     // nie najnowsze uruchomienie
     }
 
     private static async Task<System.Text.Json.JsonElement> Call(BridgeRouter router, string method, string parameters) =>

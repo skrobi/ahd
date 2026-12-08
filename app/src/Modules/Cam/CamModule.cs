@@ -27,7 +27,9 @@ public sealed class CamModule : IModule
     // Rejestruje ICamReview – decyzje finansisty w etapie przebiegu „Estymacje CAM” (Przebiegi) i kolory struktury programu (Projekty).
     public void Initialize(AppServices services)
     {
-        _service = new CamService(new SqlCamStore(services.Sql), () => services.Contracts.Get<ICamWorkPackages>(), services, new OutlookMailSender());
+        // Lista zadań CAM-a – tylko programy, w których przebieg doszedł do etapu ETC (IRunLauncher, moduł Przebiegi).
+        _service = new CamService(new SqlCamStore(services.Sql), () => services.Contracts.Get<ICamWorkPackages>(), services, new OutlookMailSender(),
+            () => services.Contracts.Get<IRunLauncher>());
         services.Contracts.Register<ICamReview>(new CamReviewSource(_service));
     }
 

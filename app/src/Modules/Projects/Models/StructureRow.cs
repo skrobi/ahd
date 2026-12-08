@@ -20,7 +20,8 @@ namespace PzlEv.Modules.Projects.Models;
 /// WpKey – klucz WP wiersza w „WP i CAM” (kod P1S, a węzeł bez kodu – numer wirtualny V-NodeId); InheritedWp – WP
 /// najbliższego przodka (WP nadrzędny obejmuje poddrzewo – w poddrzewie nie ustawia się kolejnego WP); SameCodeAs – nazwa
 /// przodka z tym samym kodem P1S (kod = jeden WP – WP tylko w najwyższym wierszu z kodem, ten wiersz go nie ma).
-/// CamEstimate / CamTone – estymacja CAM WP w bieżącym cyklu (ProjectService.WithCamEstimates): opis statusu i kolor wiersza.
+/// CamEstimate / CamTone – estymacja CAM WP w bieżącym cyklu (ProjectService.WithCamEstimates): opis statusu i kolor wiersza;
+/// CamEntered – ile części WP (CAM-ów) ma zapisaną estymację w cyklu, „1/3” (null – WP bez estymacji CAM).
 /// </summary>
 public sealed record StructureRow(
     string Id,
@@ -91,7 +92,8 @@ public sealed record StructureRow(
     decimal? OtherEtc = null,
     decimal AcwpMaterialOverhead = 0,
     string? CamMaterialOverhead = null,
-    decimal? MaterialOverheadEtc = null)
+    decimal? MaterialOverheadEtc = null,
+    string? CamEntered = null)
 {
     // Wskaźniki EVM (docs/performance-objectives.md, rozdz. 4.2) – z wartości wiersza; brak danych albo dzielenie przez 0 – null.
 

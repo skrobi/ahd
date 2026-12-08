@@ -100,6 +100,9 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
     public const int LineCount = 500;
     private const int ExportLines = 100_000;
 
+    /// <summary>Najkrótszy komentarz nowej rundy estymacji (jak uwaga zwrotu w module CAM).</summary>
+    private const int MinComment = 10;
+
     public void Register(BridgeRouter router)
     {
         router.Register<RunDetailsRequest, RunDetailsView>("Runs.Details", (r, ct) => Task.Run(() => Details(r), ct));
@@ -112,6 +115,8 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
         router.Register<RunCamRequest, RunCamView>("Runs.Cam", (r, ct) => Task.Run(() => Cam(r, null), ct));
         router.Register<RunCamDecisionRequest, RunCamView>("Runs.CamDecision", (r, ct) => Task.Run(() => CamDecision(r), ct));
         router.Register<RunCamRequest, RunCamView>("Runs.CamResend", (r, ct) => Task.Run(() => CamResend(r), ct));
+        router.Register<RunCamDetailRequest, RunCamDetailView>("Runs.CamDetail", (r, ct) => Task.Run(() => CamDetail(r), ct));
+        router.Register<RunCamRoundRequest, RunCamView>("Runs.CamNewRound", (r, ct) => Task.Run(() => CamNewRound(r), ct));
     }
 
     public RunDetailsView Details(RunDetailsRequest r)
@@ -284,9 +289,7 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
         var (project, pin, _, review, editable) = CamStep(request);
         if (!editable)
             throw new BridgeException("Refused", "Decyzje o estymacjach – w ostatnim uruchomieniu, gdy etap „Zatwierdzenie ETC” czeka na akceptację.");
-        var item = review.Program(project, review.CycleOf(data.CamCycle(pin))).Items
-                       .FirstOrDefault(i => r.Cam is null ? string.Equals(i.Wp, r.Wp, StringComparison.OrdinalIgnoreCase) : i.Is(r.Wp, r.Cam))
-                   ?? throw new BridgeException("NotFound", $"Nie ma estymacji WP {r.Wp}{(r.Cam is null ? "" : $" (CAM {r.Cam})")} w tym cyklu.");
+        var item = CamItem(project, pin, review, r.Wp, r.Cam);
         if (item.Version != r.Version)
             throw new BridgeException("Stale", $"Estymacja WP {r.Wp} zmieniła się od wczytania – odśwież listę.");
         var decision = r.Decision switch
@@ -294,12 +297,63 @@ public sealed class RunDetailsApi(RunDetailsData data, Func<string, string, stri
             "approve" when item.Status == CamStatuses.Sent => review.Approve(item),
             "return" when item.Status == CamStatuses.Sent => review.Return(item, r.Note ?? ""),
             "reopen" when item.Status == CamStatuses.Approved => review.Reopen(item, r.Note ?? ""),
-            "approve" or "return" or "reopen" => throw new BridgeException("Refused", $"Estymacja WP {r.Wp} ma status „{item.Status}” – tej decyzji nie można podjąć."),
+            "correct" when item.Status is CamStatuses.Sent or CamStatuses.Approved => review.Correct(item, Lines(r.Lines), r.Note ?? ""),
+            "approve" or "return" or "reopen" or "correct" => throw new BridgeException("Refused", $"Estymacja WP {r.Wp} ma status „{item.Status}” – tej decyzji nie można podjąć."),
             _ => throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Nieznana decyzja '{r.Decision}'"),
         };
         Logger.Information("Decyzja {Decision} o estymacji WP {Wp} programu {Project}: {Ok}", r.Decision, r.Wp, project, decision.Ok);
         return Cam(request, decision.Message);
     }
+
+    /// <summary>Szczegóły estymacji części WP (wiersze lat, historia) – podgląd w każdym uruchomieniu; poprawa – gdy decyzje możliwe.</summary>
+    public RunCamDetailView CamDetail(RunCamDetailRequest r)
+    {
+        var (project, pin, _, review, editable) = CamStep(new RunCamRequest(r.Project, r.PinId, r.StepNo));
+        var item = CamItem(project, pin, review, r.Wp, r.Cam);
+        var detail = review.Detail(item);
+        static string Label(char kind) => kind switch
+        {
+            CamParts.Hours => "Godziny ETC", CamParts.Materials => "Materiały", CamParts.MaterialOverhead => "Narzut materiałowy", _ => "Inne koszty",
+        };
+        static string Date(DateOnly? d) => d?.ToString("yyyy-MM-dd") ?? "–";
+        return new RunCamDetailView(item.Wp, item.Name, item.Cam, item.Part, item.Status, item.Currency,
+            [.. (detail?.Lines ?? []).Select(l => new RunCamLine(l.Kind.ToString(), Label(l.Kind), l.Year, l.Proposal, l.Value))],
+            detail is null ? "" : $"{Date(detail.ForecastStart)} – {Date(detail.ForecastFinish)}", detail?.Justification ?? "",
+            [.. (detail?.History ?? []).Select(h => new RunCamEvent($"{h.At.LocalDateTime:yyyy-MM-dd HH:mm}", h.By, h.Status, h.Summary, h.Comment ?? ""))],
+            editable && detail is not null && item.Status is CamStatuses.Sent or CamStatuses.Approved, item.Version);
+    }
+
+    /// <summary>
+    /// Nowa runda estymacji (Zatwierdzenie ETC, gdy decyzje możliwe): wysłane i zatwierdzone estymacje programu w cyklu wracają do CAM-ów
+    /// z komentarzem, potem e-mail do CAM-ów z zaległościami (ponownie, także powiadomionych w cyklu).
+    /// </summary>
+    private RunCamView CamNewRound(RunCamRoundRequest r)
+    {
+        var request = new RunCamRequest(r.Project, r.PinId, r.StepNo);
+        var (project, pin, _, review, editable) = CamStep(request);
+        if (!editable)
+            throw new BridgeException("Refused", "Nowa runda – w ostatnim uruchomieniu, gdy etap „Zatwierdzenie ETC” czeka na akceptację.");
+        var comment = r.Comment?.Trim() ?? "";
+        if (comment.Length < MinComment)
+            throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Podaj komentarz dla CAM-ów – po co nowa runda (min. {MinComment} znaków).");
+        var cycle = review.CycleOf(data.CamCycle(pin));
+        var round = review.NewRound(project, cycle, comment);
+        var notified = review.Notify(project, cycle, pin.PinId, resend: true);
+        var sent = notified.Notifications.Count(n => n.Result == CamNotificationResults.Sent);
+        Logger.Information("Nowa runda estymacji programu {Project} (cykl {Cycle}): {Message}", project, cycle.Period, round.Message);
+        return Cam(request, $"{round.Message} Powiadomienia e-mail: wysłane {sent} z {notified.Notifications.Count}.");
+    }
+
+    private static IReadOnlyList<CamReviewLine> Lines(IReadOnlyList<RunCamLineEdit>? lines) =>
+        [.. (lines ?? []).Select(l => l.Kind is { Length: 1 } kind && CamParts.All.Contains(kind[0])
+            ? new CamReviewLine(kind[0], l.Year, null, l.Value)
+            : throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Nieznany rodzaj kosztu '{l.Kind}'"))];
+
+    /// <summary>Pozycja estymacji programu w cyklu uruchomienia – część WP CAM-a (cam null – jedyna część WP).</summary>
+    private CamReviewItem CamItem(string project, RunPinRow pin, ICamReview review, string wp, string? cam) =>
+        review.Program(project, review.CycleOf(data.CamCycle(pin))).Items
+            .FirstOrDefault(i => cam is null ? string.Equals(i.Wp, wp, StringComparison.OrdinalIgnoreCase) : i.Is(wp, cam))
+        ?? throw new BridgeException("NotFound", $"Nie ma estymacji WP {wp}{(cam is null ? "" : $" (CAM {cam})")} w tym cyklu.");
 
     private RunCamView CamResend(RunCamRequest r)
     {

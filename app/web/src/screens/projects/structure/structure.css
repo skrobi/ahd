@@ -566,3 +566,8 @@
   background: #fff7dc !important;
   box-shadow: inset 2px 0 0 #e0b100;
 }
+
+/* Estymacja CAM: ikona i licznik [wprowadzone/wszystkie] części WP, dwuklik – kto i co wprowadził. */
+.sg__cam-entered { display: inline-flex; align-items: center; gap: 4px; }
+.sg-cam__part { margin-top: 12px; }
+.sg-cam__part h4 { margin: 0 0 4px; }

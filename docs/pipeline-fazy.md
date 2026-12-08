@@ -245,7 +245,11 @@ ze statusem, termin cyklu, uwagi do zwróconych (estymacja dzielona – CAM per 
 „Wyślij ponownie”); brak adresu albo błąd wysyłki – WARNING; każde powiadomienie zapisane (`CAM_Notification`). Potem etap czeka na
 Finanse: podsumowanie i WARNING dla każdego wymaganego WP (z CAM-em, niezakończony) bez zatwierdzonej estymacji; panel etapu – liczniki
 (wymagane, zatwierdzone, wysłane, u CAM-a, brak), lista WP (część WP na każdego CAM-a) i decyzje: zatwierdź (ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER – rodzaje kosztu części, Forecast i
-Actual Start / Koniec – część CAM-a głównego, w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem (ostatnie uruchomienie); „Zaakceptuj
+Actual Start / Koniec – część CAM-a głównego, w „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie zatwierdzoną z komentarzem, **popraw
+i zatwierdź** – Finanse zmieniają wartości lat wysłanej albo zatwierdzonej estymacji z komentarzem (min. 10 znaków; zapis jak zatwierdzenie,
+w historii „poprawiona przez Finanse: rok było → jest”, kolejny cykl startuje od poprawki), **nowa runda estymacji** – wszystkie wysłane
+i zatwierdzone estymacje programu w cyklu wracają do CAM-ów jako zwrócone z komentarzem („Harmonogram i budżet” bez zmian do ponownego
+zatwierdzenia), potem e-mail do CAM-ów z zaległościami (także powiadomionych w cyklu) – decyzje tylko w ostatnim uruchomieniu; „Zaakceptuj
 estymacje i dalej” z komentarzem, także z brakami – wynik etapu to stan w chwili akceptacji (z wynikami powiadomień; WP bez zatwierdzonej
 estymacji liczą ETC jak dotąd: wpis w „Harmonogram i budżet” albo produkcja). Klocek systemowy **Uruchomienie ETC** (najwyżej jeden;
 „+ Uruchomienie ETC”; przed Zatwierdzeniem ETC i z tym samym warunkiem – cyklem estymacji) rozdziela pracę CAM-ów i Finansów: na
@@ -253,7 +257,11 @@ początku etapu zawsze powiadomienie CAM-ów (jak wyżej, raz w cyklu), potem pr
 wysłane albo zatwierdzone: etap zakończony i przebieg idzie do Zatwierdzenia ETC; brakujące (brak, szkic, zwrócona) – WARNING na WP,
 bramka „Potwierdzenie”: „Sprawdź ponownie” (gdy CAM-owie wyślą; powiadomieni w cyklu nie dostają drugiego e-maila) albo „Kontynuuj
 bez brakujących estymacji” z komentarzem. Panel etapu – estymacje (bez decyzji) i powiadomienia z „Wyślij ponownie”. W Zatwierdzeniu
-ETC powiadomienie jest wtedy opcjonalnym przypomnieniem. Klocek systemowy **Zamknięcie okresu** (najwyżej jeden,
+ETC powiadomienie jest wtedy opcjonalnym przypomnieniem. **Widoczność dla CAM-ów:** lista zadań CAM-a (moduł CAM) pokazuje WP programu
+dopiero, gdy przebieg programu doszedł do Uruchomienia ETC albo Zatwierdzenia ETC (etap wykonywany, czeka, zakończony albo nieaktualny;
+pominięty warunkiem – nie), w cyklu tego przebiegu, i do zamknięcia cyklu (najnowsze uruchomienie programu zakończone albo zamrożone –
+`RunService.CamOpenCycles`, kontrakt `IRunLauncher.CamOpenCycles`); program bez tych klocków w szablonie – CAM nie widzi jego WP. Każdy program
+ma własny przebieg, więc programy są równolegle na różnych etapach. Klocek systemowy **Zamknięcie okresu** (najwyżej jeden,
 zawsze ostatni etap; „+ Zamknięcie okresu”; F5.5) i klocek systemowy **Łączenie źródeł** (najwyżej jeden; F6.1 – P3) – zawsze z warunkiem „Przebieg zamykający” (w innym tygodniu pominięty); przebieg czeka,
 aż analityk zatwierdzi zamknięcie z komentarzem („Zatwierdź zamknięcie okresu”) – uruchomienie zostaje **zamrożone** (Z). **Struktura programu** (ACWP, Actual DLH,
 ACWP Labor / Material, wskaźniki) pokazuje dane ACTUALS w stanie z przypięcia ostatniego uruchomienia z zakończonym tym etapem (uruchomienie bez tego
@@ -414,7 +422,12 @@ co znalazł, co się zmieniło od wcześniejszego uruchomienia i czego potrzebuj
   (okres albo tydzień – `RunDefinitions.CamWeekly`), liczniki wymaganych WP (zatwierdzone, czeka na decyzję, u CAM-a, brak), „tylko
   wymagane”, WP z ETC godzin, materiałem, innymi kosztami, końcem, kto wysłał i ocenił, uzasadnienie / uwaga (estymacja dzielona – pozycja
   na każdą część WP: CAM i jego rodzaje kosztu; decyzja dotyczy części); decyzje – Zatwierdź, Zwróć (uwaga min.
-  10 znaków), Otwórz ponownie zatwierdzoną (komentarz min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka
+  10 znaków), Otwórz ponownie zatwierdzoną (komentarz min. 10 znaków), „Szczegóły / popraw” – okno estymacji (`CamEstimateDialog.tsx`):
+  wartości lat CAM-a z propozycją, prognoza, uzasadnienie, historia (kto – konto Windows – i kiedy zapisał, wysłał, ocenił, poprawił;
+  podgląd w każdym uruchomieniu) i „Popraw i zatwierdź” (zmienione lata i komentarz min. 10 znaków), „Nowa runda estymacji…” (komentarz
+  min. 10 znaków) – tylko w ostatnim, niezamrożonym uruchomieniu, gdy etap czeka; podpowiedź nad listą (`camReady.ts`): w Uruchomieniu ETC –
+  „Czekam na CAM-ów: wysłane X z Y” albo „CAM-owie wysłali wszystko” z „Sprawdź ponownie”, w Zatwierdzeniu ETC – ile czeka na decyzję
+  albo „Wszystkie wymagane zatwierdzone – możesz zaakceptować etap”
   i przebieg nie trwa; estymacja zmieniona od wczytania – odmowa (`Stale`, lista odświeżona); termin cyklu minął – komunikat. Etap
   z powiadomieniem CAM-ów – lista powiadomień cyklu i „Wyślij ponownie”.
 - **Szczegóły przebiegu** – zakładki:
@@ -436,7 +449,7 @@ niezamrożonym uruchomieniu programu, gdy nic nie trwa; uruchomienie spoza progr
 także po stronie C# (`RunService.Confirm`).
 Szczegóły (`Runs/Services/RunDetailsApi.cs`, rejestrowane na ekranie programu przez kontrakt `IRunPanels.Register`): `Runs.Details`,
 `Runs.Cell`, `Runs.StepResults`, `Runs.Rule`, `Runs.Lines`, `Runs.Export`, `Runs.Reopen`, `Runs.Cam`, `Runs.CamDecision`,
-`Runs.CamResend`; uruchomienie spoza programu – NotFound.
+`Runs.CamResend`, `Runs.CamDetail`, `Runs.CamNewRound` (decyzja „correct” – `Runs.CamDecision`); uruchomienie spoza programu – NotFound.
 
 ### P0. Uruchomienie
 

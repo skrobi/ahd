@@ -56,4 +56,10 @@ public interface IRunLauncher
     /// „Zamknięcie okresu” (zamrożone) albo przeszło do końca (zakończone) – struktura bez kolorów estymacji.
     /// </summary>
     bool CamCycleClosed(string project, string cycle) => false;
+
+    /// <summary>
+    /// Programy, w których przebieg doszedł do etapu „Uruchomienie ETC” albo „Zatwierdzenie ETC”, a cykl nie jest zamknięty → kod cyklu
+    /// estymacji (RRRR-MM albo RRRR-Tnn) – tylko ich WP widzi CAM na liście zadań (moduł CAM), w cyklu przebiegu.
+    /// </summary>
+    IReadOnlyDictionary<string, string> CamOpenCycles() => new Dictionary<string, string>();
 }

@@ -133,11 +133,48 @@ export const runDetailsMocks: Record<string, MockHandler> = {
     const p = params as P & { wp: string; decision: string; note: string | null; cam: string | null };
     const item = cam.find((i) => i.wp === p.wp && (p.cam === null || i.cam === p.cam));
     if (!item) throw new MockError('NotFound', `Nie ma estymacji WP ${p.wp}.`);
-    const status = p.decision === 'approve' ? 'Zatwierdzona' : p.decision === 'return' ? 'Zwrócona' : 'Zwrócona';
+    const status = p.decision === 'approve' || p.decision === 'correct' ? 'Zatwierdzona' : 'Zwrócona';
     cam = cam.map((i) => (i === item ? { ...i, status, tone: status === 'Zatwierdzona' ? 'ok' : 'crit', note: p.note ? `uwaga: ${p.note}` : i.note, reviewed: 'teraz · Ty' } : i));
-    return camView(p.decision === 'approve' ? `Zatwierdzono estymację WP ${p.wp}.` : `Zwrócono estymację WP ${p.wp} do CAM-a.`);
+    return camView(
+      p.decision === 'approve' ? `Zatwierdzono estymację WP ${p.wp}.`
+        : p.decision === 'correct' ? `Estymacja WP ${p.wp}: poprawiona przez Finanse i zatwierdzona.`
+        : `Zwrócono estymację WP ${p.wp} do CAM-a.`,
+    );
   },
   'Runs.CamResend': () => camView('Wysłano ponownie: 1 z 1.'),
+  'Runs.CamDetail': (params) => {
+    const p = params as P & { wp: string; cam: string | null };
+    const item = cam.find((i) => i.wp === p.wp && (p.cam === null || i.cam === p.cam));
+    if (!item) throw new MockError('NotFound', `Nie ma estymacji WP ${p.wp}.`);
+    const saved = item.status !== 'Do uzupełnienia';
+    return {
+      wp: item.wp, name: item.name, cam: item.cam, part: item.part, status: item.status, currency: item.currency,
+      lines: saved
+        ? [
+            { kind: 'H', label: 'Godziny ETC', year: 2026, proposal: 400, value: 420 },
+            { kind: 'H', label: 'Godziny ETC', year: 2027, proposal: 800, value: 760 },
+            { kind: 'M', label: 'Materiały', year: 2026, proposal: 12000, value: 12000 },
+          ]
+        : [],
+      forecast: saved ? '2026-03-01 – 2027-06-30' : '',
+      justification: saved ? 'Opóźnienie dostaw odkuwek.' : '',
+      history: saved
+        ? [
+            { when: '2026-11-25 10:12', by: 'PZL\\anowak', status: 'Wysłana', summary: 'ETC 1 200 → 1 180 h', comment: 'Opóźnienie dostaw odkuwek.' },
+            { when: '2026-11-24 15:40', by: 'PZL\\anowak', status: 'Szkic', summary: 'ETC 1 200 h · materiały 12 000 PLN', comment: '' },
+          ]
+        : [],
+      canCorrect: saved && (item.status === 'Wysłana' || item.status === 'Zatwierdzona'),
+      version: item.version,
+    };
+  },
+  'Runs.CamNewRound': (params) => {
+    const p = params as P & { comment: string };
+    if (p.comment.trim().length < 10) throw new MockError('InvalidParams', 'Podaj komentarz dla CAM-ów – po co nowa runda (min. 10 znaków).');
+    const back = cam.filter((i) => i.status === 'Wysłana' || i.status === 'Zatwierdzona').length;
+    cam = cam.map((i) => (i.status === 'Wysłana' || i.status === 'Zatwierdzona' ? { ...i, status: 'Zwrócona', tone: 'crit', note: `uwaga: ${p.comment}` } : i));
+    return camView(`Nowa runda: do CAM-ów wróciło ${back} estymacji. Powiadomienia e-mail: wysłane 1 z 1.`);
+  },
   'Projects.FixTarget': (params) => {
     const d = (params as { dictionary: string }).dictionary;
     if (d === 'WP i CAM') return { scope: 'program', dictionary: 'wp-cam', tab: 'dictionaries' };

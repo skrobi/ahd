@@ -59,6 +59,16 @@ public sealed record CamNotifyResult(IReadOnlyList<CamNotification> Notification
 /// <summary>Wynik decyzji finansisty o estymacji: powodzenie, komunikat i pozycja po decyzji (lista bez ponownego odczytu programu).</summary>
 public sealed record CamDecision(bool Ok, string Message, CamReviewItem? Item = null);
 
+/// <summary>Wiersz lat estymacji w przeglądzie Finansów: rodzaj kosztu (CamParts), rok, propozycja systemu (null – bez propozycji), wartość.</summary>
+public sealed record CamReviewLine(char Kind, int Year, decimal? Proposal, decimal Value);
+
+/// <summary>Zdarzenie historii estymacji: kiedy, kto (konto Windows), status po zdarzeniu, co się zmieniło, komentarz (uzasadnienie CAM-a albo uwaga Finansów).</summary>
+public sealed record CamReviewEvent(DateTimeOffset At, string By, string Status, string Summary, string? Comment);
+
+/// <summary>Szczegóły estymacji części WP dla Finansów: wiersze lat, prognoza (start, koniec), uzasadnienie i historia (od najnowszego).</summary>
+public sealed record CamReviewDetail(IReadOnlyList<CamReviewLine> Lines, DateOnly? ForecastStart, DateOnly? ForecastFinish, string? Justification,
+    IReadOnlyList<CamReviewEvent> History);
+
 /// <summary>
 /// Estymacje CAM dla przebiegu (etap „Zatwierdzenie ETC” – decyzje Finansów, powiadomienia CAM) i struktury programu (kolory WP). Rejestruje moduł CAM
 /// (AppServices.Contracts), używają moduły Przebiegi i Projekty (docs/architektura.md, rozdz. 5.3).
@@ -97,4 +107,19 @@ public interface ICamReview
 
     /// <summary>Powiadomienia programu w cyklu, od najnowszego.</summary>
     IReadOnlyList<CamNotification> Notifications(string project, string cycle);
+
+    /// <summary>Szczegóły zapisanej estymacji (wiersze lat, historia); null – nie zapisana.</summary>
+    CamReviewDetail? Detail(CamReviewItem item) => null;
+
+    /// <summary>
+    /// „Popraw i zatwierdź”: wartości lat estymacji wysłanej albo zatwierdzonej poprawione przez Finanse, z komentarzem (min. 10 znaków) –
+    /// zapis do „Harmonogram i budżet”, status Zatwierdzona, historia „było → jest”; estymacja zmieniona od wczytania – odmowa.
+    /// </summary>
+    CamDecision Correct(CamReviewItem item, IReadOnlyList<CamReviewLine> lines, string comment) => new(false, "Poprawa estymacji niedostępna.");
+
+    /// <summary>
+    /// Nowa runda estymacji programu w cyklu: wysłane i zatwierdzone estymacje wracają do CAM-ów jako zwrócone z komentarzem (min. 10 znaków);
+    /// „Harmonogram i budżet” bez zmian.
+    /// </summary>
+    CamDecision NewRound(string project, CamCycle cycle, string comment) => new(false, "Nowa runda estymacji niedostępna.");
 }

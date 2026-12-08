@@ -123,6 +123,26 @@ export type RunCam = {
   notify: RunCamNotify | null;
 };
 
+/** Wiersz lat estymacji: kind – H godziny, M materiały, V narzut materiałowy, O inne koszty. */
+export type RunCamLine = { kind: 'H' | 'M' | 'V' | 'O'; label: string; year: number; proposal: number | null; value: number };
+export type RunCamEvent = { when: string; by: string; status: string; summary: string; comment: string };
+/** Szczegóły estymacji części WP: wiersze lat, prognoza, uzasadnienie, historia (od najnowszego); canCorrect – „Popraw i zatwierdź”. */
+export type RunCamDetail = {
+  wp: string;
+  name: string;
+  cam: string;
+  part: string | null;
+  status: string;
+  currency: string | null;
+  lines: RunCamLine[];
+  forecast: string;
+  justification: string;
+  history: RunCamEvent[];
+  canCorrect: boolean;
+  version: string | null;
+};
+export type RunCamLineEdit = { kind: RunCamLine['kind']; year: number; value: number };
+
 export type FixTarget = { scope: 'program' | 'global'; dictionary: string; tab: 'dictionaries' | 'configuration' | null };
 
 type Pin = { project: string; pinId: number };
@@ -140,9 +160,19 @@ export type RunDetailsMethods = {
   'Runs.Reopen': { params: Pin & { comment: string }; result: { started: boolean; message: string } };
   'Runs.Cam': { params: Pin & { stepNo: number }; result: RunCam };
   'Runs.CamDecision': {
-    params: Pin & { stepNo: number; wp: string; decision: 'approve' | 'return' | 'reopen'; note: string | null; version: string | null; cam: string | null };
+    params: Pin & {
+      stepNo: number;
+      wp: string;
+      decision: 'approve' | 'return' | 'reopen' | 'correct';
+      note: string | null;
+      version: string | null;
+      cam: string | null;
+      lines?: RunCamLineEdit[] | null;
+    };
     result: RunCam;
   };
   'Runs.CamResend': { params: Pin & { stepNo: number }; result: RunCam };
+  'Runs.CamDetail': { params: Pin & { stepNo: number; wp: string; cam: string | null }; result: RunCamDetail };
+  'Runs.CamNewRound': { params: Pin & { stepNo: number; comment: string }; result: RunCam };
   'Projects.FixTarget': { params: { dictionary: string }; result: FixTarget };
 };

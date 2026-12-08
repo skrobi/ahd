@@ -1,28 +1,33 @@
 import { useState } from 'react';
 import { bridge } from '../../../bridge/bridge';
-import type { RunCam, RunCamItem } from '../../../bridge/contracts/runDetails';
+import type { RunCam, RunCamDetail, RunCamItem, RunCamLineEdit } from '../../../bridge/contracts/runDetails';
 import { useBridgeQuery } from '../../../bridge/hooks';
 import { Alert, Button, LoadingIndicator, Modal, StatusBadge, useNotify, type Tone } from '../../../ui/components';
 import { formatNumber } from '../../../ui/format';
+import { CamEstimateDialog } from './CamEstimateDialog';
+import { camReadiness, type CamStage } from './camReady';
 
 // Estymacje CAM etapu „Zatwierdzenie ETC” (dotąd panel WPF): liczniki wymaganych WP, decyzje Finansów (zatwierdź / zwróć z uwagą /
-// otwórz ponownie z komentarzem), powiadomienia CAM z ponowną wysyłką. Decyzje – ostatnie uruchomienie, etap czeka (Editable).
+// otwórz ponownie z komentarzem / popraw i zatwierdź), szczegóły estymacji z historią, nowa runda estymacji (wszystkie wysłane i zatwierdzone
+// wracają do CAM-ów), powiadomienia CAM z ponowną wysyłką. Decyzje – ostatnie uruchomienie, etap czeka (Editable).
 
 const TONE: Record<RunCamItem['tone'], Tone> = { ok: 'ok', info: 'info', crit: 'error', warn: 'warning' };
 const MIN_NOTE = 10;
 
-type Ask = { item: RunCamItem; decision: 'return' | 'reopen' };
+type Ask = { item: RunCamItem; decision: 'return' | 'reopen' } | { item: null; decision: 'round' };
 
 /** Pozycja listy – część WP jednego CAM-a (estymacja dzielona: kilka pozycji tego samego WP). */
 const rowKey = (i: RunCamItem) => `${i.wp}/${i.cam}`;
 
-export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number; stepNo: number }) {
+/** stage – etap, na którym przebieg czeka (podpowiedź, czy można iść dalej); bez niego – podgląd w szczegółach przebiegu. */
+export function CamReview({ code, pinId, stepNo, stage }: { code: string; pinId: number; stepNo: number; stage?: CamStage }) {
   const { notifyError } = useNotify();
   const q = useBridgeQuery('Runs.Cam', { project: code, pinId, stepNo });
   const [state, setState] = useState<RunCam | null>(null);
   const [onlyRequired, setOnlyRequired] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [opened, setOpened] = useState<RunCamItem | null>(null);
   const cam = state ?? q.data ?? null;
 
   const act = async (key: string, call: () => Promise<RunCam>) => {
@@ -44,6 +49,11 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
   };
   const decide = (item: RunCamItem, decision: 'approve' | 'return' | 'reopen', note: string | null) =>
     act(rowKey(item), () => bridge().call('Runs.CamDecision', { project: code, pinId, stepNo, wp: item.wp, decision, note, version: item.version, cam: item.cam }));
+  const correct = (detail: RunCamDetail, lines: RunCamLineEdit[], note: string) =>
+    act(`${detail.wp}/${detail.cam}`, () =>
+      bridge().call('Runs.CamDecision', { project: code, pinId, stepNo, wp: detail.wp, decision: 'correct', note, version: detail.version, cam: detail.cam, lines }));
+  const newRound = (comment: string) =>
+    act('round', () => bridge().call('Runs.CamNewRound', { project: code, pinId, stepNo, comment }, { timeoutMs: 120_000 }));
 
   if (!cam && q.loading) return <LoadingIndicator label="Wczytywanie estymacji CAM…" />;
   if (!cam && q.error)
@@ -54,6 +64,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
     );
   if (!cam) return null;
   const items = onlyRequired ? cam.items.filter((i) => i.required) : cam.items;
+  const readiness = camReadiness(cam, stage);
   return (
     <div className="cam-review">
       <div className="cam-review__head">
@@ -62,6 +73,11 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
         <label className="cam-review__only">
           <input type="checkbox" checked={onlyRequired} onChange={(e) => setOnlyRequired(e.target.checked)} /> tylko wymagane
         </label>
+        {cam.editable && (
+          <Button size="sm" variant="ghost" busy={busy === 'round'} disabled={busy !== null} onClick={() => setAsk({ item: null, decision: 'round' })}>
+            Nowa runda estymacji…
+          </Button>
+        )}
         <Button size="sm" variant="ghost" icon="refresh" onClick={refresh}>Odśwież</Button>
       </div>
       <div className="cam-review__chips">
@@ -71,6 +87,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
         <span className="run-chip is-new"><strong>{cam.missing}</strong> brak</span>
       </div>
       <p className="muted">{cam.summary}</p>
+      {readiness && <Alert tone={readiness.tone} title={readiness.title}>{readiness.text}</Alert>}
       {cam.message && <Alert tone="info">{cam.message}</Alert>}
       {!cam.editable && <p className="muted">Decyzje – tylko w ostatnim uruchomieniu, gdy etap czeka na akceptację.</p>}
       <div className="rd-scroll">
@@ -78,7 +95,7 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
           <thead>
             <tr>
               <th>WP</th><th>CAM</th><th>Status</th><th className="num">ETC godz.</th><th className="num">Materiał</th><th className="num">Narzut mat.</th><th className="num">Inne</th><th>Koniec</th><th>Wysłał</th><th>Ocenił</th><th>Uzasadnienie / uwaga</th>
-              {cam.editable && <th>Decyzja</th>}
+              <th>{cam.editable ? 'Decyzja' : ''}</th>
             </tr>
           </thead>
           <tbody>
@@ -95,8 +112,14 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
                 <td className="rd-nowrap">{i.submitted}</td>
                 <td className="rd-nowrap">{i.reviewed}</td>
                 <td>{i.note}</td>
+                <td className="rd-nowrap">
+                  {i.status !== 'Do uzupełnienia' && (
+                    <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setOpened(i)}>
+                      {cam.editable && (i.status === 'Wysłana' || i.status === 'Zatwierdzona') ? 'Szczegóły / popraw' : 'Szczegóły'}
+                    </Button>
+                  )}{' '}
                 {cam.editable && (
-                  <td className="rd-nowrap">
+                  <>
                     {i.status === 'Wysłana' && (
                       <>
                         <Button size="sm" icon="check" busy={busy === rowKey(i)} disabled={busy !== null} onClick={() => void decide(i, 'approve', null)}>Zatwierdź</Button>{' '}
@@ -106,8 +129,9 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
                     {i.status === 'Zatwierdzona' && (
                       <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setAsk({ item: i, decision: 'reopen' })}>Otwórz ponownie</Button>
                     )}
-                  </td>
+                  </>
                 )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -147,19 +171,31 @@ export function CamReview({ code, pinId, stepNo }: { code: string; pinId: number
           )}
         </div>
       )}
-      {ask && <NoteDialog ask={ask} onClose={() => setAsk(null)} onSubmit={async (note) => (await decide(ask.item, ask.decision, note)) && setAsk(null)} />}
+      {ask && (
+        <NoteDialog ask={ask} onClose={() => setAsk(null)}
+          onSubmit={async (note) => (await (ask.item === null ? newRound(note) : decide(ask.item, ask.decision, note))) && setAsk(null)} />
+      )}
+      {opened && (
+        <CamEstimateDialog code={code} pinId={pinId} stepNo={stepNo} item={opened} editable={cam.editable} onClose={() => setOpened(null)} onCorrect={correct} />
+      )}
     </div>
   );
 }
 
-/** Uwaga do zwrotu albo komentarz do ponownego otwarcia (min. 10 znaków). */
+/** Uwaga do zwrotu, komentarz do ponownego otwarcia albo do nowej rundy estymacji (min. 10 znaków). */
 function NoteDialog({ ask, onClose, onSubmit }: { ask: Ask; onClose: () => void; onSubmit: (note: string) => Promise<unknown> }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const ok = note.trim().length >= MIN_NOTE;
   const ret = ask.decision === 'return';
+  const text =
+    ask.item === null
+      ? { title: 'Nowa runda estymacji', label: 'Komentarz dla CAM-ów – po co nowa runda', action: 'Rozpocznij nową rundę' }
+      : ret
+        ? { title: `Zwróć estymację WP ${ask.item.wp} do CAM-a`, label: 'Uwaga dla CAM-a', action: 'Zwróć' }
+        : { title: `Otwórz ponownie estymację WP ${ask.item.wp}`, label: 'Komentarz – dlaczego otwierasz', action: 'Otwórz ponownie' };
   return (
-    <Modal open title={ret ? `Zwróć estymację WP ${ask.item.wp} do CAM-a` : `Otwórz ponownie estymację WP ${ask.item.wp}`} onClose={onClose}
+    <Modal open title={text.title} onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Anuluj</Button>
@@ -169,12 +205,18 @@ function NoteDialog({ ask, onClose, onSubmit }: { ask: Ask; onClose: () => void;
               await onSubmit(note.trim());
               setBusy(false);
             }}>
-            {ret ? 'Zwróć' : 'Otwórz ponownie'}
+            {text.action}
           </Button>
         </>
       }>
+      {ask.item === null && (
+        <p className="muted">
+          Wszystkie wysłane i zatwierdzone estymacje programu w tym cyklu wrócą do CAM-ów do poprawy (zatwierdzone wartości w „Harmonogram i budżet”
+          zostają do ponownego zatwierdzenia). CAM-owie z zaległościami dostaną e-mail.
+        </p>
+      )}
       <label className="run-comment">
-        <span>{ret ? 'Uwaga dla CAM-a' : 'Komentarz – dlaczego otwierasz'} (min. {MIN_NOTE} znaków)</span>
+        <span>{text.label} (min. {MIN_NOTE} znaków)</span>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} />
       </label>
       {!ok && note.length > 0 && <p className="muted">Jeszcze {MIN_NOTE - note.trim().length} znaków.</p>}
