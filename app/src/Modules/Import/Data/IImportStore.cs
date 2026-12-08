@@ -30,6 +30,12 @@ public interface IImportStore
     SourceFileRow? FindByHash(string sha256);
 
     /// <summary>
+    /// Lokalizacje (ścieżki czytane przez import), w których były pliki podanych źródeł (decyzje rozstrzygnięte), od ostatnio
+    /// widzianej – import źródeł programu sprawdza je najpierw.
+    /// </summary>
+    IReadOnlyList<string> SourceLocations(IReadOnlySet<string> sources) => [];
+
+    /// <summary>
     /// Zapis wersji pliku: META_SourceFile („w toku”) i dane kanoniczne (strumieniowo do CAN_Row paczkami, wiersze czytane
     /// w trakcie zapisu), po kontroli – „utworzone”; treść pliku nie jest przechowywana. Błędy treści (canonical.Totals)
     /// albo niezgodność wierszy i sum w bazie (CanonicalFlowException) – wyjątek, wiersze i wpis pliku usunięte. stage – etap zapisu dla ekranu.

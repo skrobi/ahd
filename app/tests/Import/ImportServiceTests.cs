@@ -379,6 +379,68 @@ public sealed class ImportServiceTests : IDisposable
     }
 
     [SqlFact]
+    public void Program_import_with_files_in_one_location_treats_unavailable_location_as_warning()
+    {
+        Use();
+        _config.SaveLocation(new LocationInput(null, null, "RABIT bez dostępu", Path.Combine(_root, "brak-folderu"), Active: true));
+        CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+
+        var run = _import.Run(null, default, new HashSet<string> { "ACTUALS_PAF" }, complete: true);
+
+        Assert.Equal(FileDecisions.Imported, Assert.Single(run.Files).Decision);
+        Assert.DoesNotContain(run.Issues, i => i.Level == CheckLevel.Error);
+        Assert.Contains(run.Issues, i => i.Level == CheckLevel.Warning && i.Element == "RABIT bez dostępu" && i.Message.Contains("Pominięta"));
+        Assert.Equal("zakończony", _store.Batches(1).Single().Status);
+    }
+
+    [SqlFact]
+    public void Program_import_without_files_of_its_source_keeps_unavailable_location_an_error()
+    {
+        Use();
+        _config.SaveLocation(new LocationInput(null, null, "RABIT bez dostępu", Path.Combine(_root, "brak-folderu"), Active: true));
+        CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+
+        var run = _import.Run(null, default, new HashSet<string> { "ACTUALS_CES" }, complete: true);
+
+        Assert.Contains(run.Issues, i => i.Level == CheckLevel.Error && i.Element == "RABIT bez dostępu" && i.Message.StartsWith("Lokalizacja niedostępna"));
+        Assert.Contains(run.Issues, i => i.Level == CheckLevel.Error && i.Message.StartsWith("Źródło ACTUALS_CES: brak plików"));
+    }
+
+    [SqlFact]
+    public void Program_import_reads_the_location_of_its_last_files_first_and_skips_the_others()
+    {
+        Use();
+        var rabit = Path.Combine(_root, "rabit");
+        Directory.CreateDirectory(rabit);
+        _config.SaveLocation(new LocationInput(null, null, "RABIT test", rabit, Active: true));
+        CopySample(ImportFolder, "ACTUALS_PAF_01.csv");
+        var sources = new HashSet<string> { "ACTUALS_PAF" };
+        Assert.Equal(FileDecisions.Imported, Assert.Single(_import.Run(sources: sources).Files).Decision);
+        var other = CopySample(rabit, "ACTUALS_PAF_01.csv");   // plik źródła pojawia się też w innej lokalizacji
+        File.AppendAllText(other, "2DI473;2DI473001003;51105550;x;x;PLN;1,00;PLN;1,00;USD;0,25;0,000;;;;;;;;2026;2026-03-31;3;\r\n");
+        var reports = new List<string>();
+
+        var run = _import.Run(new SyncProgress(p => reports.Add(p.Message)), default, sources, complete: true);
+
+        var file = Assert.Single(run.Files);   // bez zmian w lokalizacji programu – nic do pobrania, RABIT test nie sprawdzany
+        Assert.Equal(("Do_importu", FileDecisions.Skipped), (file.Location, file.Decision));
+        Assert.Contains(reports, r => r.Contains("pozostałe lokalizacje (RABIT test) nie sprawdzane"));
+        Assert.Equal(FileDecisions.Imported, Assert.Single(_import.Run().Files, f => f.Location == "RABIT test").Decision);   // pełny import RABIT – wszystkie lokalizacje
+    }
+
+    [Fact]
+    public void Program_order_puts_locations_of_its_last_files_first()
+    {
+        var a = new ImportLocation("A", @"\\s\a", false, "a");
+        var b = new ImportLocation("B", @"\\s\b", false, "b");
+        var manual = new ImportLocation("Do_importu", @"C:\imp", true, @"C:\imp");
+
+        Assert.Equal(["B", "A", "Do_importu"], ImportService.ProgramOrder([a, b, manual], [@"\\S\B"]).Select(l => l.Name));
+        Assert.Equal(["Do_importu", "B", "A"], ImportService.ProgramOrder([a, b, manual], [@"C:\imp", @"\\s\b"]).Select(l => l.Name));
+        Assert.Equal(["A", "B", "Do_importu"], ImportService.ProgramOrder([a, b, manual], []).Select(l => l.Name));
+    }
+
+    [SqlFact]
     public void Import_of_another_project_during_an_import_does_not_take_over_its_downloader()
     {
         Use();

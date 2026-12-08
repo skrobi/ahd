@@ -286,11 +286,26 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
         var targets = Locations().Where(l => forced is not { } f || string.Equals(l.Name, f.Location, StringComparison.OrdinalIgnoreCase)).ToList();
         if (forced is { } wanted && targets.Count == 0)
             Problem("brak pliku", Issue.Error($"Nie ma lokalizacji {wanted.Location} – sprawdź źródła ponownie.", wanted.Location));
-        foreach (var location in targets)
+        // Import źródeł programu: program jest zwykle w jednej lokalizacji – najpierw ta, w której ostatnio były pliki jego źródeł;
+        // gdy wszystkie źródła programu mają już pliki, pozostałe lokalizacje nie są sprawdzane (często bez dostępu).
+        var program = sources is not null && forced is null;
+        if (program)
+            targets = ProgramOrder(targets, store.SourceLocations(sources!));
+        var unavailable = new List<(string Location, string Message)>();
+        bool AllFound() => sources!.All(s => results.Any(r => string.Equals(r.SourceCode, s, StringComparison.OrdinalIgnoreCase)));
+        for (var index = 0; index < targets.Count; index++)
         {
+            var location = targets[index];
             if (cancellation.IsCancellationRequested)
             {
                 cancelled = true;
+                break;
+            }
+            if (program && index > 0 && AllFound())
+            {
+                var rest = targets.Skip(index).Select(l => l.Name).ToList();
+                Logger.Information("Import #{Batch}: wszystkie źródła programu znalezione – lokalizacje {Rest} nie sprawdzane", batchId, string.Join(", ", rest));
+                progress?.Report(new ImportProgress($"Źródła programu znalezione – pozostałe lokalizacje ({string.Join(", ", rest)}) nie sprawdzane"));
                 break;
             }
 
@@ -307,7 +322,11 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             {
                 Logger.Error(ex, "Lokalizacja {Location} niedostępna ({Path})", location.Name, location.Path);
                 var hint = WebDavPath.IsWebDav(location.Path) ? $" {WebDavPath.AccessHint}" : "";
-                Problem("lokalizacja niedostępna", Issue.Error($"Lokalizacja niedostępna: {ex.GetType().Name}: {ex.Message} ({location.Path}).{hint}", location.Name));
+                var message = $"Lokalizacja niedostępna: {ex.GetType().Name}: {ex.Message} ({location.Path}).{hint}";
+                if (program)
+                    unavailable.Add((location.Name, message));   // błąd tylko wtedy, gdy źródłom programu zabraknie plików (niżej)
+                else
+                    Problem("lokalizacja niedostępna", Issue.Error(message, location.Name));
                 progress?.Report(new ImportProgress($"{location.Name}: niedostępna"));
                 continue;
             }
@@ -357,6 +376,15 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
                 break;
         }
 
+        if (unavailable.Count > 0)
+        {
+            // Program: lokalizacja bez dostępu nie przeszkadza, gdy pliki wszystkich źródeł programu są w innej.
+            var found = !cancelled && AllFound();
+            foreach (var (name, message) in unavailable)
+                Problem("lokalizacja niedostępna", found
+                    ? Issue.Warning($"{message} Pominięta – pliki wszystkich źródeł programu są w innej lokalizacji.", name)
+                    : Issue.Error(message, name));
+        }
         int Count(string decision) => results.Count(r => r.Decision == decision);
         if (complete && !cancelled && sources is not null)
             // Przebieg: każde źródło programu musi mieć pliki w lokalizacjach – bez nich dane źródła byłyby niekompletne.
@@ -407,6 +435,20 @@ public sealed class ImportService(IImportStore store, AppServices services, Func
             ResolveEarlierProblems(batchId, reference);
         Logger.Information("Import #{Batch} koniec: {Summary}", batchId, run.Summary);
         return run;
+    }
+
+    /// <summary>
+    /// Kolejność lokalizacji importu źródeł programu: najpierw te, w których ostatnio były pliki jego źródeł (known – ścieżki od ostatnio
+    /// widzianej), potem pozostałe w dotychczasowej kolejności (RABIT, na końcu folder importu ręcznego).
+    /// </summary>
+    public static List<ImportLocation> ProgramOrder(IReadOnlyList<ImportLocation> locations, IReadOnlyList<string> known)
+    {
+        int Rank(ImportLocation location)
+        {
+            var at = known.Select((path, i) => (path, i)).FirstOrDefault(x => string.Equals(x.path, location.Path, StringComparison.OrdinalIgnoreCase));
+            return at.path is null ? int.MaxValue : at.i;
+        }
+        return locations.Select((l, i) => (l, i)).OrderBy(x => Rank(x.l)).ThenBy(x => x.i).Select(x => x.l).ToList();
     }
 
     /// <param name="downloader">Pobieranie plików bieżącego importu – lokalne dla wywołania Run: instancja ImportService (kontrakt

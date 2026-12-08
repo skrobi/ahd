@@ -84,6 +84,21 @@ public sealed class SqlImportStore(SqlDatabase db) : IImportStore
             Discard(fileId);
     }
 
+    public IReadOnlyList<string> SourceLocations(IReadOnlySet<string> sources)
+    {
+        if (sources.Count == 0)
+            return [];
+        using var connection = db.Open();
+        return connection.Query<string>(
+            $"""
+            SELECT s.Location FROM {_seen} s
+            WHERE s.SourceCode IN @codes AND s.Decision IN @settled
+            GROUP BY s.Location
+            ORDER BY MAX(s.Id) DESC
+            """,
+            new { codes = sources.ToArray(), settled = FileDecisions.Settled.ToArray() }).ToList();
+    }
+
     public SourceFileSeenRow? LastSettled(string location, string fileName)
     {
         using var connection = db.Open();
