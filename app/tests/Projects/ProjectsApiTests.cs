@@ -23,10 +23,15 @@ public class ProjectsApiTests
     private static async Task<JsonElement> Call(BridgeRouter router, string method, string parameters = "null") =>
         JsonDocument.Parse((await router.HandleAsync($$"""{"kind":"request","id":"r","method":"{{method}}","params":{{parameters}}}"""))!).RootElement;
 
-    private static ProjectOverview Overview(string code) => new(code, "Program", ProjectTypes.Cas, "CAS Compliance", At, "u", null,
+    private static IndicatorsPayload Payload() => new("2026-T48 #3", RunStatuses.Ok, At,
         [new ProjectStatusChip("rabit", "Dane RABIT", "", "neutral")],
         ProjectIndicators.Kpis(new StructureSummary(3, 2, 1000, 500, null, null, 0, 0, Acwp: 250), null, "PLN", ProjectSettings.DefaultActualsAmount, null, null),
-        new ProjectStructureStats(3, 2, 0, 0, null, null), true, new ProjectFoldersView("x", "x", "ok", "ok", "it"), At);
+        new ProjectStructureStats(3, 2, 0, 0, null, null));
+
+    private static SavedIndicators Saved(long pinId) => new(pinId, At.AddMinutes(5), "PZL\\analityk", JsonSerializer.Serialize(Payload()));
+
+    private static ProjectOverview Overview(string code) => new(code, "Program", ProjectTypes.Cas, "CAS Compliance", At, "u", null,
+        "Wszystkie etapy zakończone (3 z 3).", ProjectOverviewService.View(Saved(10), null), true, new ProjectFoldersView("x", "x", "ok", "ok", "it"), At);
 
     [Fact]
     public void Entry_has_type_label_folder_and_last_run()
@@ -47,6 +52,7 @@ public class ProjectsApiTests
         var deleted = new List<string>();
         var reports = new List<(string, string)>();
         Action<string>? finished = null;
+        Action<string>? saved = null;
         var api = new ProjectsApi(
             () => [ProjectsApi.Entry(Project("M28", ProjectTypes.Cas), null, "x")],
             code =>
@@ -61,7 +67,8 @@ public class ProjectsApiTests
                 return new ProjectActionResult(true, "Zapisano", @"C:\r.xlsx");
             },
             code => new ProjectActionResult(true, $"Utworzono foldery {code}"),
-            handler => finished = handler);
+            handler => finished = handler,
+            handler => saved = handler);
         var router = new BridgeRouter(ModuleKeys.Projects);
         api.Register(router);
         string? sent = null;
@@ -83,7 +90,9 @@ public class ProjectsApiTests
         Assert.True(ok.GetProperty("ok").GetBoolean());
         Assert.Equal(["M28", "S70"], deleted);
         Assert.Equal("Refused", refused.GetProperty("error").GetProperty("code").GetString());
-        Assert.Equal("ACWP", overview.GetProperty("kpis")[2].GetProperty("tiles")[1].GetProperty("label").GetString());
+        Assert.Equal("ACWP", overview.GetProperty("indicators").GetProperty("kpis")[2].GetProperty("tiles")[1].GetProperty("label").GetString());
+        Assert.Equal("2026-T48 #3", overview.GetProperty("indicators").GetProperty("runLabel").GetString());
+        Assert.Equal("Wszystkie etapy zakończone (3 z 3).", overview.GetProperty("stage").GetString());
         Assert.True(overview.GetProperty("hasBurdenReport").GetBoolean());
         Assert.Equal("NotFound", missing.GetProperty("error").GetProperty("code").GetString());
         Assert.Equal(@"C:\r.xlsx", report.GetProperty("path").GetString());
@@ -93,6 +102,48 @@ public class ProjectsApiTests
         Assert.Equal(BridgeErrorCodes.UnknownMethod, classic.GetProperty("error").GetProperty("code").GetString());
         Assert.Equal(BridgeErrorCodes.InvalidParams, empty.GetProperty("error").GetProperty("code").GetString());
         Assert.Contains("Projects.RunFinished", sent);
+        saved!("M28");
+        Assert.Contains("Projects.IndicatorsSaved", sent);
+    }
+
+    [Fact]
+    public void Saved_indicators_read_back_with_note_when_newer_run_is_open()
+    {
+        var finished = Run(RunStatuses.Ok, 0, 0);                   // PinId 10 – ten z zapisem
+        var newer = Run(RunStatuses.Running, 0, 0) with { PinId = 11, PinNo = 4 };
+        var stopped = Run(RunStatuses.Blocked, 1, 0) with { PinId = 11, PinNo = 4 };
+
+        var same = ProjectOverviewService.View(Saved(10), finished)!;
+        var running = ProjectOverviewService.View(Saved(10), newer)!;
+        var blocked = ProjectOverviewService.View(Saved(10), stopped)!;
+
+        Assert.Equal((10L, "2026-T48 #3", RunStatuses.Ok, @"PZL\analityk"), (same.PinId, same.RunLabel, same.RunStatus, same.SavedBy));
+        Assert.Equal(Payload().Kpis.SelectMany(g => g.Tiles).Select(t => (t.Label, t.Value, t.Pending)), same.Kpis.SelectMany(g => g.Tiles).Select(t => (t.Label, t.Value, t.Pending)));
+        Assert.Equal((3, 2), (same.Structure.Wps, same.Structure.Cams));
+        Assert.Null(same.Note);
+        Assert.Contains("nie zakończył", running.Note);
+        Assert.Contains("2026-T48 #3", running.Note);
+        Assert.Contains("nie zakończył", blocked.Note);
+        Assert.Null(ProjectOverviewService.View(null, finished));                                        // brak zakończonego przebiegu
+        Assert.Null(ProjectOverviewService.View(new SavedIndicators(10, At, "u", "{zepsute"), finished)); // zapis nieczytelny – jak brak
+    }
+
+    [Fact]
+    public void Only_finished_runs_save_indicators_and_stage_says_where_the_run_is()
+    {
+        Assert.True(ProjectOverviewService.IsFinished(RunStatuses.Ok));
+        Assert.True(ProjectOverviewService.IsFinished(RunStatuses.Warnings));
+        Assert.True(ProjectOverviewService.IsFinished(RunStatuses.Errors));
+        Assert.All(new[] { RunStatuses.Running, RunStatuses.NeedsAction, RunStatuses.Blocked, RunStatuses.Failed, RunStatuses.Abandoned },
+            status => Assert.False(ProjectOverviewService.IsFinished(status)));
+
+        static RunStepRow Step(int no, string name, string status) => new(10, no, name, name, status, null, null, null, 0, 0, null);
+        Assert.Null(ProjectOverviewService.Stage([]));
+        Assert.Equal("Etap 2 z 3 „Zatwierdzenie ETC” – czeka na decyzję. Zrobione 1 z 3.", ProjectOverviewService.Stage(
+            [Step(1, "Import", RunStepStatuses.Done), Step(2, "Zatwierdzenie ETC", RunStepStatuses.NeedsAction), Step(3, "Zamknięcie", RunStepStatuses.Waiting)]));
+        Assert.Equal("Etap 3 z 3 „Zamknięcie” – w toku. Zrobione 2 z 3.", ProjectOverviewService.Stage(
+            [Step(1, "Import", RunStepStatuses.Done), Step(2, "Walidacja", RunStepStatuses.Done), Step(3, "Zamknięcie", RunStepStatuses.Running)]));
+        Assert.Equal("Wszystkie etapy zakończone (2 z 2).", ProjectOverviewService.Stage([Step(1, "Import", RunStepStatuses.Done), Step(2, "Walidacja", RunStepStatuses.Done)]));
     }
 
     [Fact]

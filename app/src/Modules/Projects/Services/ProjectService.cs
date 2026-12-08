@@ -804,6 +804,12 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     /// <summary>Z kiedy są dane ACTUALS (data raportu w RABIT, import, ostatnie sprawdzenie) – nagłówek ekranu projektu.</summary>
     public ActualsFreshness ActualsFreshness() => new(store.ActualsFiles());
 
+    /// <summary>Zapis wskaźników programu po zakończonym uruchomieniu przebiegu (ProjectOverviewService.SaveAfterRun).</summary>
+    public void SaveIndicators(string code, long pinId, string payload) => store.SaveIndicators(code, pinId, payload);
+
+    /// <summary>Ostatnio zapisane wskaźniki programu; null – brak zakończonego przebiegu z zapisem.</summary>
+    public SavedIndicators? LastIndicators(string code) => store.Indicators(code);
+
     /// <summary>Ostatni przebieg programu z zatwierdzonymi danymi ACTUALS – stan danych struktury; null – ostatni import.</summary>
     public ApprovedActuals? ApprovedActuals(string code) => store.ApprovedActuals(code);
 

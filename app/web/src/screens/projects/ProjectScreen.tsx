@@ -20,11 +20,10 @@ export type ProjectTab = 'indicators' | 'structure' | 'reports' | 'dictionaries'
  * Foldery w React (słowniki programu – edytor słowników jak ekran Słowniki, Dictionaries.* z kodem programu).
  */
 export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) {
-  // „Odśwież” – ponowny odczyt danych w C#; inaczej przegląd z sesji programu (przejście między zakładkami i modułami – bez czekania).
-  const [refresh, setRefresh] = useState(false);
-  const overview = useBridgeQuery('Projects.GetOverview', { code, refresh });
-  const reread = () => (refresh ? overview.reload() : setRefresh(true));
+  // Przegląd bez budowy struktury: przebieg, jego etap i wskaźniki zapisane po ostatnim zakończonym przebiegu (szybki odczyt).
+  const overview = useBridgeQuery('Projects.GetOverview', { code });
   useBridgeEvent('Projects.RunFinished', (e) => e.code === code && overview.reload());
+  useBridgeEvent('Projects.IndicatorsSaved', (e) => e.code === code && overview.reload());
   const data = overview.data;
   const base = `/projects/${encodeURIComponent(code)}`;
   const items: SidebarItem[] = [
@@ -46,7 +45,7 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
         status={state && <StatusBadge {...runStateView[state]} title="Stan ostatniego przebiegu" />}
         subtitle={data ? `${data.typeLabel} · utworzony ${formatDateTime(data.createdAt)} przez ${data.createdBy}` : undefined}
         actions={
-          <Button icon="refresh" onClick={reread} busy={overview.loading && !!data} title="Ponowny odczyt struktury, kosztów i produkcji">
+          <Button icon="refresh" onClick={overview.reload} busy={overview.loading && !!data} title="Ponowny odczyt przebiegu i zapisanych wskaźników">
             Odśwież
           </Button>
         }
@@ -59,7 +58,7 @@ export function ProjectScreen({ code, tab }: { code: string; tab: ProjectTab }) 
             {overview.error.message}
           </Alert>
         )}
-        {!data && overview.loading && <LoadingIndicator label="Wczytywanie programu – struktura P1S, koszty ACTUALS, produkcja PZLPROD…" />}
+        {!data && overview.loading && <LoadingIndicator label="Wczytywanie programu…" />}
         {data && tab === 'indicators' && <IndicatorsTab data={data} runTo={`${base}/run`} structureTo={`${base}/structure`} />}
         {data && tab === 'structure' && <StructureTab code={code} />}
         {data && tab === 'reports' && <ReportsTab data={data} />}
@@ -77,7 +76,8 @@ const chipTone: Record<ProjectStatusChip['tone'], Tone> = { neutral: 'neutral', 
 function IndicatorsTab({ data, runTo, structureTo }: { data: ProjectOverview; runTo: string; structureTo: string }) {
   const run = data.lastRun;
   const state = runState(run);
-  const s = data.structure;
+  const ind = data.indicators;
+  const s = ind?.structure;
   return (
     <div className="ui-stack">
       <div className="project-top">
@@ -95,6 +95,7 @@ function IndicatorsTab({ data, runTo, structureTo }: { data: ProjectOverview; ru
               <div className="project-run-card__name">
                 {runName(run)} <span className="muted">· {formatDateTime(run.finishedAt ?? run.startedAt)}</span>
               </div>
+              {data.stage && <p className="project-run-card__stage">{data.stage}</p>}
               {!run.running && (
                 <div className="project-run-card__counts">
                   <span className={run.errors > 0 ? 'is-error' : ''}>{plural(run.errors, 'błąd', 'błędy', 'błędów')}</span>
@@ -116,32 +117,59 @@ function IndicatorsTab({ data, runTo, structureTo }: { data: ProjectOverview; ru
               Struktura
             </Button>
           </header>
-          <div className="project-stats">
-            <Stat value={s.wps} label="WP" />
-            <Stat value={s.cams} label="CAM" />
-            <Stat value={s.elementsWithoutWp} label="elementy bez WP" tone={s.elementsWithoutWp > 0 ? 'warning' : undefined} />
-            <Stat value={s.wpsWithoutBudget} label="WP bez budżetu" tone={s.wpsWithoutBudget > 0 ? 'warning' : undefined} />
-          </div>
-          <div className="muted">Termin: {s.start ?? '—'} – {s.finish ?? '—'}</div>
+          {s ? (
+            <>
+              <div className="project-stats">
+                <Stat value={s.wps} label="WP" />
+                <Stat value={s.cams} label="CAM" />
+                <Stat value={s.elementsWithoutWp} label="elementy bez WP" tone={s.elementsWithoutWp > 0 ? 'warning' : undefined} />
+                <Stat value={s.wpsWithoutBudget} label="WP bez budżetu" tone={s.wpsWithoutBudget > 0 ? 'warning' : undefined} />
+              </div>
+              <div className="muted">Termin: {s.start ?? '—'} – {s.finish ?? '—'}</div>
+            </>
+          ) : (
+            <p className="muted">Struktura w liczbach pojawi się po zakończonym przebiegu. Bieżącą strukturę zobaczysz na zakładce Struktura.</p>
+          )}
         </section>
       </div>
 
-      <section className="ui-card ui-card__body">
-        <h2>Skąd są dane</h2>
-        <ul className="project-statuses">
-          {data.statuses.map((status) => (
-            <StatusRow key={status.key} status={status} />
-          ))}
-        </ul>
-      </section>
+      {ind ? (
+        <>
+          {ind.note && <Alert tone="info">{ind.note}</Alert>}
+          <section className="ui-card ui-card__body">
+            <h2>Skąd są dane</h2>
+            <ul className="project-statuses">
+              {ind.statuses.map((status) => (
+                <StatusRow key={status.key} status={status} />
+              ))}
+            </ul>
+          </section>
 
-      {/* Grupy z 1–2 wskaźnikami obok siebie, większe – w pełnym wierszu. */}
-      <div className="project-kpi-groups">
-        {data.kpis.map((group) => (
-          <KpiSection key={group.name} group={group} />
-        ))}
-      </div>
-      <p className="muted project-note">Stan z {formatDateTime(data.readAt)}. Wskaźniki EV (BCWS, BCWP, CPI, SPI, EAC) pojawią się po obliczeniu EV w przebiegu.</p>
+          {/* Grupy z 1–2 wskaźnikami obok siebie, większe – w pełnym wierszu. */}
+          <div className="project-kpi-groups">
+            {ind.kpis.map((group) => (
+              <KpiSection key={group.name} group={group} />
+            ))}
+          </div>
+          <p className="muted project-note">
+            Wskaźniki z przebiegu {ind.runLabel} ({ind.runStatus}) – dane z {formatDateTime(ind.dataAt)}, zapisane {formatDateTime(ind.savedAt)} ({ind.savedBy}).
+            Odświeżą się po zakończeniu kolejnego przebiegu. Wskaźniki EV (BCWS, BCWP, CPI, SPI, EAC) pojawią się po obliczeniu EV w przebiegu.
+          </p>
+        </>
+      ) : (
+        <section className="ui-card ui-card__body">
+          <EmptyState
+            icon="activity"
+            title="Brak wskaźników – program nie ma jeszcze zakończonego przebiegu"
+            description="Wskaźniki są liczone i zapisywane, gdy przebieg programu się zakończy. Uruchom albo dokończ przebieg na zakładce Przebieg."
+            action={
+              <Button icon="pulse" onClick={() => navigate(runTo)}>
+                Policz teraz
+              </Button>
+            }
+          />
+        </section>
+      )}
     </div>
   );
 }

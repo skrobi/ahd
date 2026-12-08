@@ -67,7 +67,7 @@ Wyjątek – migracje, które zmieniły wartości w miejscu, w całej historii: 
 `BurdenGroup` → `BurdenGroupId` z usunięciem kolumny) i 038/039 (`CostKind`).
 
 Wyjątek – **usunięcie programu** (lista programów, „Usuń”, po ostrzeżeniu; `SqlProjectStore.Delete`): w jednej transakcji trwale usuwa
-przebiegi programu (`META_Run`, `META_RunPin`, `META_RunStep`, `RUN_Balance`, `RUN_BalanceEv`, `RUN_Issue`), wiersze programu
+przebiegi programu (`META_Run`, `META_RunPin`, `META_RunStep`, `RUN_Balance`, `RUN_BalanceEv`, `RUN_Issue`, `RUN_Indicators`), wiersze programu
 w słownikach z historią (WP i CAM, Harmonogram i budżet, Kategorie WBS, Wykluczenia, Źródła danych, Parametry projektu, Cost Category
 programu), nakładkę (`META_PerformanceObjective`) i `META_Project`. Zostają: dane importów, dziennik (wpis o usunięciu), folder na dysku.
 
@@ -571,6 +571,14 @@ wielkość liter i akcenty według sortowania (collation) bazy. `CAN_Row`: staty
 na przeliczenie kilkunastu statystyk całej tabeli (PZLTEST: ok. 7 s przy 29,7 mln wierszy); zapytania do `CAN_Row` filtrują
 po jednym pliku, więc nieaktualne statystyki nie zmieniają im planów. Statystyki utworzone później automatycznie na innych
 kolumnach znów są odświeżane – w razie potrzeby ponownie `sp_autostats`. Wymaga aplikacji 0.69.0.
+
+**Migracja `sql/mssql/066_wskazniki_przebiegu.sql`:** `RUN_Indicators` – wskaźniki programu zapisane po zakończonym
+uruchomieniu przebiegu (stan zakończony, z ostrzeżeniami albo z zaakceptowanymi błędami): `PinId` (klucz – jeden wiersz na
+uruchomienie, ponowne zakończenie nadpisuje), `Project`, `SavedAt`, `SavedBy`, `Payload` – JSON treści zakładki Wskaźniki
+(kafelki wskaźników, struktura w liczbach, „Skąd są dane”, opis i stan uruchomienia, chwila odczytu danych). Liczy aplikacja
+w tle po zakończeniu pracy przebiegu (`ProjectOverviewService.SaveAfterRun`, ze struktury programu – koszty i produkcja czytane
+od nowa); ekran programu czyta ostatni wiersz programu zamiast budować strukturę przy otwarciu. Usunięcie programu usuwa też
+jego wiersze. Wymaga aplikacji 0.70.0.
 
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód

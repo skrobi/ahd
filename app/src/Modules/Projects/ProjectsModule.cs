@@ -61,7 +61,7 @@ public sealed class ProjectsModule : IModule
             (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)),
             title => UiThread.Invoke(() => dialogs.OpenExcel(title)),
             import => UiThread.InvokeAsync(import.SignIn)), _sessions);
-        // Wskaźniki i Struktura – jedna sesja struktury programu (jeden odczyt kosztów, P1S i produkcji na otwarcie programu).
+        // Wskaźniki – zapisane po zakończonym przebiegu (RUN_Indicators); liczone ze wspólnej sesji struktury programu (jak zakładka Struktura).
         var overview = new ProjectOverviewService(service, structure.Session);
         if (service.Runs is { } finishedRuns)
             finishedRuns.Finished += structure.Stale;
@@ -72,7 +72,7 @@ public sealed class ProjectsModule : IModule
                 return service.Projects().Select(p => ProjectsApi.Entry(p, runs.GetValueOrDefault(p.Code), service.Folders.PathOf(p.Code))).ToList();
             },
             service.Delete,
-            (code, refresh) => overview.Read(code, DateOnly.FromDateTime(DateTime.Today), refresh),
+            (code, _) => overview.Read(code),
             (code, report) => ExportReport(service, dialogs, code, report),
             code =>
             {
@@ -83,6 +83,12 @@ public sealed class ProjectsModule : IModule
             {
                 if (service.Runs is { } runs)
                     runs.Finished += handler;
+            },
+            // Zakończone uruchomienie przebiegu – wskaźniki liczone i zapisywane w tle, potem zdarzenie Projects.IndicatorsSaved.
+            saved =>
+            {
+                if (service.Runs is { } runs)
+                    runs.Finished += code => Task.Run(() => SaveIndicators(overview, code, saved));
             });
         var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe, service.ValidateObjectives, (code, tree) =>
         {
@@ -113,6 +119,19 @@ public sealed class ProjectsModule : IModule
         service.AcwpChanges?.Register(router, (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)));
         // Szczegóły przebiegu zakładki Przebieg (Runs.*) – mostek modułu Przebiegi.
         service.RunPanels?.Register(router, (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)), start => UiThread.InvokeAsync(start));
+    }
+
+    private static void SaveIndicators(ProjectOverviewService overview, string code, Action<string> saved)
+    {
+        try
+        {
+            if (overview.SaveAfterRun(code))
+                UiThread.Post(() => saved(code));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Serilog.Log.ForContext("Module", "projects").Error(ex, "Program {Code}: zapis wskaźników po przebiegu nie powiódł się", code);
+        }
     }
 
     /// <summary>Raport do Excela z ekranu webowego programu: okno zapisu pliku (wątek okna), zapis w tle .</summary>

@@ -20,7 +20,21 @@ export type ProjectStatusChip = { key: string; text: string; details: string; to
 export type ProjectStructureStats = { wps: number; cams: number; elementsWithoutWp: number; wpsWithoutBudget: number; start: string | null; finish: string | null };
 export type ProjectFolders = { path: string; preview: string; checkLevel: 'ok' | 'warning' | 'error'; checkMessage: string; itRequest: string };
 
-/** Models/ProjectOverview.cs */
+/** Models/ProjectIndicatorsView.cs – wskaźniki zapisane po zakończonym przebiegu (RUN_Indicators); note – np. nowszy przebieg jeszcze trwa. */
+export type ProjectIndicators = {
+  pinId: number;
+  runLabel: string;
+  runStatus: string;
+  dataAt: string;
+  savedAt: string;
+  savedBy: string;
+  statuses: ProjectStatusChip[];
+  kpis: KpiGroup[];
+  structure: ProjectStructureStats;
+  note: string | null;
+};
+
+/** Models/ProjectOverview.cs – bez budowy struktury programu; indicators null – program bez zakończonego przebiegu. */
 export type ProjectOverview = {
   code: string;
   name: string;
@@ -29,9 +43,9 @@ export type ProjectOverview = {
   createdAt: string;
   createdBy: string;
   lastRun: ProjectRun | null;
-  statuses: ProjectStatusChip[];
-  kpis: KpiGroup[];
-  structure: ProjectStructureStats;
+  /** Etap najnowszego uruchomienia prostymi słowami (jak asystent zakładki Przebieg). */
+  stage: string | null;
+  indicators: ProjectIndicators | null;
   hasBurdenReport: boolean;
   folders: ProjectFolders;
   readAt: string;
@@ -42,7 +56,7 @@ export type ProjectActionResult = { done: boolean; message: string; path: string
 export type ProjectsMethods = {
   'Projects.GetList': { params: void; result: ProjectListEntry[] };
   'Projects.Delete': { params: { code: string }; result: boolean };
-  /** refresh – ponowny odczyt P1S, kosztów i produkcji; bez niego – struktura wczytana wcześniej (sesja programu wspólna z zakładką Struktura). */
+  /** Przegląd programu: przebieg, jego etap i zapisane wskaźniki – bez budowy struktury (refresh – bez znaczenia, zostaje dla zgodności). */
   'Projects.GetOverview': { params: { code: string; refresh?: boolean }; result: ProjectOverview };
   'Projects.ExportReport': { params: { code: string; report: 'costs' | 'casCosts' }; result: ProjectActionResult };
   'Projects.CreateFolders': { params: { code: string }; result: ProjectActionResult };
@@ -50,4 +64,6 @@ export type ProjectsMethods = {
 
 export type ProjectsEvents = {
   'Projects.RunFinished': { code: string };
+  /** Wskaźniki programu zapisane po zakończonym przebiegu (liczone w tle po Projects.RunFinished). */
+  'Projects.IndicatorsSaved': { code: string };
 };

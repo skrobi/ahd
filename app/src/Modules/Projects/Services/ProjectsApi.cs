@@ -9,7 +9,7 @@ namespace PzlEv.Modules.Projects.Services;
 /// Projects.GetList (programy z ostatnim przebiegiem), Projects.Delete (ProjectService.Delete); kreator – WizardApi (/projects/new).
 /// Ekran programu (zakładki Wskaźniki, Raporty, Foldery): Projects.GetOverview (ProjectOverviewService), Projects.ExportReport
 /// (raporty Excel – okno zapisu pliku), Projects.CreateFolders; pozostałe zakładki – StructureApi, DictionaryApi, RunApi i Runs.*.
-/// Zakończony przebieg programu – zdarzenie Projects.RunFinished.
+/// Zakończony przebieg programu – zdarzenie Projects.RunFinished; zapisane po nim wskaźniki programu – Projects.IndicatorsSaved.
 /// </summary>
 public sealed class ProjectsApi(
     Func<IReadOnlyList<ProjectListEntry>> list,
@@ -17,7 +17,8 @@ public sealed class ProjectsApi(
     Func<string, bool, ProjectOverview?> overview,
     Func<string, string, ProjectActionResult> exportReport,
     Func<string, ProjectActionResult> createFolders,
-    Action<Action<string>>? onRunFinished = null)
+    Action<Action<string>>? onRunFinished = null,
+    Action<Action<string>>? onIndicatorsSaved = null)
 {
     public static IReadOnlySet<string> Reports { get; } = new HashSet<string> { "costs", "casCosts" };
 
@@ -38,6 +39,7 @@ public sealed class ProjectsApi(
                 : throw new BridgeException(BridgeErrorCodes.InvalidParams, $"Nieznany raport '{request.Report}'")));
         router.Register<ProjectCodeRequest, ProjectActionResult>("Projects.CreateFolders", (request, _) => Task.FromResult(createFolders(Code(request.Code))));
         onRunFinished?.Invoke(code => router.Publish("Projects.RunFinished", new ProjectCodeRequest(code)));
+        onIndicatorsSaved?.Invoke(code => router.Publish("Projects.IndicatorsSaved", new ProjectCodeRequest(code)));
     }
 
     /// <summary>Wiersz listy z programu, jego ostatniego przebiegu (null – brak) i folderu.</summary>

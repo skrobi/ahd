@@ -63,6 +63,15 @@ export const projectsMocks: Record<string, MockHandler> = {
       createdAt: '2026-09-14T09:12:00+02:00',
       createdBy: 'PZL\\anowak',
       lastRun: p.lastRun,
+      stage: p.lastRun ? (p.lastRun.running ? 'Etap 3 z 8 „Walidacja ACTUALS” – w toku. Zrobione 2 z 8.' : 'Wszystkie etapy zakończone (8 z 8).') : null,
+      indicators: !p.lastRun || p.code === 'MRO-2026' || p.code === 'CAS-TOOL' ? null : {
+      pinId: 10,
+      runLabel: '2026-T47 #3',
+      runStatus: 'zakończony',
+      dataAt: '2026-12-02T16:20:00+01:00',
+      savedAt: '2026-12-02T16:21:00+01:00',
+      savedBy: 'PZL\\anowak',
+      note: p.lastRun.running ? `Przebieg ${p.lastRun.label} jeszcze się nie zakończył – wskaźniki z ostatniego zakończonego przebiegu 2026-T47 #3.` : null,
       statuses: [
         approved
           ? { key: 'structure', text: 'ACTUALS struktury: zatwierdzone w przebiegu 2026-T47 #3 (stan z 24.11.2026 07:40)', details: 'Koszty struktury w stanie danych z chwili przypięcia przebiegu 2026-T47 #3 – nowszy import RABIT ich nie zmienia (docs/pipeline-fazy.md, rozdz. 4.1).', tone: 'neutral' }
@@ -75,6 +84,7 @@ export const projectsMocks: Record<string, MockHandler> = {
       ],
       kpis,
       structure: { wps: 214, cams: 31, elementsWithoutWp: p.code === 'M28' ? 6 : 0, wpsWithoutBudget: p.code === 'M28' ? 4 : 0, start: '2025-03-01', finish: '2028-06-30' },
+      },
       hasBurdenReport: cas,
       folders: {
         path: p.folder,
