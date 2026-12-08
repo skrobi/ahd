@@ -277,7 +277,10 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   chwila odczytu). Ponowny odczyt: „Odśwież” w nagłówku programu, „Odśwież P1S i koszty” w Strukturze, zakończony przebieg
   programu (sesja oznaczona jako nieaktualna), import źródeł z ekranu programu. Struktura P1S (`LOG.WBS`) – raz na sesję
   aplikacji, ponownie tylko na „Odśwież”. Koszty ACTUALS (baza PZL_EV) czytane równolegle z odczytami PZLPROD (P1S,
-  produkcja); czasy kroków – log `Program <kod>: przegląd / struktura (ekran webowy) …`.
+  produkcja); czasy kroków – log `Program <kod>: przegląd / struktura (ekran webowy) …`. Z tych samych sesji korzysta lista
+  zadań CAM (`CamWorkPackagesSource` – WP CAM-a ze struktur jego programów): koszty i produkcja programu czytane przy pierwszym
+  odczycie programu (ekran programu albo CAM), wybór kolejnego CAM-a i powrót na ekran CAM – z pamięci, słowniki programu
+  („WP i CAM”, „Harmonogram i budżet”) – zawsze bieżące; „Odśwież” na ekranie CAM czyta koszty i produkcję jego programów od nowa.
 - **Komórki czekają lokalnie do „Zapisz strukturę”** – zmiana WP, CAM, budżetu, dat… nie wywołuje zapisu ani
   przeliczenia tabeli (wcześniej każdy klik zapisywał i budował strukturę od nowa). Zmieniona komórka – żółta z paskiem;
   jedna pozycja na komórkę (powrót do wartości z bazy ją usuwa); zmiany przeżywają przełączanie zakładek (jak wersja

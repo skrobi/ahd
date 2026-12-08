@@ -278,6 +278,20 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
         Assert.Equal((420.5m, "2028-03-31"), (Row("4D06WP000001").EtcHours, Row("4D06WP000001").ForecastFinish));
         Assert.Null(budget["Actual Start"]);                                                            // bez dat rzeczywistych – bez zmian
 
+        // Sesje struktury programu (wspólne z ekranem programu): te same WP co odczyt bez sesji; koszty i produkcja – z pamięci sesji,
+        // słowniki programu – bieżące (zatwierdzona estymacja widoczna od razu); refresh – koszty od nowa.
+        var sessions = new System.Collections.Concurrent.ConcurrentDictionary<string, StructureSession>(StringComparer.OrdinalIgnoreCase);
+        var cached = new CamWorkPackagesSource(_service, code => sessions.GetOrAdd(code, c => new StructureSession(_service, c)));
+        static IEnumerable<(string, string, decimal, decimal?, string?, bool)> Key(IEnumerable<CamWorkPackage> wps) =>
+            wps.Select(w => (w.Project, w.Wp, w.BacHours, w.EtcHours, w.ForecastFinish, w.Finished)).OrderBy(k => k.Project).ThenBy(k => k.Wp);
+        Assert.Equal(Key(source.WorkPackages("E123456")), Key(cached.WorkPackages("E123456")));
+        var costs = sessions["M28"].Costs;
+        Assert.Null(source.ApplyEstimate("M28", "AC-CAB.6.38.01", 400m, null, null, null, null));
+        Assert.Equal(400m, Assert.Single(cached.WorkPackages("e123456"), w => w.Project == "M28").EtcHours);
+        Assert.Same(costs, sessions["M28"].Costs);
+        cached.WorkPackages("E123456", refresh: true);
+        Assert.NotSame(costs, sessions["M28"].Costs);
+
         // Daty rzeczywiste podane przez CAM-a – Actual Start / Actual Koniec w strukturze.
         Assert.Null(source.ApplyEstimate("M28", "AC-CAB.6.38.01", 420.5m, 1234.567m, null, null, null, new DateOnly(2026, 1, 12), new DateOnly(2026, 9, 30)));
         budget = Assert.Single(_service.Rows(ProjectDictionaries.ScheduleBudget, "M28"));

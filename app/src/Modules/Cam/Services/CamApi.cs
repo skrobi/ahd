@@ -15,7 +15,8 @@ namespace PzlEv.Modules.Cam.Services;
 public sealed class CamApi(CamService service)
 {
     private readonly Lock _gate = new();
-    private Loaded? _loaded;
+    // WP wczytane dla każdego CAM-a – odpowiedź wcześniej wybranego CAM-a, która przyjdzie później, nie zastępuje bieżącego.
+    private readonly Dictionary<string, Loaded> _loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string, string), (CamWorkPackage Wp, CamEstimate Estimate)> _opened = [];
     private (string Cycle, CamProgress Progress)? _progress;
 
@@ -25,7 +26,7 @@ public sealed class CamApi(CamService service)
     public void Register(BridgeRouter router)
     {
         router.Register("Cam.Get", ct => Task.Run(() => Get(), ct));
-        router.Register<CamRequest, CamWorklist>("Cam.Load", (r, ct) => Task.Run(() => Load(r.Cam), ct));
+        router.Register<CamLoadRequest, CamWorklist>("Cam.Load", (r, ct) => Task.Run(() => Load(r.Cam, r.Refresh), ct));
         router.Register<CamRequest, CamWorklist>("Cam.Worklist", (r, ct) => Task.Run(() => Worklist(r.Cam), ct));
         router.Register<CamResultsRequest, CamResultsView>("Cam.Results", (r, ct) => Task.Run(() => Results(r), ct));
         router.Register<CamWpRequest, CamEditor>("Cam.Open", (r, ct) => Task.Run(() => Open(r), ct));
@@ -44,18 +45,19 @@ public sealed class CamApi(CamService service)
     }
 
     /// <summary>
-    /// WP CAM-a ze struktur programów (wolny odczyt), cykle programów, w których przebieg doszedł do etapu ETC (CamService.OpenCycles),
-    /// lista zadań – tylko WP tych programów, w cyklu ich przebiegu.
+    /// WP CAM-a ze struktur programów, cykle programów, w których przebieg doszedł do etapu ETC (CamService.OpenCycles),
+    /// lista zadań – tylko WP tych programów, w cyklu ich przebiegu. Koszty i produkcja programu – z sesji struktury programu
+    /// (pierwszy odczyt programu – wolny, kolejne CAM-y i powrót na ekran – z pamięci); refresh – od nowa.
     /// </summary>
-    public CamWorklist Load(string cam)
+    public CamWorklist Load(string cam, bool refresh = false)
     {
         var person = service.Cams().FirstOrDefault(c => Same(c.Code, cam)) ?? throw new BridgeException("NotFound", $"CAM {cam} nie ma WP w programach – odśwież listę.");
-        var wps = service.WorkPackages(person.Code);
+        var wps = service.WorkPackages(person.Code, refresh);
         var cycles = service.OpenCycles(wps);
         var loaded = new Loaded(person, wps, cycles, service.Worklist(wps, cycles));
         lock (_gate)
         {
-            _loaded = loaded;
+            _loaded[person.Code.Trim()] = loaded;
             _opened.Clear();
         }
         return View(loaded);
@@ -67,7 +69,7 @@ public sealed class CamApi(CamService service)
         var loaded = Current(cam);
         loaded = loaded with { Items = service.Worklist(loaded.Wps, loaded.Cycles) };
         lock (_gate)
-            _loaded = loaded;
+            _loaded[loaded.Cam.Code.Trim()] = loaded;
         return View(loaded);
     }
 
@@ -165,7 +167,7 @@ public sealed class CamApi(CamService service)
     private Loaded Current(string cam)
     {
         lock (_gate)
-            if (_loaded is { } loaded && Same(loaded.Cam.Code, cam))
+            if (_loaded.TryGetValue(cam.Trim(), out var loaded))
                 return loaded;
         throw new BridgeException("Stale", $"WP CAM-a {cam} nie są wczytane – odśwież.");
     }

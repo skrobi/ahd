@@ -8,11 +8,12 @@ namespace PzlEv.Modules.Projects.Services;
 /// Metody mostka tabeli struktury na ekranie webowym programu (zakładka Struktura) – te same dane, reguły edycji
 /// (StructureEdits.CanEdit) i zapis (ProjectService.SaveStructureEdits – „WP i CAM”, „Harmonogram i budżet”, nazwa
 /// i Legacy WBS nakładki) co tabela WPF. Komórki zapisują się od razu; zmiany drzewa (przenoszenie, grupy, węzły wirtualne)
-/// – ObjectivesApi (Projects.SaveObjectives). Sesja struktury programu w pamięci (koszty, produkcja) – wspólna z przeglądem programu (Session).
+/// – ObjectivesApi (Projects.SaveObjectives). Sesja struktury programu w pamięci (koszty, produkcja) – wspólna z przeglądem programu (Session)
+/// i z modułem CAM (sessions – słownik sesji modułu Projekty, CamWorkPackagesSource).
 /// </summary>
-public sealed class StructureApi(ProjectService service, StructureUi? ui = null)
+public sealed class StructureApi(ProjectService service, StructureUi? ui = null, ConcurrentDictionary<string, StructureSession>? sessions = null)
 {
-    private readonly ConcurrentDictionary<string, StructureSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, StructureSession> _sessions = sessions ?? new(StringComparer.OrdinalIgnoreCase);
     // Odczytane pliki struktury czekające na potwierdzenie (Projects.ReadStructureFile → ApplyStructureFile).
     private readonly ConcurrentDictionary<string, (string Code, StructureImportResult File)> _files = new();
 

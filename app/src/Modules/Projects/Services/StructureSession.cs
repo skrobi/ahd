@@ -72,6 +72,25 @@ public sealed class StructureSession(ProjectService service, string code)
     }
 
     /// <summary>
+    /// Struktura dla modułu CAM (CamWorkPackagesSource): koszty ACTUALS i produkcja PZLPROD z pamięci sesji – wspólne z ekranem programu,
+    /// czytane tylko przy pierwszym odczycie, po oznaczeniu sesji jako nieaktualnej albo na refresh („Odśwież” na ekranie CAM);
+    /// nakładka i słowniki programu („WP i CAM”, „Harmonogram i budżet”) – zawsze bieżące. Struktura P1S – zapamiętana na sesję aplikacji.
+    /// </summary>
+    /// <returns>Struktura, waluta programu i stawki ETC, braki danych (produkcja, koszty, kurs – jak ProjectService.StructureOf) albo null.</returns>
+    public (ProjectStructure Structure, EtcRates Rates, string? Note) Current(bool refresh = false)
+    {
+        lock (_sync)
+        {
+            var structure = Build(refreshData: refresh || Structure is null || _stale, refreshProduction: false, steps: new StepTimer(), refreshP1s: false);
+            var rates = _rates!;   // Build ustawia stawki zawsze
+            var notes = new[] { _production?.Error, _costs?.Error, rates.Problem }.OfType<string>().ToList();
+            return (structure, rates, notes.Count == 0 ? null : string.Join("; ", notes));
+        }
+    }
+
+    private EtcRates? _rates;
+
+    /// <summary>
     /// Buduje strukturę: refreshData – ponowny odczyt kosztów i produkcji (otwarcie, „Odśwież”, import źródeł); inaczej – z pamięci
     /// (po zapisie komórek); refreshProduction – tylko produkcja (zmiana Legacy WBS); refreshP1s – ponowny odczyt struktury P1S
     /// z PZLPROD (inaczej – zapamiętana na sesję aplikacji).
@@ -104,7 +123,7 @@ public sealed class StructureSession(ProjectService service, string code)
             _production = steps.Time("produkcja PZLPROD", () => service.Production(tree, Mapping));
         var costs = _costs ??= costsTask!.GetAwaiter().GetResult();
         var departmentRates = steps.Time("stawki wydziałów", service.DepartmentRates);
-        var rates = ProjectService.EtcRatesOf(departmentRates, service.FxRates(), costs.Currency, costs.CurrencyProblem, today);
+        var rates = _rates = ProjectService.EtcRatesOf(departmentRates, service.FxRates(), costs.Currency, costs.CurrencyProblem, today);
         var structure = steps.Time("budowa struktury", () => ProjectService.Structure(tree, Mapping, wpCam, schedule, costs.Costs.Amounts, _production,
             costs.Costs.Hours, costs.Costs.Labor, costs.Costs.Material, rates, costs.Costs.MaterialOverhead));
         var persons = Persons.Count > 0 && !refreshData ? null : steps.Time("osoby", service.PersonLookups);

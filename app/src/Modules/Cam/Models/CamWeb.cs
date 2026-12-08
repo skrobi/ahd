@@ -12,6 +12,9 @@ public sealed record CamStart(bool Available, string Message, IReadOnlyList<CamP
 
 public sealed record CamRequest(string Cam);
 
+/// <summary>Wczytanie WP CAM-a: Refresh – koszty i produkcja programów od nowa („Odśwież”); inaczej – z wcześniejszego odczytu programu.</summary>
+public sealed record CamLoadRequest(string Cam, bool Refresh = false);
+
 /// <summary>Lista zadań cyklu CAM-a: Status – brak WP, dane niepełne; CanUseProgramCurrency – programy CAM-a w jednej walucie (wyniki EV).</summary>
 public sealed record CamWorklist(string Cam, string CycleText, string ProgressText, string Status, IReadOnlyList<CamWorkRow> Rows, bool CanUseProgramCurrency);
 
