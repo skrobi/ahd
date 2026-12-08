@@ -1049,11 +1049,11 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     /// Struktura programu bez ekranu – te same dane co zakładka Struktura: nakładka, struktura P1S (mapping), „WP i CAM”,
     /// „Harmonogram i budżet”, produkcja PZLPROD, ACWP i godziny z zatwierdzonego przebiegu (bez niego – ostatni import), waluta
     /// programu i stawki ETC na dzień stanu. Koszty (baza środowiska) czytane równolegle z produkcją (PZLPROD) – jak ekran programu;
-    /// costs false – bez kosztów ACTUALS i waluty (lista WP z CAM-em, daty, status – estymacje wymagane w cyklu). Note – braki danych
-    /// (produkcja, koszty, kurs) albo null.
+    /// costs false – bez kosztów ACTUALS i waluty (lista WP z CAM-em, daty, status – estymacje wymagane w cyklu); production false – także
+    /// bez produkcji PZLPROD (szybka lista zadań CAM, dane doczytywane potem). Note – braki danych (produkcja, koszty, kurs) albo null.
     /// </summary>
     public (ProjectStructure Structure, EtcRates Rates, string? Note) StructureOf(string code, P1sInputs mapping, IReadOnlyList<DictRow> departmentRates,
-        IReadOnlyList<DictRow> fxRates, DateOnly today, bool costs = true)
+        IReadOnlyList<DictRow> fxRates, DateOnly today, bool costs = true, bool production = true)
     {
         var notes = new List<string>();
         var tree = store.Objectives(code);
@@ -1063,8 +1063,8 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
             return (Actuals: CostsAndHoursByElement(code, field, ApprovedActuals(code)?.AsOf), Currency: ProjectCurrency(code, field));
         }) : null;
         var wpCam = Rows(ProjectDictionaries.WpCam, code);
-        var production = Production(tree, mapping);
-        if (production.Error is { } productionError)
+        var productionData = production ? Production(tree, mapping) : null;
+        if (productionData?.Error is { } productionError)
             notes.Add(productionError);
         var actuals = ElementActuals.Empty;
         string? currency = null, currencyProblem = null;
@@ -1084,7 +1084,7 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         var rates = EtcRatesOf(departmentRates, fxRates, currency, currencyProblem, today);
         if (costs && rates.Problem is { } problem)
             notes.Add(problem);
-        var structure = StructureBuilder.Build(tree, mapping.P1s, wpCam, Rows(ProjectDictionaries.ScheduleBudget, code), actuals.Amounts, production, today,
+        var structure = StructureBuilder.Build(tree, mapping.P1s, wpCam, Rows(ProjectDictionaries.ScheduleBudget, code), actuals.Amounts, productionData, today,
             actuals.Hours, actuals.Labor, actuals.Material, rates, actuals.MaterialOverhead);
         return (structure, rates, notes.Count == 0 ? null : string.Join("; ", notes));
     }

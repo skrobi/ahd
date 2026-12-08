@@ -36,18 +36,43 @@ public sealed class CamWorkPackagesSource(ProjectService service, Func<string, S
     /// (inaczej – z sesji struktury programu, jeśli była już wczytana).
     /// </summary>
     public IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false) =>
-        Collect(_ => true, value => string.Equals(value, cam, StringComparison.OrdinalIgnoreCase), costs: true, refresh);
+        [.. Collect(_ => true, Is(cam), Depth.Full, refresh).SelectMany(p => p.Wps)];
+
+    /// <summary>
+    /// Szybka lista zadań: programy z kosztami i produkcją w sesji struktury – pełne WP; pozostałe – struktura bez kosztów ACTUALS i produkcji
+    /// PZLPROD (Pending, w kolejności programów); refresh – wszystkie programy bez danych (doczytanie od nowa).
+    /// </summary>
+    public (IReadOnlyList<CamWorkPackage> Wps, IReadOnlyList<string> Pending) QuickWorkPackages(string cam, bool refresh = false)
+    {
+        var programs = Collect(_ => true, Is(cam), refresh ? Depth.None : Depth.Quick);
+        return ([.. programs.SelectMany(p => p.Wps)], [.. programs.Where(p => !p.Complete).Select(p => p.Code)]);
+    }
+
+    /// <summary>WP CAM-a w jednym programie z kosztami i produkcją (sesja struktury programu); refresh – od nowa.</summary>
+    public IReadOnlyList<CamWorkPackage> ProgramWorkPackages(string cam, string project, bool refresh = false) =>
+        [.. Collect(code => string.Equals(code, project, StringComparison.OrdinalIgnoreCase), Is(cam), Depth.Full, refresh).SelectMany(p => p.Wps)];
 
     // Lista wymaganych WP (etap przebiegu, postęp estymacji) – bez kosztów ACTUALS (ACWP, waluta), które są najdroższą częścią struktury.
     public IReadOnlyList<CamWorkPackage> ProjectWorkPackages(string? project) =>
-        Collect(code => project is null || string.Equals(code, project, StringComparison.OrdinalIgnoreCase), value => !string.IsNullOrWhiteSpace(value), costs: false);
+        [.. Collect(code => project is null || string.Equals(code, project, StringComparison.OrdinalIgnoreCase), value => !string.IsNullOrWhiteSpace(value),
+            Depth.NoCosts).SelectMany(p => p.Wps)];
+
+    private static Func<string?, bool> Is(string cam) => value => string.Equals(value, cam, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Zakres danych struktury: Full – koszty i produkcja (sesja programu, bez sesji – StructureOf); NoCosts – produkcja bez kosztów;
+    /// Quick – z sesji, gdy ma dane, inaczej None; None – bez kosztów i produkcji (program do doczytania).
+    /// </summary>
+    private enum Depth { Full, NoCosts, Quick, None }
 
     /// <summary>
     /// WP z CAM-em spełniającym isCam w programach spełniających inProject: struktura każdego programu raz, programy równolegle
     /// (Parallelism), kolejność programów jak na liście; czas każdego programu w dzienniku aplikacji (log).
     /// </summary>
-    private List<CamWorkPackage> Collect(Func<string, bool> inProject, Func<string?, bool> isCam, bool costs, bool refresh = false)
+    private List<(string Code, IReadOnlyList<CamWorkPackage> Wps, bool Complete)> Collect(Func<string, bool> inProject, Func<string?, bool> isCam, Depth depth,
+        bool refresh = false)
     {
+        var costs = depth == Depth.Full;
         bool IsCam(string? value) => isCam(value);
         var today = DateOnly.FromDateTime(DateTime.Today);
         var projects = service.Projects().Where(p => inProject(p.Code) && service.Rows(ProjectDictionaries.WpCam, p.Code)
@@ -57,7 +82,7 @@ public sealed class CamWorkPackagesSource(ProjectService service, Func<string, S
         var mapping = service.Mapping();
         var departmentRates = service.DepartmentRates();
         var fxRates = service.FxRates();
-        var perProject = new List<CamWorkPackage>[projects.Count];
+        var perProject = new (string Code, IReadOnlyList<CamWorkPackage> Wps, bool Complete)[projects.Count];
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -65,8 +90,8 @@ public sealed class CamWorkPackagesSource(ProjectService service, Func<string, S
             {
                 var started = watch.ElapsedMilliseconds;
                 perProject[i] = Of(projects[i]);
-                Logger.Information("CAM: struktura programu {Code} ({Costs}) – {Ms} ms", projects[i].Code, costs ? "z kosztami" : "bez kosztów",
-                    watch.ElapsedMilliseconds - started);
+                Logger.Information("CAM: struktura programu {Code} ({Depth}) – {Ms} ms", projects[i].Code,
+                    perProject[i].Complete ? depth == Depth.NoCosts ? "bez kosztów" : "z kosztami" : "bez kosztów i produkcji", watch.ElapsedMilliseconds - started);
             });
         }
         catch (AggregateException ex) when (ex.InnerExceptions.Count > 0)
@@ -75,13 +100,25 @@ public sealed class CamWorkPackagesSource(ProjectService service, Func<string, S
             throw;
         }
         Logger.Information("CAM: {Count} programów – {Ms} ms", projects.Count, watch.ElapsedMilliseconds);
-        return [.. perProject.SelectMany(p => p)];
+        return [.. perProject];
 
-        List<CamWorkPackage> Of(ProjectInfo project)
+        (string Code, IReadOnlyList<CamWorkPackage> Wps, bool Complete) Of(ProjectInfo project)
         {
-            var (structure, rates, note) = costs && sessions is not null
-                ? sessions(project.Code).Current(refresh)
-                : service.StructureOf(project.Code, mapping, departmentRates, fxRates, today, costs);
+            var session = sessions?.Invoke(project.Code);
+            var complete = depth switch
+            {
+                Depth.Quick => session?.HasData == true,
+                Depth.None => false,
+                _ => true,
+            };
+            var (structure, rates, note) = session is not null && (costs || depth == Depth.Quick && complete)
+                ? session.Current(refresh)
+                : service.StructureOf(project.Code, mapping, departmentRates, fxRates, today, costs, production: complete);
+            return (project.Code, Wps(structure, rates, note, project), complete);
+        }
+
+        List<CamWorkPackage> Wps(ProjectStructure structure, EtcRates rates, string? note, ProjectInfo project)
+        {
             var weekly = RunDefinitions.CamWeekly(service.RunDefinitionOf(project.Code));
             // WP z kilkoma CAM-ami rodzajów kosztu – część na każdego CAM-a (CamParts.Split); CAM główny – także daty.
             return structure.Rows.Where(r => r.Wp is not null).GroupBy(r => r.Wp!, StringComparer.OrdinalIgnoreCase)

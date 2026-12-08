@@ -284,7 +284,15 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
         var cached = new CamWorkPackagesSource(_service, code => sessions.GetOrAdd(code, c => new StructureSession(_service, c)));
         static IEnumerable<(string, string, decimal, decimal?, string?, bool)> Key(IEnumerable<CamWorkPackage> wps) =>
             wps.Select(w => (w.Project, w.Wp, w.BacHours, w.EtcHours, w.ForecastFinish, w.Finished)).OrderBy(k => k.Project).ThenBy(k => k.Wp);
+        // Szybka lista: programy bez danych w sesji – do doczytania (Pending), WP bez produkcji; po odczycie programu – pełne, bez Pending.
+        var quick = cached.QuickWorkPackages("E123456");
+        Assert.Equal(["M28", "M29"], quick.Pending.Order());
+        Assert.Equal(["M28", "M29"], quick.Wps.Select(w => w.Project).Order());
+        Assert.Equal(Key(source.WorkPackages("E123456").Where(w => w.Project == "M29")), Key(cached.ProgramWorkPackages("e123456", "m29")));
+        Assert.Equal(["M28"], cached.QuickWorkPackages("E123456").Pending);
         Assert.Equal(Key(source.WorkPackages("E123456")), Key(cached.WorkPackages("E123456")));
+        Assert.Empty(cached.QuickWorkPackages("E123456").Pending);
+        Assert.Equal(["M28", "M29"], cached.QuickWorkPackages("E123456", refresh: true).Pending.Order());
         var costs = sessions["M28"].Costs;
         Assert.Null(source.ApplyEstimate("M28", "AC-CAB.6.38.01", 400m, null, null, null, null));
         Assert.Equal(400m, Assert.Single(cached.WorkPackages("e123456"), w => w.Project == "M28").EtcHours);

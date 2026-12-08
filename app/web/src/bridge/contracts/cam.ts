@@ -26,7 +26,10 @@ export type CamWorkRow = {
   /** ETC narzutu materiałowego (tekst, „—” – bez). */
   etcOverhead: string;
 };
-export type CamWorklist = { cam: string; cycleText: string; progressText: string; status: string; rows: CamWorkRow[]; canUseProgramCurrency: boolean };
+/** pending – programy bez produkcji i kosztów (doczytywane w tle – Cam.LoadProgram). */
+export type CamWorklist = {
+  cam: string; cycleText: string; progressText: string; status: string; rows: CamWorkRow[]; canUseProgramCurrency: boolean; pending: string[];
+};
 
 export type CamScope = 'all' | 'labor' | 'material';
 export type CamCurrency = 'program' | 'pln' | 'usd';
@@ -110,6 +113,8 @@ export type CamMethods = {
    */
   'Cam.Load': { params: { cam: string; refresh?: boolean }; result: CamWorklist };
   /** Lista zadań od nowa – tylko estymacje (po zamknięciu formularza). */
+  /** Doczytanie produkcji i kosztów programu z listy pending – lista z jego danymi. */
+  'Cam.LoadProgram': { params: { cam: string; project: string; refresh?: boolean }; result: CamWorklist };
   'Cam.Worklist': { params: { cam: string }; result: CamWorklist };
   /** currency null – domyślna (waluta programu, gdy wspólna). */
   'Cam.Results': { params: { cam: string; scope: CamScope; currency: CamCurrency | null }; result: CamResults };

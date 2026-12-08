@@ -15,8 +15,15 @@ public sealed record CamRequest(string Cam);
 /// <summary>Wczytanie WP CAM-a: Refresh – koszty i produkcja programów od nowa („Odśwież”); inaczej – z wcześniejszego odczytu programu.</summary>
 public sealed record CamLoadRequest(string Cam, bool Refresh = false);
 
-/// <summary>Lista zadań cyklu CAM-a: Status – brak WP, dane niepełne; CanUseProgramCurrency – programy CAM-a w jednej walucie (wyniki EV).</summary>
-public sealed record CamWorklist(string Cam, string CycleText, string ProgressText, string Status, IReadOnlyList<CamWorkRow> Rows, bool CanUseProgramCurrency);
+/// <summary>Doczytanie kosztów i produkcji jednego programu z listy Pending (Cam.LoadProgram); Refresh – od nowa.</summary>
+public sealed record CamProgramRequest(string Cam, string Project, bool Refresh = false);
+
+/// <summary>
+/// Lista zadań cyklu CAM-a: Status – brak WP, dane niepełne; CanUseProgramCurrency – programy CAM-a w jednej walucie (wyniki EV);
+/// Pending – programy bez kosztów i produkcji (doczytywane w tle – Cam.LoadProgram; ich WP bez propozycji z produkcji).
+/// </summary>
+public sealed record CamWorklist(string Cam, string CycleText, string ProgressText, string Status, IReadOnlyList<CamWorkRow> Rows, bool CanUseProgramCurrency,
+    IReadOnlyList<string> Pending);
 
 /// <summary>Currency null – domyślna (waluta programu, gdy wspólna, inaczej PLN).</summary>
 public sealed record CamResultsRequest(string Cam, CamScope Scope, CamCurrency? Currency);

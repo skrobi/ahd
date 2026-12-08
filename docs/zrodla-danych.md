@@ -275,7 +275,10 @@ Z_KAT_ZBIORCZA
   po zakresie P1S projektu (S70MR filtruje po programie – `Z_OPIS`, `SERNR_LO`). Logika jest rozdzielona na trzy warstwy:
   - **zapytanie** – plik `sql/pzlprod/produkcja.sql` (wbudowany w aplikację, wykonuje `SqlPzlProdSource.Production`);
     nazwy widoków `$(vAHDD)`, `$(vAHDD_PL_CPI)`, `$(vAPD)` z konfiguracji; dane wejściowe w tabelach tymczasowych sesji
-    (bez praw zapisu w PZLPROD): `#pspnr` (zakres projektu), `#rule` (wydzielenia), `#djk`, `#delivered`;
+    (bez praw zapisu w PZLPROD): `#pspnr` (zakres projektu), `#rule` (wydzielenia), `#djk`, `#delivered`; kroki zapytania
+    (`-- @krok`: produktywność, operacje `vAHDD`, materiały `vAPD`, wyniki) wykonywane osobno – czas każdego w logu
+    `PZLPROD produkcja …`; produktywność IPT (taka sama dla każdego programu) czytana raz na dzień; PSPNR zakresu filtrowany
+    w typie kolumny `PSPNR` widoku (liczba albo tekst z zerami wiodącymi), żeby serwer nie czytał całego widoku;
   - **parametry** – słowniki globalne „Wskaźniki DJK” i „Parametry produkcji” (`docs/slowniki.md`, rozdz. 2);
   - **wydzielenia** (np. Paint) – węzły wirtualne nakładki z kodem P1S `ELEMENT_P1S.NAZWA.CPLGR`, reguła: CPLGR operacji
     zaczyna się od CPLGR kodu (`docs/performance-objectives.md`, rozdz. 4.2).
