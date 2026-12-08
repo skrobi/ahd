@@ -41,6 +41,14 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
     /// <summary>WP CAM-a ze struktur programów; refresh – koszty i produkcja programów od nowa (inaczej – zapamiętane z wcześniejszego odczytu).</summary>
     public IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false) => packages()?.WorkPackages(cam, refresh) ?? [];
 
+    /// <summary>Szybka lista WP CAM-a: programy bez kosztów i produkcji w pamięci – Pending (doczytanie ProgramWorkPackages).</summary>
+    public (IReadOnlyList<CamWorkPackage> Wps, IReadOnlyList<string> Pending) QuickWorkPackages(string cam, bool refresh = false) =>
+        packages()?.QuickWorkPackages(cam, refresh) ?? (Array.Empty<CamWorkPackage>(), Array.Empty<string>());
+
+    /// <summary>WP CAM-a w jednym programie z kosztami i produkcją; refresh – od nowa.</summary>
+    public IReadOnlyList<CamWorkPackage> ProgramWorkPackages(string cam, string project, bool refresh = false) =>
+        packages()?.ProgramWorkPackages(cam, project, refresh) ?? [];
+
     /// <summary>
     /// Lista zadań w cyklu z kalendarza: wszystkie WP CAM-a, program miesięczny – monthly, tygodniowy – weekly (Worklist z cyklami programów).
     /// </summary>

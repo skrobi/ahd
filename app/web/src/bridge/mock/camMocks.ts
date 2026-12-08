@@ -53,7 +53,7 @@ function row(w: Wp): CamWorkRow {
 function worklist(): CamWorklist {
   const rows = wps.map(row);
   const ready = rows.filter((r) => r.status === 'Wysłana' || r.status === 'Zatwierdzona').length;
-  return { cam: '0412', cycleText, progressText: `${ready} z ${rows.length} WP gotowe (wysłane albo zatwierdzone)`, status: '', rows, canUseProgramCurrency: true };
+  return { cam: '0412', cycleText, progressText: `${ready} z ${rows.length} WP gotowe (wysłane albo zatwierdzone)`, status: '', rows, canUseProgramCurrency: true, pending: [] };
 }
 
 function calc(w: Wp, d: { forecastFinish: string | null; hours: CamLine[]; materials: CamLine[]; others?: CamLine[]; overheads?: CamLine[]; invalidValues: boolean }): CamCalc {
@@ -162,6 +162,7 @@ const progress = (): CamProgress => {
 export const camMocks: Record<string, MockHandler> = {
   'Cam.Get': () => ({ available: true, message: '', cams: [{ code: '0412', label: 'Anna Nowak (0412)' }, { code: '0577', label: 'Jan Kowalski (0577)' }], cycleText }),
   'Cam.Load': (p) => ((p as { cam: string }).cam === '0577' ? { ...worklist(), cam: '0577', rows: [], progressText: '0 z 0 WP gotowe (wysłane albo zatwierdzone) · ', status: 'Jan Kowalski (0577) nie ma WP w programach.' } : worklist()),
+  'Cam.LoadProgram': () => worklist(),
   'Cam.Worklist': () => worklist(),
   'Cam.Results': (p) => {
     const r = p as { scope: CamScope; currency: CamResults['currency'] | null };

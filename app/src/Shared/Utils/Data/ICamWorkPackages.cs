@@ -130,6 +130,16 @@ public interface ICamWorkPackages
     IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false);
 
     /// <summary>
+    /// Szybka lista zadań CAM-a: WP programów z kosztami i produkcją już w pamięci – pełne, pozostałych programów – bez kosztów ACTUALS
+    /// i produkcji PZLPROD (Pending – te programy, do doczytania ProgramWorkPackages); refresh – wszystkie programy do doczytania.
+    /// </summary>
+    (IReadOnlyList<CamWorkPackage> Wps, IReadOnlyList<string> Pending) QuickWorkPackages(string cam, bool refresh = false) => (WorkPackages(cam, refresh), []);
+
+    /// <summary>Części WP CAM-a w jednym programie z kosztami i produkcją (doczytanie programu z listy Pending); refresh – od nowa.</summary>
+    IReadOnlyList<CamWorkPackage> ProgramWorkPackages(string cam, string project, bool refresh = false) =>
+        [.. WorkPackages(cam, refresh).Where(w => string.Equals(w.Project, project, StringComparison.OrdinalIgnoreCase))];
+
+    /// <summary>
     /// Części WP z przypisanym CAM-em w programie (project null – we wszystkich programach; WP z kilkoma CAM-ami rodzajów kosztu – część
     /// na każdego) – estymacje wymagane w cyklu i postęp: struktura bez
     /// kosztów ACTUALS (ACWP, waluta programu – puste), z datami, statusem i produkcją.

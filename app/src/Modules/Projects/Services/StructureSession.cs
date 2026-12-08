@@ -23,7 +23,7 @@ public sealed class StructureSession(ProjectService service, string code)
     private ProductionData? _production;
     private P1sInputs? _mapping;
     private readonly object _sync = new();
-    private bool _stale;
+    private volatile bool _stale;
 
     /// <summary>Koszty projektu w pamięci: pole kwoty, zatwierdzony przebieg, koszty po elemencie, waluta, błąd odczytu.</summary>
     public sealed record CostInputs(string Field, ApprovedActuals? Approved, ElementActuals Costs, string? Currency, string? CurrencyProblem, string? Error)
@@ -89,6 +89,12 @@ public sealed class StructureSession(ProjectService service, string code)
     }
 
     private EtcRates? _rates;
+
+    /// <summary>
+    /// Koszty i produkcja programu już w pamięci (struktura zbudowana, sesja aktualna) – lista zadań CAM bierze je od razu; bez blokady
+    /// (trwający odczyt innego wątku nie wstrzymuje szybkiej listy).
+    /// </summary>
+    public bool HasData => Structure is not null && !_stale;
 
     /// <summary>
     /// Buduje strukturę: refreshData – ponowny odczyt kosztów i produkcji (otwarcie, „Odśwież”, import źródeł); inaczej – z pamięci

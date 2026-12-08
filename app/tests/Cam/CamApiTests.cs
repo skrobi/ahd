@@ -26,8 +26,21 @@ public sealed class CamApiTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private sealed class Packages(List<bool>? refreshes = null) : ICamWorkPackages
+    /// <summary>programs – szybka lista z programem PAF do doczytania (Pending), doczytane programy zapisane w programs.</summary>
+    private sealed class Packages(List<bool>? refreshes = null, List<string>? programs = null) : ICamWorkPackages
     {
+        public (IReadOnlyList<CamWorkPackage> Wps, IReadOnlyList<string> Pending) QuickWorkPackages(string cam, bool refresh = false)
+        {
+            IReadOnlyList<string> pending = programs is null ? [] : ["PAF"];
+            return (programs is null ? WorkPackages(cam, refresh) : [CamEstimatesTests.Wp()], pending);
+        }
+
+        public IReadOnlyList<CamWorkPackage> ProgramWorkPackages(string cam, string project, bool refresh = false)
+        {
+            programs?.Add(project);
+            return [CamEstimatesTests.Wp()];
+        }
+
         public IReadOnlyList<CamPerson> Cams() => [new("0412", "Anna Nowak", "anna.nowak@pzl.pl")];
 
         public IReadOnlyList<CamWorkPackage> WorkPackages(string cam, bool refresh = false)
@@ -42,10 +55,13 @@ public sealed class CamApiTests : IDisposable
             DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null) => null;
     }
 
-    private BridgeRouter Router()
+    private readonly List<string> _programs = [];
+
+    private BridgeRouter Router(bool lazy = false)
     {
-        _database = new TestDatabase(presets: true);
-        var service = new CamService(new SqlCamStore(_database.Sql), () => new Packages(_refreshes), _services.App(_root, _database.Sql));
+        _database ??= new TestDatabase(presets: true);
+        var packages = new Packages(_refreshes, lazy ? _programs : null);
+        var service = new CamService(new SqlCamStore(_database.Sql), () => packages, _services.App(_root, _database.Sql));
         var router = new BridgeRouter(ModuleKeys.Cam);
         new CamApi(service).Register(router);
         return router;
@@ -91,6 +107,29 @@ public sealed class CamApiTests : IDisposable
         await Call(router, "Cam.Load", """{"cam":"0412","refresh":true}""");
         Assert.Equal([false, true], _refreshes);
         Assert.Single((await Call(router, "Cam.Worklist", """{"cam":" 0412 "}""")).GetProperty("rows").EnumerateArray());
+    }
+
+    /// <summary>Cam.Load – lista od razu, program bez kosztów i produkcji w Pending; Cam.LoadProgram doczytuje go raz; Cam.Open – najpierw doczytanie.</summary>
+    [SqlFact]
+    public async Task Load_lists_at_once_and_pending_program_is_loaded_once_or_before_opening()
+    {
+        static IEnumerable<string?> Pending(JsonElement list) => list.GetProperty("pending").EnumerateArray().Select(p => p.GetString());
+        var router = Router(lazy: true);
+        var list = await Call(router, "Cam.Load", """{"cam":"0412"}""");
+        Assert.Equal(["PAF"], Pending(list));
+        Assert.Single(list.GetProperty("rows").EnumerateArray());
+        Assert.Empty(_programs);
+
+        list = await Call(router, "Cam.LoadProgram", """{"cam":"0412","project":"PAF"}""");
+        Assert.Empty(Pending(list));
+        await Call(router, "Cam.LoadProgram", """{"cam":"0412","project":"PAF"}""");   // już doczytany – bez odczytu
+        Assert.Equal(["PAF"], _programs);
+
+        var again = Router(lazy: true);   // nowy ekran – program znów do doczytania; otwarcie WP doczytuje go najpierw
+        await Call(again, "Cam.Load", """{"cam":"0412"}""");
+        Assert.True((await Call(again, "Cam.Open", """{"cam":"0412","project":"PAF","wp":"WP-1"}""")).GetProperty("editable").GetBoolean());
+        Assert.Equal(["PAF", "PAF"], _programs);
+        Assert.Empty(Pending(await Call(again, "Cam.Worklist", """{"cam":"0412"}""")));
     }
 
     [SqlFact]

@@ -20,13 +20,18 @@ public sealed class CamApi(CamService service)
     private readonly Dictionary<(string, string), (CamWorkPackage Wp, CamEstimate Estimate)> _opened = [];
     private (string Cycle, CamProgress Progress)? _progress;
 
-    /// <summary>WP CAM-a (wszystkie – wyniki EV), cykle programów otwarte dla CAM-ów (lista zadań – tylko ich WP) i lista zadań.</summary>
-    private sealed record Loaded(CamPerson Cam, IReadOnlyList<CamWorkPackage> Wps, IReadOnlyDictionary<string, CamCycle> Cycles, IReadOnlyList<CamWorkItem> Items);
+    /// <summary>
+    /// WP CAM-a (wszystkie – wyniki EV), cykle programów otwarte dla CAM-ów (lista zadań – tylko ich WP), lista zadań; Pending – programy
+    /// bez kosztów i produkcji (doczytywane – LoadProgram), Refresh – doczytanie od nowa („Odśwież”).
+    /// </summary>
+    private sealed record Loaded(CamPerson Cam, IReadOnlyList<CamWorkPackage> Wps, IReadOnlyDictionary<string, CamCycle> Cycles, IReadOnlyList<CamWorkItem> Items,
+        IReadOnlyList<string> Pending, bool Refresh);
 
     public void Register(BridgeRouter router)
     {
         router.Register("Cam.Get", ct => Task.Run(() => Get(), ct));
         router.Register<CamLoadRequest, CamWorklist>("Cam.Load", (r, ct) => Task.Run(() => Load(r.Cam, r.Refresh), ct));
+        router.Register<CamProgramRequest, CamWorklist>("Cam.LoadProgram", (r, ct) => Task.Run(() => LoadProgram(r.Cam, r.Project, r.Refresh), ct));
         router.Register<CamRequest, CamWorklist>("Cam.Worklist", (r, ct) => Task.Run(() => Worklist(r.Cam), ct));
         router.Register<CamResultsRequest, CamResultsView>("Cam.Results", (r, ct) => Task.Run(() => Results(r), ct));
         router.Register<CamWpRequest, CamEditor>("Cam.Open", (r, ct) => Task.Run(() => Open(r), ct));
@@ -45,16 +50,17 @@ public sealed class CamApi(CamService service)
     }
 
     /// <summary>
-    /// WP CAM-a ze struktur programów, cykle programów, w których przebieg doszedł do etapu ETC (CamService.OpenCycles),
-    /// lista zadań – tylko WP tych programów, w cyklu ich przebiegu. Koszty i produkcja programu – z sesji struktury programu
-    /// (pierwszy odczyt programu – wolny, kolejne CAM-y i powrót na ekran – z pamięci); refresh – od nowa.
+    /// Szybka lista zadań: WP CAM-a ze struktur programów, cykle programów, w których przebieg doszedł do etapu ETC (CamService.OpenCycles),
+    /// lista zadań – tylko WP tych programów, w cyklu ich przebiegu. Programy z kosztami i produkcją w pamięci (sesja struktury programu) –
+    /// pełne; pozostałe – bez kosztów ACTUALS i produkcji PZLPROD (Pending – ekran doczytuje je po kolei Cam.LoadProgram, najpierw programy
+    /// z otwartym cyklem); refresh – wszystkie programy do doczytania od nowa.
     /// </summary>
     public CamWorklist Load(string cam, bool refresh = false)
     {
         var person = service.Cams().FirstOrDefault(c => Same(c.Code, cam)) ?? throw new BridgeException("NotFound", $"CAM {cam} nie ma WP w programach – odśwież listę.");
-        var wps = service.WorkPackages(person.Code, refresh);
+        var (wps, pending) = service.QuickWorkPackages(person.Code, refresh);
         var cycles = service.OpenCycles(wps);
-        var loaded = new Loaded(person, wps, cycles, service.Worklist(wps, cycles));
+        var loaded = new Loaded(person, wps, cycles, service.Worklist(wps, cycles), [.. pending.OrderBy(p => cycles.ContainsKey(p) ? 0 : 1)], refresh);
         lock (_gate)
         {
             _loaded[person.Code.Trim()] = loaded;
@@ -63,14 +69,49 @@ public sealed class CamApi(CamService service)
         return View(loaded);
     }
 
+    /// <summary>
+    /// Doczytanie kosztów i produkcji programu z listy Pending (w tle albo przed otwarciem jego WP): WP programu zastępują WP bez danych,
+    /// lista zadań od nowa; program już doczytany – lista bez zmian.
+    /// </summary>
+    public CamWorklist LoadProgram(string cam, string project, bool refresh = false)
+    {
+        var loaded = Current(cam);
+        if (!loaded.Pending.Any(p => Same(p, project)))
+            return View(loaded);
+        var wps = service.ProgramWorkPackages(loaded.Cam.Code, project, refresh || loaded.Refresh);
+        while (true)
+        {
+            // Stan mógł się zmienić w trakcie odczytu (inny program doczytany) – zamiana tylko na stanie, z którego liczono.
+            var current = Current(cam);
+            if (!current.Pending.Any(p => Same(p, project)))
+                return View(current);
+            IReadOnlyList<CamWorkPackage> all = [.. current.Wps.Where(w => !Same(w.Project, project)), .. wps];
+            var next = current with
+            {
+                Wps = all, Items = service.Worklist(all, current.Cycles), Pending = [.. current.Pending.Where(p => !Same(p, project))],
+            };
+            lock (_gate)
+                if (_loaded.TryGetValue(current.Cam.Code.Trim(), out var latest) && ReferenceEquals(latest, current))
+                {
+                    _loaded[current.Cam.Code.Trim()] = next;
+                    return View(next);
+                }
+        }
+    }
+
     /// <summary>Lista zadań od nowa (po zamknięciu formularza): tylko estymacje cyklu z bazy, WP bez zmian (pełny odczyt – Cam.Load).</summary>
     public CamWorklist Worklist(string cam)
     {
         var loaded = Current(cam);
-        loaded = loaded with { Items = service.Worklist(loaded.Wps, loaded.Cycles) };
+        var items = service.Worklist(loaded.Wps, loaded.Cycles);
         lock (_gate)
-            _loaded[loaded.Cam.Code.Trim()] = loaded;
-        return View(loaded);
+        {
+            // W międzyczasie doczytany program (LoadProgram) – jego lista jest nowsza niż ta.
+            var latest = _loaded.TryGetValue(loaded.Cam.Code.Trim(), out var now) ? now : loaded;
+            if (ReferenceEquals(latest.Wps, loaded.Wps))
+                _loaded[loaded.Cam.Code.Trim()] = latest = latest with { Items = items };
+            return View(latest);
+        }
     }
 
     public CamResultsView Results(CamResultsRequest request)
@@ -80,8 +121,11 @@ public sealed class CamApi(CamService service)
         return new CamResultsView(request.Scope, currency, CamResults.SingleCurrency(wps), CamScreen.Results(wps, request.Scope, currency));
     }
 
+    /// <summary>Formularz WP; program WP bez kosztów i produkcji – najpierw doczytany (pierwszeństwo przed doczytywaniem w tle).</summary>
     public CamEditor Open(CamWpRequest request)
     {
+        if (Current(request.Cam).Pending.Any(p => Same(p, request.Project)))
+            LoadProgram(request.Cam, request.Project);
         var item = Current(request.Cam).Items.FirstOrDefault(i => Same(i.Wp.Project, request.Project) && Same(i.Wp.Wp, request.Wp))
             ?? throw new BridgeException("NotFound", $"WP {request.Wp} ({request.Project}) nie ma na liście zadań – odśwież.");
         lock (_gate)
@@ -162,7 +206,7 @@ public sealed class CamApi(CamService service)
 
     private static CamWorklist View(Loaded loaded) =>
         new(loaded.Cam.Code, CamScreen.CyclesText(loaded.Cycles, loaded.Wps), CamScreen.ProgressText(loaded.Items), CamScreen.LoadStatus(loaded.Cam, loaded.Wps),
-            [.. loaded.Items.Select(CamScreen.Row)], CamResults.SingleCurrency(loaded.Wps));
+            [.. loaded.Items.Select(CamScreen.Row)], CamResults.SingleCurrency(loaded.Wps), loaded.Pending);
 
     private Loaded Current(string cam)
     {
