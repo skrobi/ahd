@@ -11,8 +11,9 @@ using PzlEv.Shared.Utils.Data.Sql;
 namespace PzlEv.Modules.Projects.Data;
 
 /// <summary>
-/// Projekty w bazie: META_Project (wersje projektu) i META_PerformanceObjective (wersje węzłów nakładki; NodeId
-/// i ProjectId z sekwencji META_LogicalId). Historia na osi technicznej – RecordedAt / SupersededAt.
+/// Projekty w bazie: META_Project (wersje projektu), META_PerformanceObjective (wersje węzłów nakładki; NodeId
+/// i ProjectId z sekwencji META_LogicalId) i META_StructureTask (wersje zadań pod węzłami – TaskId z tej samej sekwencji).
+/// Historia na osi technicznej – RecordedAt / SupersededAt.
 /// </summary>
 public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser user) : IProjectStore
 {
@@ -24,10 +25,12 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
 
     private string NodeTable => db.Table("meta.PerformanceObjective");
 
+    private string TaskTable => db.Table("meta.StructureTask");
+
     /// <summary>Tabele z wierszami programu (kolumna Project): słowniki programu (ProjectDictionaries.Tables), Cost Category programu, nakładka.</summary>
     private static readonly string[] ProjectTables =
         ["dict.WpCam", "dict.ScheduleBudget", "dict.WbsCategory", "dict.Exclusion", "dict.ProjectSource", "dict.ProjectSetting", "dict.CostCategory",
-         "meta.PerformanceObjective"];
+         "meta.PerformanceObjective", "meta.StructureTask"];
 
     public IReadOnlyList<ProjectInfo> Projects()
     {
@@ -72,6 +75,12 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         return new PoTree(ReadNodes(connection, null, code, lockRows: false).Select(r => r.ToNode()));
     }
 
+    public IReadOnlyList<StructureTask> Tasks(string code)
+    {
+        using var connection = db.Open();
+        return ReadTasks(connection, null, code, lockRows: false).Select(r => r.ToTask()).ToList();
+    }
+
     public IReadOnlyDictionary<string, string> WbsOwners(string exceptCode)
     {
         using var connection = db.Open();
@@ -105,7 +114,7 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                 connection.Execute(
                     $"INSERT INTO {ProjectTable} (ProjectId, Version, Code, Name, ProjectType, Active, RecordedAt, RecordedBy) VALUES (@id, 1, @code, @name, @type, 1, @now, @user)",
                     new { id = db.NextLogicalId(connection, transaction), code, name, type, now, user = user.Account }, transaction);
-                var added = InsertNodes(connection, transaction, code, objectives, objectives.Nodes, new Dictionary<long, NodeRow>(), now);
+                var added = InsertNodes(connection, transaction, code, objectives, objectives.Nodes, new Dictionary<long, NodeRow>(), now, new Dictionary<long, long>());
                 return new StoreResult(true, null, added, 0, 0);
             });
         }
@@ -115,7 +124,7 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         }
     }
 
-    public StoreResult SaveObjectives(string code, PoTree objectives)
+    public StoreResult SaveObjectives(string code, PoTree objectives, IReadOnlyList<StructureTask>? tasks = null)
     {
         try
         {
@@ -132,6 +141,14 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                             ? $"Węzeł „{node.Name}” zapisano już z Twojego konta ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – ta wersja robocza jest starsza (np. drugie okno aplikacji); odśwież nakładkę."
                             : $"Węzeł „{node.Name}” zmienił {existing.RecordedBy} ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – odśwież nakładkę.");
                 }
+                var currentTasks = ReadTasks(connection, transaction, code, lockRows: true).ToDictionary(r => r.TaskId);
+                foreach (var task in tasks?.Where(t => t.TaskId is not null) ?? [])
+                {
+                    if (!currentTasks.TryGetValue(task.TaskId!.Value, out var existing))
+                        return StoreResult.Rejected($"Zadanie „{task.Name}” zostało w międzyczasie usunięte – odśwież strukturę.");
+                    if (existing.Version != task.Version)
+                        return StoreResult.Rejected($"Zadanie „{task.Name}” zmienił {existing.RecordedBy} ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – odśwież strukturę.");
+                }
                 if (OwnerConflict(connection, transaction, code, objectives) is { } conflict)
                     return StoreResult.Rejected(conflict);
 
@@ -144,17 +161,19 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                     .Where(n => n.NodeId is { } id && !current[id].ToNode().SameContent(WithParentIds(n, ids)))
                     .ToList();
                 var added = objectives.Nodes.Where(n => n.NodeId is null).ToList();
-                if (removed.Count + changed.Count + added.Count == 0)
-                    return new StoreResult(true, null, 0, 0, 0);
 
                 var now = clock.Now;
-                foreach (var id in removed.Concat(changed.Select(n => n.NodeId!.Value)))
+                if (removed.Count + changed.Count + added.Count > 0)
                 {
-                    connection.Execute($"UPDATE {NodeTable} SET SupersededAt = @now, SupersededBy = @user WHERE NodeId = @id AND SupersededAt IS NULL",
-                        new { now, user = user.Account, id }, transaction);
+                    foreach (var id in removed.Concat(changed.Select(n => n.NodeId!.Value)))
+                    {
+                        connection.Execute($"UPDATE {NodeTable} SET SupersededAt = @now, SupersededBy = @user WHERE NodeId = @id AND SupersededAt IS NULL",
+                            new { now, user = user.Account, id }, transaction);
+                    }
+                    InsertNodes(connection, transaction, code, objectives, added.Concat(changed).ToList(), current, now, ids);
                 }
-                InsertNodes(connection, transaction, code, objectives, added.Concat(changed).ToList(), current, now);
-                return new StoreResult(true, null, added.Count, changed.Count, removed.Count);
+                var (tasksAdded, tasksChanged, tasksRemoved) = SaveTasks(connection, transaction, code, tasks, currentTasks, ids, removed.ToHashSet(), now);
+                return new StoreResult(true, null, added.Count + tasksAdded, changed.Count + tasksChanged, removed.Count + tasksRemoved);
             });
         }
         catch (SqlException ex) when (SqlDatabase.IsDuplicateKey(ex))
@@ -163,11 +182,74 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         }
     }
 
+    /// <summary>
+    /// Zadania po zapisie węzłów: rodzic z klucza węzła (ids – także nowe węzły), zadania pod usuniętym węzłem albo bez węzła
+    /// w drzewie – zamknięte (usuwane z rodzicem). tasks null – bez zmian zadań poza zamknięciem tych pod usuniętymi węzłami.
+    /// </summary>
+    private (int Added, int Changed, int Removed) SaveTasks(SqlConnection connection, SqlTransaction transaction, string code,
+        IReadOnlyList<StructureTask>? tasks, IReadOnlyDictionary<long, TaskRow> current, IReadOnlyDictionary<long, long> ids,
+        IReadOnlySet<long> removedNodes, DateTimeOffset now)
+    {
+        bool Alive(long? parentNodeId) => parentNodeId is not { } id || !removedNodes.Contains(id);
+        List<StructureTask> target;
+        if (tasks is null)
+            target = current.Values.Select(r => r.ToTask()).Where(t => Alive(t.ParentKey)).ToList();
+        else
+        {
+            target = [];
+            foreach (var task in tasks)
+            {
+                var copy = task.Copy();
+                if (task.ParentKey is { } key)
+                {
+                    if (!ids.TryGetValue(key, out var nodeId))
+                        continue;   // węzeł usunięty w wersji roboczej – zadanie idzie razem z nim
+                    copy.ParentKey = nodeId;
+                    copy.ParentP1s = null;
+                }
+                else
+                    copy.ParentP1s = task.ParentP1s?.Trim();
+                if (Alive(copy.ParentKey))
+                    target.Add(copy);
+            }
+        }
+        var keep = target.Where(t => t.TaskId is not null).Select(t => t.TaskId!.Value).ToHashSet();
+        var removed = current.Keys.Where(id => !keep.Contains(id)).ToList();
+        var changed = target.Where(t => t.TaskId is { } id && !current[id].ToTask().SameContent(t)).ToList();
+        var added = target.Where(t => t.TaskId is null).ToList();
+        foreach (var id in removed.Concat(changed.Select(t => t.TaskId!.Value)))
+            connection.Execute($"UPDATE {TaskTable} SET SupersededAt = @now, SupersededBy = @user WHERE TaskId = @id AND SupersededAt IS NULL",
+                new { now, user = user.Account, id }, transaction);
+        static DateTime? Day(DateOnly? d) => d?.ToDateTime(TimeOnly.MinValue);
+        foreach (var task in added.Concat(changed))
+        {
+            var taskId = task.TaskId ?? db.NextLogicalId(connection, transaction);
+            var version = task.TaskId is { } id ? current[id].Version + 1 : 1;
+            connection.Execute(
+                $"""
+                INSERT INTO {TaskTable} (TaskId, Version, Project, ParentNodeId, ParentP1s, SortOrder, Name, Weight, PercentComplete,
+                    BaselineStart, BaselineFinish, ActualStart, ActualFinish, RecordedAt, RecordedBy)
+                VALUES (@taskId, @version, @code, @parentNodeId, @parentP1s, @sortOrder, @name, @weight, @percent,
+                    @baselineStart, @baselineFinish, @actualStart, @actualFinish, @now, @user)
+                """,
+                new
+                {
+                    taskId, version, code, parentNodeId = task.ParentKey, parentP1s = task.ParentP1s, sortOrder = task.SortOrder, name = task.Name.Trim(),
+                    weight = task.Weight, percent = task.PercentComplete, baselineStart = Day(task.BaselineStart), baselineFinish = Day(task.BaselineFinish),
+                    actualStart = Day(task.ActualStart), actualFinish = Day(task.ActualFinish), now, user = user.Account,
+                },
+                transaction);
+        }
+        return (added.Count, changed.Count, removed.Count);
+    }
+
     /// <summary>Wstawia wersje węzłów: nowe (NodeId z sekwencji, wersja 1) i zmienione (wersja + 1). Zwraca liczbę wierszy.</summary>
     private int InsertNodes(SqlConnection connection, SqlTransaction transaction, string code, PoTree tree, IReadOnlyList<PoNode> nodes,
-        IReadOnlyDictionary<long, NodeRow> current, DateTimeOffset now)
+        IReadOnlyDictionary<long, NodeRow> current, DateTimeOffset now, Dictionary<long, long> ids)
     {
-        var ids = tree.Nodes.Where(n => n.NodeId is not null).ToDictionary(n => n.Key, n => n.NodeId!.Value);
+        // ids – klucz węzła → NodeId; uzupełniane o nowe węzły (rodzic zadań może być nowym węzłem).
+        foreach (var node in tree.Nodes.Where(n => n.NodeId is not null))
+            ids[node.Key] = node.NodeId!.Value;
         foreach (var node in nodes.Where(n => n.NodeId is null))
             ids[node.Key] = db.NextLogicalId(connection, transaction);
         foreach (var node in nodes)
@@ -222,6 +304,42 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         connection.Query<NodeRow>(
             $"SELECT {NodeColumns}, RecordedAt, RecordedBy FROM {NodeTable} {(lockRows ? "WITH (UPDLOCK, HOLDLOCK)" : "")} WHERE Project = @code AND SupersededAt IS NULL ORDER BY ParentNodeId, SortOrder",
             new { code }, transaction).ToList();
+
+    private List<TaskRow> ReadTasks(SqlConnection connection, SqlTransaction? transaction, string code, bool lockRows) =>
+        connection.Query<TaskRow>(
+            $"""
+            SELECT TaskId, Version, ParentNodeId, ParentP1s, SortOrder, Name, Weight, PercentComplete, BaselineStart, BaselineFinish,
+                ActualStart, ActualFinish, RecordedAt, RecordedBy
+            FROM {TaskTable} {(lockRows ? "WITH (UPDLOCK, HOLDLOCK)" : "")} WHERE Project = @code AND SupersededAt IS NULL ORDER BY SortOrder, TaskId
+            """,
+            new { code }, transaction).ToList();
+
+    private sealed class TaskRow
+    {
+        public long TaskId { get; set; }
+        public int Version { get; set; }
+        public long? ParentNodeId { get; set; }
+        public string? ParentP1s { get; set; }
+        public int SortOrder { get; set; }
+        public string Name { get; set; } = "";
+        public decimal Weight { get; set; }
+        public decimal PercentComplete { get; set; }
+        public DateTime? BaselineStart { get; set; }
+        public DateTime? BaselineFinish { get; set; }
+        public DateTime? ActualStart { get; set; }
+        public DateTime? ActualFinish { get; set; }
+        public DateTimeOffset RecordedAt { get; set; }
+        public string RecordedBy { get; set; } = "";
+
+        private static DateOnly? Day(DateTime? value) => value is { } d ? DateOnly.FromDateTime(d) : null;
+
+        public StructureTask ToTask() => new()
+        {
+            Key = TaskId, TaskId = TaskId, Version = Version, ParentKey = ParentNodeId, ParentP1s = ParentP1s, SortOrder = SortOrder, Name = Name,
+            Weight = Weight, PercentComplete = PercentComplete, BaselineStart = Day(BaselineStart), BaselineFinish = Day(BaselineFinish),
+            ActualStart = Day(ActualStart), ActualFinish = Day(ActualFinish),
+        };
+    }
 
     private sealed class ProjectRow
     {

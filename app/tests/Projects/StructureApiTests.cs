@@ -45,15 +45,18 @@ public class StructureApiTests
     public async Task Objectives_bridge_validates_and_saves_tree_from_screen()
     {
         PoTree? saved = null;
+        IReadOnlyList<StructureTask>? savedTasks = null;
         var api = new ObjectivesApi(
             _ => new PoTree([Node(1, null, 0, "A", true), Node(2, 1, 0, "B")]),
             () => "",
-            (_, tree) => tree.ElementCount == 0 ? [Issue.Error("brak elementów")] : [],
-            (_, tree) =>
+            (_, tree, _) => tree.ElementCount == 0 ? [Issue.Error("brak elementów")] : [],
+            (_, tree, tasks) =>
             {
                 saved = tree;
+                savedTasks = tasks;
                 return ([], new StoreResult(true, null, 1, 2, 0));
-            });
+            },
+            _ => [new StructureTask { Key = 7, TaskId = 7, Version = 1, ParentKey = 2, Name = "Montaż", Weight = 100, PercentComplete = 100 }]);
         var router = new BridgeRouter(ModuleKeys.Projects);
         api.Register(router);
         async Task<JsonElement> Call(string method, string parameters) =>
@@ -63,7 +66,13 @@ public class StructureApiTests
         var issues = await Call("Projects.ValidateObjectives", """{"code":"M28","nodes":[]}""");
         var nodes = """[{"key":1,"nodeId":1,"version":1,"parentKey":null,"sortOrder":0,"level":1,"isVirtual":true,"projectDefinition":null,"wbsElement":null,"name":"A","personResponsible":null,"profitCenter":null,"legacyWbs":null,"performanceObligation":null,"sacObjNumber":null,"isStatistical":false,"isAcctAsstElement":false},{"key":-2,"nodeId":null,"version":null,"parentKey":1,"sortOrder":0,"level":1,"isVirtual":false,"projectDefinition":null,"wbsElement":"W-9","name":"Nowy","personResponsible":null,"profitCenter":null,"legacyWbs":"AC.1","performanceObligation":null,"sacObjNumber":null,"isStatistical":false,"isAcctAsstElement":false}]""";
         var result = await Call("Projects.SaveObjectives", $$"""{"code":"M28","nodes":{{nodes}}}""");
+        Assert.Null(savedTasks);   // bez zadań w żądaniu – zadania bez zmian
+        var tasks = """[{"key":-1,"taskId":null,"version":null,"parentKey":-2,"parentP1s":null,"sortOrder":0,"name":"Malowanie","weight":100,"percentComplete":25,"baselineStart":"2026-03-01","baselineFinish":null,"actualStart":null,"actualFinish":null}]""";
+        await Call("Projects.SaveObjectives", $$"""{"code":"M28","nodes":{{nodes}},"tasks":{{tasks}}}""");
 
+        var task = read.GetProperty("tasks")[0];
+        Assert.Equal(("Montaż", "Completed"), (task.GetProperty("name").GetString(), task.GetProperty("status").GetString()));
+        Assert.Equal((-2L, 25m, new DateOnly(2026, 3, 1)), (savedTasks![0].ParentKey!.Value, savedTasks[0].PercentComplete, savedTasks[0].BaselineStart!.Value));
         Assert.Equal(2, read.GetProperty("nodes").GetArrayLength());
         Assert.Equal("error", issues[0].GetProperty("level").GetString());
         Assert.True(result.GetProperty("saved").GetBoolean());
@@ -83,6 +92,8 @@ public class StructureApiTests
         Assert.Equal("text", editors[StructureEdits.Name]);
         Assert.Null(editors[StructureColumns.Acwp]);   // z danych – tylko odczyt
         Assert.Null(editors[StructureColumns.WbsElement]);
+        Assert.Equal("number", editors[StructureColumns.TaskWeight]);   // zadania – edycja w wierszach zadań (ekran)
+        Assert.Equal("number", editors[StructureColumns.TaskPercent]);
         Assert.Equal(StructureColumns.All.Count, StructureApi.Columns.Count);
     }
     [Fact]

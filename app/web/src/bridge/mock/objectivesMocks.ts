@@ -1,8 +1,9 @@
-import type { ObjectivesIssue, PoNode } from '../contracts/objectives';
+import type { ObjectivesIssue, PoNode, StructureTask } from '../contracts/objectives';
 import type { MockHandler } from './mockTransport';
 
 // Nakładka testowa M28: węzły wirtualne (kabina, płatowiec, awionika) i elementy CES z P1S.
 const store = new Map<string, PoNode[]>();
+const taskStore = new Map<string, StructureTask[]>();
 let nextId = 5000;
 
 function node(key: number, parentKey: number | null, sortOrder: number, name: string, wbs: string | null, p1s: string | null = null): PoNode {
@@ -55,7 +56,7 @@ export const objectivesMocks: Record<string, MockHandler> = {
   'Projects.GetObjectives': (params) => {
     const { code } = params as { code: string };
     if (!store.has(code)) store.set(code, sample());
-    return { nodes: store.get(code)!.map((n) => ({ ...n })), mappingInfo: '' };
+    return { nodes: store.get(code)!.map((n) => ({ ...n })), mappingInfo: '', tasks: (taskStore.get(code) ?? []).map((t) => ({ ...t })) };
   },
   'Projects.ValidateObjectives': (params) => validate((params as { nodes: PoNode[] }).nodes),
   'Projects.SaveObjectives': (params) => {
@@ -71,6 +72,15 @@ export const objectivesMocks: Record<string, MockHandler> = {
     const remap = new Map<number, number>();
     nodes.forEach((n, i) => n.nodeId == null && remap.set(n.key, store.get(code)![i]!.key));
     store.set(code, store.get(code)!.map((n) => ({ ...n, parentKey: n.parentKey == null ? null : (remap.get(n.parentKey) ?? n.parentKey) })));
+    // Zadania: rodzic – klucz węzła po zapisie; zadania pod usuniętymi węzłami odpadają.
+    const tasks = (params as { tasks?: StructureTask[] }).tasks;
+    if (tasks) {
+      const keys = new Set(store.get(code)!.map((n) => n.key));
+      taskStore.set(code, tasks
+        .map((t) => ({ ...t, parentKey: t.parentKey == null ? null : (remap.get(t.parentKey) ?? t.parentKey) }))
+        .filter((t) => t.parentKey == null || keys.has(t.parentKey))
+        .map((t) => (t.taskId == null ? { ...t, taskId: ++nextId, key: nextId, version: 1 } : { ...t, version: (t.version ?? 0) + 1 })));
+    }
     return { saved: true, issues, conflict: null, added, updated, removed };
   },
 };

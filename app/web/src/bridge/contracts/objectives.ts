@@ -21,11 +21,33 @@ export type PoNode = {
   isAcctAsstElement: boolean;
 };
 
+/**
+ * StructureTask.cs – zadanie (Task) pod węzłem nakładki (parentKey – klucz węzła) albo wierszem P1S (parentP1s – kod); dokładnie jeden
+ * rodzic; key < 0 – nowe (bez taskId). Daty RRRR-MM-DD. status – wyliczany w C# (tylko odczyt, nie wysyłany).
+ */
+export type StructureTask = {
+  key: number;
+  taskId: number | null;
+  version: number | null;
+  parentKey: number | null;
+  parentP1s: string | null;
+  sortOrder: number;
+  name: string;
+  weight: number;
+  percentComplete: number;
+  baselineStart: string | null;
+  baselineFinish: string | null;
+  actualStart: string | null;
+  actualFinish: string | null;
+  status?: string;
+};
+
 export type ObjectivesIssue = { level: 'error' | 'warning' | 'ok'; message: string; element: string | null };
 export type ObjectivesSaveResult = { saved: boolean; issues: ObjectivesIssue[]; conflict: string | null; added: number; updated: number; removed: number };
 
 export type ObjectivesMethods = {
-  'Projects.GetObjectives': { params: { code: string }; result: { nodes: PoNode[]; mappingInfo: string } };
-  'Projects.ValidateObjectives': { params: { code: string; nodes: PoNode[] }; result: ObjectivesIssue[] };
-  'Projects.SaveObjectives': { params: { code: string; nodes: PoNode[] }; result: ObjectivesSaveResult };
+  'Projects.GetObjectives': { params: { code: string }; result: { nodes: PoNode[]; mappingInfo: string; tasks: StructureTask[] } };
+  /** tasks – zadania pod węzłami (brak – zadania bez zmian). */
+  'Projects.ValidateObjectives': { params: { code: string; nodes: PoNode[]; tasks?: StructureTask[] }; result: ObjectivesIssue[] };
+  'Projects.SaveObjectives': { params: { code: string; nodes: PoNode[]; tasks?: StructureTask[] }; result: ObjectivesSaveResult };
 };

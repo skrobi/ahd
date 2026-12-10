@@ -30,6 +30,8 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null,
             or StructureEdits.ForecastStart or StructureEdits.ForecastFinish => "date",
         StructureEdits.BacHours or StructureEdits.BacMaterial or StructureEdits.Bac or StructureEdits.EtcHours or StructureEdits.MaterialEtc
             or StructureEdits.OtherEtc or StructureEdits.MaterialOverheadEtc => "number",
+        // Zadania (Tasks) – edycja tylko w wierszach zadań (wersja robocza drzewa na ekranie, zapis „Zapisz strukturę”).
+        StructureColumns.TaskWeight or StructureColumns.TaskPercent => "number",
         _ => null,
     };
 
@@ -255,6 +257,10 @@ public sealed class StructureApi(ProjectService service, StructureUi? ui = null,
         }
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    /// <summary>Wiersze wczytanej tabeli struktury programu (kontrola dat zadań); tabela niewczytana – null.</summary>
+    public IReadOnlyList<StructureRow>? LoadedRows(string code) =>
+        _sessions.TryGetValue(code, out var session) ? session.Structure?.Rows : null;
 
     /// <summary>Po zapisie nakładki (ObjectivesApi) – przebudowa struktury przy następnym odczycie z bieżącej nakładki.</summary>
     public void Invalidate(string code)
