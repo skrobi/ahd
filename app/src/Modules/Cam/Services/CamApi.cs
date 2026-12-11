@@ -8,7 +8,8 @@ namespace PzlEv.Modules.Cam.Services;
 /// <summary>
 /// Metody mostka ekranu webowego CAM (dawniej ekran WPF): Cam.Get (CAM-owie, cykl), Cam.Load (WP CAM-a ze struktur programów
 /// i lista zadań cyklu), Cam.Worklist (lista zadań od nowa – tylko estymacje), Cam.Results (wyniki EV w zakresie i walucie), Cam.Open
-/// (formularz WP), Cam.Calculate (wyliczenia formularza), Cam.Save (szkic albo wysyłka do Finansów), Cam.Progress (postęp estymacji
+/// (formularz WP), Cam.Calculate (wyliczenia formularza), Cam.Save (szkic albo wysyłka do Finansów), Cam.Tasks / Cam.SaveTasks (zadania WP
+/// ze struktury i ich postęp od CAM-a – otwarty formularz WP), Cam.Progress (postęp estymacji
 /// wszystkich programów – raz na cykl, dalej „Odśwież”). WP wczytane dla CAM-a i otwarte estymacje trzyma ekran.
 /// Test – bez uprawnień (wybór CAM-a z listy).
 /// </summary>
@@ -37,6 +38,8 @@ public sealed class CamApi(CamService service)
         router.Register<CamWpRequest, CamEditor>("Cam.Open", (r, ct) => Task.Run(() => Open(r), ct));
         router.Register<CamDraftRequest, CamEditorCalc>("Cam.Calculate", (r, ct) => Task.Run(() => Calculate(r), ct));
         router.Register<CamSaveRequest, CamSaveResult>("Cam.Save", (r, ct) => Task.Run(() => Save(r), ct));
+        router.Register<CamWpRequest, CamTasksView>("Cam.Tasks", (r, ct) => Task.Run(() => Tasks(r), ct));
+        router.Register<CamTasksSaveRequest, CamTasksSaveResult>("Cam.SaveTasks", (r, ct) => Task.Run(() => SaveTasks(r), ct));
         router.Register<CamProgressRequest, CamProgress>("Cam.Progress", (r, ct) => Task.Run(() => Progress(r.Refresh), ct));
     }
 
@@ -153,6 +156,21 @@ public sealed class CamApi(CamService service)
         lock (_gate)
             _opened[Key(request.Project, request.Wp)] = (wp, saved);
         return new CamSaveResult(true, outcome.Message, Editor(wp, saved));
+    }
+
+    /// <summary>Zadania WP otwartego formularza (bieżące ze struktury programu).</summary>
+    public CamTasksView Tasks(CamWpRequest request)
+    {
+        var (wp, _) = Opened(request.Project, request.Wp);
+        return new CamTasksView(service.Tasks(wp), wp.BacHours);
+    }
+
+    /// <summary>Postęp zadań WP otwartego formularza – CamService.SaveTasks (tylko zadania tego WP, % Complete i daty rzeczywiste).</summary>
+    public CamTasksSaveResult SaveTasks(CamTasksSaveRequest request)
+    {
+        var (wp, _) = Opened(request.Project, request.Wp);
+        var outcome = service.SaveTasks(wp, request.Tasks ?? []);
+        return new CamTasksSaveResult(outcome.Ok, outcome.Message, outcome.Ok ? new CamTasksView(service.Tasks(wp), wp.BacHours) : null);
     }
 
     /// <summary>

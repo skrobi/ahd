@@ -110,6 +110,42 @@ public static class StructureTasks
         return issues;
     }
 
+    /// <summary>
+    /// Zadania WP dla CAM-a: zadania, których wiersz rodzica to wiersz WP albo wiersz w jego wnętrzu (Wp albo InheritedWp – ten WP);
+    /// kolejność wierszy struktury, potem SortOrder. Zadanie bez wiersza rodzica w tabeli (np. brak wiersza P1S) – pominięte.
+    /// </summary>
+    public static List<(StructureTask Task, StructureRow Parent)> ForWp(IReadOnlyList<StructureRow> rows, IReadOnlyList<StructureTask> tasks, string wp)
+    {
+        bool Same(string? a) => string.Equals(a?.Trim(), wp.Trim(), StringComparison.OrdinalIgnoreCase);
+        var position = rows.Select((r, i) => (r.Id, i)).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().i);
+        return [.. tasks.Select(t => (Task: t, Parent: ParentRow(rows, t)))
+            .Where(x => x.Parent is { } p && (Same(p.Wp) || Same(p.InheritedWp)))
+            .Select(x => (x.Task, Parent: x.Parent!))
+            .OrderBy(x => position[x.Parent.Id]).ThenBy(x => x.Task.SortOrder).ThenBy(x => x.Task.TaskId)];
+    }
+
+    /// <summary>
+    /// Kontrola postępu zadań od CAM-a (zadanie po zmianie i wiersz rodzica): % Complete 0–100, Actual Start nie później niż Actual
+    /// Finish, daty rzeczywiste w zakresie dat rodzica (ParentRange). Zwraca komunikaty błędów (pusta – zapis dozwolony).
+    /// </summary>
+    public static List<string> ValidateProgress(IReadOnlyList<StructureRow> rows, IEnumerable<(StructureTask Task, StructureRow Parent)> updated)
+    {
+        var errors = new List<string>();
+        foreach (var (task, parent) in updated)
+        {
+            var at = task.Name.Trim();
+            if (task.PercentComplete is < 0 or > 100)
+                errors.Add($"{at}: % Complete musi być w zakresie 0–100 (jest {Number(task.PercentComplete)})");
+            if (task.ActualStart > task.ActualFinish)
+                errors.Add($"{at}: Actual Start jest późniejszy niż Actual Finish");
+            var (start, finish) = ParentRange(rows, parent);
+            foreach (var (label, date) in new[] { ("Actual Start", task.ActualStart), ("Actual Finish", task.ActualFinish) })
+                if (date is { } d && (d < start || d > finish))
+                    errors.Add($"{at}: {label} ({Day(d)}) poza zakresem dat „{parent.Name}” ({Day(start)} – {Day(finish)})");
+        }
+        return errors;
+    }
+
     private static DateOnly? Parse(string? value) =>
         DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 

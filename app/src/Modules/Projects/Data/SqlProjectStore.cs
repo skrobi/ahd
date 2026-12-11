@@ -182,6 +182,28 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         }
     }
 
+    public StoreResult SaveTaskProgress(string code, IReadOnlyList<StructureTask> tasks) =>
+        db.InTransaction((connection, transaction) =>
+        {
+            var current = ReadTasks(connection, transaction, code, lockRows: true).ToDictionary(r => r.TaskId);
+            var changed = new List<StructureTask>();
+            foreach (var task in tasks)
+            {
+                if (task.TaskId is not { } id || !current.TryGetValue(id, out var existing))
+                    return StoreResult.Rejected($"Zadanie „{task.Name}” zostało w międzyczasie usunięte – odśwież zadania.");
+                if (existing.Version != task.Version)
+                    return StoreResult.Rejected($"Zadanie „{task.Name}” zmienił {existing.RecordedBy} ({existing.RecordedAt:yyyy-MM-dd HH:mm}) – odśwież zadania.");
+                if (!existing.ToTask().SameContent(task))
+                    changed.Add(task);
+            }
+            var now = clock.Now;
+            foreach (var task in changed)
+                connection.Execute($"UPDATE {TaskTable} SET SupersededAt = @now, SupersededBy = @user WHERE TaskId = @id AND SupersededAt IS NULL",
+                    new { now, user = user.Account, id = task.TaskId }, transaction);
+            InsertTasks(connection, transaction, code, changed, current, now);
+            return new StoreResult(true, null, 0, changed.Count, 0);
+        });
+
     /// <summary>
     /// Zadania po zapisie węzłów: rodzic z klucza węzła (ids – także nowe węzły), zadania pod usuniętym węzłem albo bez węzła
     /// w drzewie – zamknięte (usuwane z rodzicem). tasks null – bez zmian zadań poza zamknięciem tych pod usuniętymi węzłami.
@@ -220,8 +242,16 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
         foreach (var id in removed.Concat(changed.Select(t => t.TaskId!.Value)))
             connection.Execute($"UPDATE {TaskTable} SET SupersededAt = @now, SupersededBy = @user WHERE TaskId = @id AND SupersededAt IS NULL",
                 new { now, user = user.Account, id }, transaction);
+        InsertTasks(connection, transaction, code, added.Concat(changed), current, now);
+        return (added.Count, changed.Count, removed.Count);
+    }
+
+    /// <summary>Wstawia wersje zadań: nowe (TaskId z sekwencji, wersja 1) i zmienione (wersja + 1 względem current).</summary>
+    private void InsertTasks(SqlConnection connection, SqlTransaction transaction, string code, IEnumerable<StructureTask> tasks,
+        IReadOnlyDictionary<long, TaskRow> current, DateTimeOffset now)
+    {
         static DateTime? Day(DateOnly? d) => d?.ToDateTime(TimeOnly.MinValue);
-        foreach (var task in added.Concat(changed))
+        foreach (var task in tasks)
         {
             var taskId = task.TaskId ?? db.NextLogicalId(connection, transaction);
             var version = task.TaskId is { } id ? current[id].Version + 1 : 1;
@@ -240,7 +270,6 @@ public sealed class SqlProjectStore(SqlDatabase db, IClock clock, ICurrentUser u
                 },
                 transaction);
         }
-        return (added.Count, changed.Count, removed.Count);
     }
 
     /// <summary>Wstawia wersje węzłów: nowe (NodeId z sekwencji, wersja 1) i zmienione (wersja + 1). Zwraca liczbę wierszy.</summary>

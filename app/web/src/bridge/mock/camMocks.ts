@@ -1,4 +1,4 @@
-import type { CamCalc, CamDraft, CamEditor, CamKind, CamLine, CamProgress, CamResults, CamScope, CamWorkRow, CamWorklist, SummaryTile } from '../contracts/cam';
+import type { CamCalc, CamDraft, CamEditor, CamKind, CamLine, CamProgress, CamResults, CamScope, CamTask, CamTaskProgress, CamWorkRow, CamWorklist, SummaryTile } from '../contracts/cam';
 import { MockError, type MockHandler } from './mockTransport';
 
 // Atrapa ekranu CAM – lista zadań cyklu, formularz estymacji (wyliczenia w skrócie jak CamScreen.Calculate), wyniki EV i postęp.
@@ -159,6 +159,20 @@ const progress = (): CamProgress => {
   };
 };
 
+// Zadania WP ze struktury (rozdz. 4.2b): WP-1 – trzy zadania wiersza WP i jedno pod wierszem P1S w jego wnętrzu.
+const tasks = new Map<string, CamTask[]>([
+  ['PAF/WP-1', [
+    { taskId: 101, version: 1, parentId: 'po:11', parent: 'Montaż kadłuba', onWp: true, name: 'Dokumentacja technologiczna', weight: 20, percentComplete: 100,
+      baselineStart: '2025-03-03', baselineFinish: '2025-06-30', actualStart: '2025-03-10', actualFinish: '2025-07-04' },
+    { taskId: 102, version: 1, parentId: 'po:11', parent: 'Montaż kadłuba', onWp: true, name: 'Montaż sekcji', weight: 50, percentComplete: 40,
+      baselineStart: '2025-07-01', baselineFinish: '2027-06-30', actualStart: '2025-07-14', actualFinish: null },
+    { taskId: 103, version: 1, parentId: 'po:11', parent: 'Montaż kadłuba', onWp: true, name: 'Odbiór jakościowy', weight: 30, percentComplete: 0,
+      baselineStart: null, baselineFinish: null, actualStart: null, actualFinish: null },
+    { taskId: 104, version: 2, parentId: 'p1s:AC-CAB.6.38', parent: 'AC-CAB.6.38 Kabina', onWp: false, name: 'Kontrola szczelności', weight: 100, percentComplete: 0,
+      baselineStart: null, baselineFinish: null, actualStart: null, actualFinish: null },
+  ]],
+]);
+
 export const camMocks: Record<string, MockHandler> = {
   'Cam.Get': () => ({ available: true, message: '', cams: [{ code: '0412', label: 'Anna Nowak (0412)' }, { code: '0577', label: 'Jan Kowalski (0577)' }], cycleText }),
   'Cam.Load': (p) => ((p as { cam: string }).cam === '0577' ? { ...worklist(), cam: '0577', rows: [], progressText: '0 z 0 WP gotowe (wysłane albo zatwierdzone) · ', status: 'Jan Kowalski (0577) nie ma WP w programach.' } : worklist()),
@@ -184,6 +198,23 @@ export const camMocks: Record<string, MockHandler> = {
       history: [...e.history, `2026-11-24 09:15 · PZL\\anowak · ${status}: ETC ${pl(sum(draft.hours))} h · materiały ${pl(sum(draft.materials))} ${w.currency}${draft.justification ? ` – ${draft.justification}` : ''}`],
     });
     return { ok: true, message: submit ? 'Wysłano do zatwierdzenia (2026-11-24 09:15).' : 'Szkic zapisany (09:15).', editor: editor(w) };
+  },
+  'Cam.Tasks': (p) => {
+    const w = find(p);
+    return { tasks: tasks.get(key(w.project, w.wp)) ?? [], bacHours: 6_400 };
+  },
+  'Cam.SaveTasks': (p) => {
+    const w = find(p);
+    const list = tasks.get(key(w.project, w.wp)) ?? [];
+    const changes = (p as { tasks: CamTaskProgress[] }).tasks;
+    const stale = changes.find((c) => list.find((t) => t.taskId === c.taskId)?.version !== c.version);
+    if (stale) return { ok: false, message: 'Nie zapisano postępu zadań: zadanie zmienił PZL\\finanse – odśwież zadania.', view: null };
+    const next = list.map((t) => {
+      const c = changes.find((x) => x.taskId === t.taskId);
+      return c ? { ...t, ...c, version: t.version + 1 } : t;
+    });
+    tasks.set(key(w.project, w.wp), next);
+    return { ok: true, message: `Zapisano postęp zadań WP ${w.wp}.`, view: { tasks: next, bacHours: 6_400 } };
   },
   'Cam.Progress': () => progress(),
 };

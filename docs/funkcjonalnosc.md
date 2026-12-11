@@ -278,6 +278,10 @@ rozdz. 4.1).
   „Harmonogram i budżet”), zwróć z uwagą, otwórz ponownie z komentarzem, popraw i zatwierdź (wartości lat poprawione przez Finanse
   z komentarzem – historia „było → jest”), nowa runda estymacji (wysłane i zatwierdzone wracają do CAM-ów); szczegóły estymacji z historią
   (kto i kiedy) w panelu etapu; moduł CAM decyzji nie ma (zakładka „Postęp estymacji” – monitoring).
+- Zadania WP (Tasks ze struktury programu): formularz estymacji WP ma sekcję „Zadania WP – postęp” – CAM odhacza zadania jako
+  zrealizowane albo wpisuje % częściowy i daty rzeczywiste, zaawansowanie WP z zadań liczy się z wag na bieżąco (podpowiedź godzin
+  do wykonania w sekcji godzin); „Zapisz postęp zadań” niezależnie od statusu estymacji, tylko % i daty zadań tego WP
+  (`docs/performance-objectives.md`, rozdz. 4.2b). Tylko podgląd – bez wpływu na EVM i przebieg.
 - Kiedy CAM widzi zadanie: lista zadań pokazuje WP programu dopiero, gdy przebieg programu doszedł do etapu Uruchomienie ETC albo
   Zatwierdzenie ETC, w cyklu tego przebiegu (nie w cyklu z dzisiejszej daty), aż do zamknięcia cyklu (przebieg zakończony albo zamrożony);
   nagłówek listy – cykle i programy, a bez nich „Żaden program nie czeka teraz na Twoje estymacje”. „Postęp estymacji” – te same programy.

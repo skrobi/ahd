@@ -103,6 +103,19 @@ export type CamDraft = {
 export type CamProgressRow = { name: string; required: number; approved: number; sent: number; atCam: number; missing: number; percent: string; tone: CamTone };
 export type CamProgress = { byProgram: CamProgressRow[]; byCam: CamProgressRow[]; summary: string };
 
+/**
+ * Zadanie WP ze struktury programu (docs/performance-objectives.md, rozdz. 4.2b): parentId / parent – wiersz rodzica, onWp – rodzicem jest
+ * wiersz WP; taskId / version – wersja, na której pracuje CAM.
+ */
+export type CamTask = {
+  taskId: number; version: number; parentId: string; parent: string; onWp: boolean; name: string; weight: number; percentComplete: number;
+  baselineStart: string | null; baselineFinish: string | null; actualStart: string | null; actualFinish: string | null;
+};
+/** Zadania WP i BAC godzin WP (podpowiedź „pozostało wg zadań”). */
+export type CamTasksView = { tasks: CamTask[]; bacHours: number };
+/** Postęp zadania od CAM-a – % Complete i daty rzeczywiste (version – wersja, z której zaczynano). */
+export type CamTaskProgress = { taskId: number; version: number; percentComplete: number; actualStart: string | null; actualFinish: string | null };
+
 type Wp = { cam: string; project: string; wp: string };
 
 export type CamMethods = {
@@ -121,6 +134,10 @@ export type CamMethods = {
   'Cam.Open': { params: Wp; result: CamEditor };
   'Cam.Calculate': { params: Wp & { draft: CamDraft }; result: CamCalc };
   'Cam.Save': { params: Wp & { draft: CamDraft; submit: boolean }; result: { ok: boolean; message: string; editor: CamEditor | null } };
+  /** Zadania WP otwartego formularza (bieżące ze struktury programu). */
+  'Cam.Tasks': { params: Wp; result: CamTasksView };
+  /** Postęp zadań (tylko zmienione) – niezależnie od statusu estymacji; view – zadania po zapisie. */
+  'Cam.SaveTasks': { params: Wp & { tasks: CamTaskProgress[] }; result: { ok: boolean; message: string; view: CamTasksView | null } };
   /** Raz na cykl; refresh – od nowa (struktury wszystkich programów). */
   'Cam.Progress': { params: { refresh: boolean }; result: CamProgress };
 };

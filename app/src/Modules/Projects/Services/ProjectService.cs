@@ -1232,6 +1232,39 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
     }
 
     /// <summary>
+    /// Postęp zadań WP od CAM-a (docs/performance-objectives.md, rozdz. 4.2b): tylko zadania pod wierszem WP i wierszami w jego wnętrzu
+    /// (rows – tabela struktury programu), tylko % Complete i daty rzeczywiste; kontrola StructureTasks.ValidateProgress, zapis nowych wersji
+    /// z kontrolą równoczesnej zmiany (Version od CAM-a), wpis w dzienniku. Zwraca błąd albo null.
+    /// </summary>
+    public string? SaveCamTaskProgress(string code, string wp, IReadOnlyList<StructureRow> rows, IReadOnlyList<CamTaskProgress> progress)
+    {
+        if (progress.Count == 0)
+            return null;
+        var own = StructureTasks.ForWp(rows, store.Tasks(code), wp).ToDictionary(x => x.Task.TaskId!.Value);
+        var updated = new List<(StructureTask Task, StructureRow Parent)>();
+        foreach (var item in progress)
+        {
+            if (!own.TryGetValue(item.TaskId, out var current))
+                return $"Zadanie nie należy do WP {wp} albo zostało w międzyczasie usunięte – odśwież zadania.";
+            var task = current.Task.Copy();
+            task.Version = item.Version;
+            task.PercentComplete = item.PercentComplete;
+            task.ActualStart = item.ActualStart;
+            task.ActualFinish = item.ActualFinish;
+            updated.Add((task, current.Parent));
+        }
+        var errors = StructureTasks.ValidateProgress(rows, updated);
+        if (errors.Count > 0)
+            return string.Join("; ", errors);
+        var result = store.SaveTaskProgress(code, [.. updated.Select(u => u.Task)]);
+        if (!result.Success)
+            return result.Conflict;
+        if (result.Updated > 0)
+            journal.Add(Area, $"{code}: postęp zadań WP {wp} od CAM-a – zmienione zadania: {result.Updated}", code);
+        return null;
+    }
+
+    /// <summary>
     /// Zatwierdzona estymacja CAM do „Harmonogram i budżet”: ETC HOURS, ETC MATERIAL, ETC MATERIAL OVERHEAD, ETC OTHER (kwoty z waluty estymacji na walutę
     /// wiersza – kolumna Waluta; pusta – waluta programu; null – bez zmiany: rodzaj kosztu innego CAM-a), Forecast Start / Koniec (null – bez zmiany) – zapis jak edycja tabeli struktury
     /// (walidacja słownika, historia). Zwraca błąd albo null.

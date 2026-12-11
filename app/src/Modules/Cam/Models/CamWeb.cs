@@ -1,4 +1,5 @@
 using PzlEv.Modules.Cam.Services;
+using PzlEv.Shared.Utils.Data;
 
 namespace PzlEv.Modules.Cam.Models;
 
@@ -85,3 +86,15 @@ public sealed record CamEditor(
 public sealed record CamSaveResult(bool Ok, string Message, CamEditor? Editor);
 
 public sealed record CamProgressRequest(bool Refresh);
+
+/// <summary>
+/// Zadania WP w formularzu estymacji (Cam.Tasks): zadania ze struktury programu (docs/performance-objectives.md, rozdz. 4.2b) i BAC godzin WP
+/// (podpowiedź „pozostało wg zadań”).
+/// </summary>
+public sealed record CamTasksView(IReadOnlyList<CamTask> Tasks, decimal BacHours);
+
+/// <summary>Postęp zadań od CAM-a (Cam.SaveTasks) – tylko zmienione zadania.</summary>
+public sealed record CamTasksSaveRequest(string Cam, string Project, string Wp, IReadOnlyList<CamTaskProgress>? Tasks);
+
+/// <summary>Wynik zapisu postępu zadań: View – zadania po zapisie (null – bez zmian).</summary>
+public sealed record CamTasksSaveResult(bool Ok, string Message, CamTasksView? View);
