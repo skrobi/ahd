@@ -54,6 +54,9 @@ public static class StructureColumns
     public const string Eac = "Eac";
     public const string Vac = "Vac";
     public const string PercentSpent = "PercentSpent";
+    /// <summary>Zadania (Tasks): waga zadania i „% Complete (Tasks)” – w wierszu zadania % Complete zadania, w wierszu rodzica ważona suma.</summary>
+    public const string TaskWeight = "TaskWeight";
+    public const string TaskPercent = "TaskPercent";
 
     public sealed record Group(string Name, bool Collapsed, string Description);
 
@@ -86,6 +89,8 @@ public static class StructureColumns
         new(CamEstimate, "Estymacja CAM", WbsAttributes, "Estymacja CAM WP w bieżącym cyklu (moduł CAM, etap przebiegu „Zatwierdzenie ETC”) – kolor wiersza WP: czerwony – niekompletna (któryś CAM WP nie wysłał swojej części: brak, szkic albo zwrócona), zielony – komplet (każda część wysłana albo zatwierdzona); bez koloru – cykl zamknięty (w przebiegu cyklu zatwierdzone „Zamknięcie okresu” albo przebieg zakończony) albo WP niewymagający estymacji (bez CAM, zakończony); opis – stan części każdego CAM-a.", 170, Right: false, FromView: true),
         new(StructureEdits.CostCategory, "Cost Category", WbsAttributes, "Kategoria WP jako rodzaj kosztu do raportu po kategoriach – słownik programu „Kategorie WBS”.", 150, Right: false),
         new(StructureEdits.Mpk, "MPK", WbsAttributes, "MPK WP – słownik „Stawki wydziałów”; stawka ETC Cost (Labor Rate × Overhead z bieżącego roku).", 150, Right: false),
+        new(TaskWeight, "Task Weight", WbsAttributes, "Waga zadania (Task) w zaawansowaniu wiersza nadrzędnego – większa od 0; suma wag zadań pod jednym wierszem = 100 (kontrola przy „Zapisz strukturę”). Pierwsze zadanie – 100.", 90),
+        new(TaskPercent, "% Complete (Tasks)", WbsAttributes, "Wiersz zadania – % Complete zadania (0–100, wpisywany; status: 0% Planned, 1–99% InProgress, 100% Completed). Wiersz z zadaniami – Σ (Waga × % Complete) / 100, liczone na bieżąco; tylko do odczytu. Tylko podgląd – bez wpływu na BCWP, EV i przebieg.", 130),
 
         new(StructureEdits.Start, "Baseline Start", Baseline, "Planowany start WP (baseline, RRRR-MM-DD) – „Harmonogram i budżet”.", 110, Mono: true, Right: false),
         new(StructureEdits.Finish, "Baseline Finish", Baseline, "Planowany koniec WP (baseline, RRRR-MM-DD) – „Harmonogram i budżet”.", 110, Mono: true, Right: false),

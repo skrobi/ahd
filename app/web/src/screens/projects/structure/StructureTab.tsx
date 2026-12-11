@@ -14,6 +14,7 @@ import type { Tree } from '../objectives/tree';
 import { ElementDialog, HelpDialog, MoveDialog, StructureFileDialog } from './dialogs';
 import { StructureCamDialog } from './StructureCamDialog';
 import { ACWP_COLUMNS, composeRows, KIND_CAMS, pendingEdits, stageCells, wpBlocked, wpConflict, type GridRow, type PendingCells } from './model';
+import { addTask, parentOf, parentRange, removeTasks, taskIssues, taskPatch, taskRowId, updateTask } from './tasks';
 
 import { cellKey, StructureGrid, type CellChange, type CellState, type GridMenu } from './StructureGrid';
 import './structure.css';
@@ -125,8 +126,8 @@ export function StructureTab({ code }: { code: string }) {
 
   const tree = draft.tree;
   const rows = useMemo(
-    () => (view ? composeRows(view.rows, tree, draft.original ?? view.nodes, editing, view.candidates ?? []) : []),
-    [view, tree, draft.original, editing],
+    () => (view ? composeRows(view.rows, tree, draft.original ?? view.nodes, editing, view.candidates ?? [], draft.tasks) : []),
+    [view, tree, draft.original, editing, draft.tasks],
   );
   // Kolumny: ukryte przez użytkownika pominięte; w trybie edycji element CES węzła – edytowalny (drzewo robocze).
   const columns = useMemo<StructureColumn[]>(
@@ -137,14 +138,25 @@ export function StructureTab({ code }: { code: string }) {
     const inTree = new Set((tree ?? []).map((n) => n.wbsElement?.toUpperCase()));
     return (view?.candidates ?? []).filter((c) => !inTree.has(c.wbsElement.toUpperCase()));
   }, [view, tree]);
-  const local = useMemo(() => (tree ? localIssues(tree) : []), [tree]);
+  // Kontrola zadań na ekranie (wagi = 100, % Complete, daty w zakresie rodzica – wiersz z bazy; nowy węzeł – bez kontroli dat).
+  const serverRows = useMemo(() => new Map((view?.rows ?? []).map((r) => [r.row.id, r.row])), [view]);
+  const local = useMemo(() => {
+    if (!tree) return [];
+    const p1sRows = new Map([...serverRows.values()].filter((r) => r.kind === 'p1s' && r.p1s).map((r) => [r.p1s!.trim().toUpperCase(), r]));
+    const parent = (t: { parentKey: number | null; parentP1s: string | null }) => {
+      const row = t.parentKey != null ? serverRows.get(`po:${t.parentKey}`) : p1sRows.get((t.parentP1s ?? '').trim().toUpperCase());
+      const name = t.parentKey != null ? (tree.find((n) => n.key === t.parentKey)?.name ?? row?.name) : row?.name;
+      return row ? { name: name ?? row.name, range: parentRange(serverRows, row) } : name ? { name, range: { start: null, finish: null } } : null;
+    };
+    return [...localIssues(tree), ...taskIssues(draft.tasks, parent)];
+  }, [tree, draft.tasks, serverRows]);
 
   // Kontrola nakładki w C# po zmianach drzewa (element w nakładce innego programu itd.).
   useEffect(() => {
     if (!tree || draft.changes === 0) return setIssues([]);
-    const t = setTimeout(() => bridge().call('Projects.ValidateObjectives', { code, nodes: [...tree] }).then(setIssues).catch(() => undefined), 700);
+    const t = setTimeout(() => bridge().call('Projects.ValidateObjectives', { code, nodes: [...tree], tasks: [...draft.tasks] }).then(setIssues).catch(() => undefined), 700);
     return () => clearTimeout(t);
-  }, [code, tree, draft.changes]);
+  }, [code, tree, draft.tasks, draft.changes]);
 
   const record = (action: Action) => {
     setHistory((h) => [...h, action].slice(-200));
@@ -154,6 +166,22 @@ export function StructureTab({ code }: { code: string }) {
     if (!next || next === tree) return;
     draft.apply(next);
     record({ kind: 'tree' });
+  };
+  /** Zmiana zadań – wersja robocza drzewa (cofanie razem ze zmianami drzewa, zapis – „Zapisz strukturę”). */
+  const applyTasks = (next: typeof draft.tasks) => {
+    if (next === draft.tasks) return;
+    draft.applyTasks(next);
+    record({ kind: 'tree' });
+  };
+  /** „+ Zadanie” pod wierszem (węzeł nakładki albo wiersz P1S) – od razu edycja nazwy; pierwsze zadanie – waga 100. */
+  const addTaskUnder = (row: GridRow) => {
+    const parent = parentOf(row.row, row.node?.key ?? null);
+    if (!parent) return;
+    const result = addTask(draft.tasks, parent);
+    applyTasks(result.tasks);
+    setExpanded({ ...(expanded === true ? {} : expanded), [row.id]: true });
+    setEditRequest({ rowId: taskRowId(result.key), column: 'Name', seq: Date.now() });
+    setNotice(`Dodano zadanie pod „${row.row.name}” – wpisz nazwę; suma wag zadań pod wierszem musi wynosić 100.`);
   };
 
   // ---------- komórki: zmiany niezapisane (zapis – „Zapisz strukturę”) ----------
@@ -207,10 +235,15 @@ export function StructureTab({ code }: { code: string }) {
   const onChange = (changes: CellChange[]) => {
     if (!tree || !editing) return;
     let next = tree;
+    let nextTasks = draft.tasks;
     const cells: CellChange[] = [];
     for (const c of changes) {
       const key = c.column.key;
-      if (c.row.node && (key === 'Name' || key === 'P1s' || key === 'WbsElement')) {
+      if (c.row.task) {
+        // Wiersz zadania – zmiana w wersji roboczej zadań (bez zapisu komórek do słowników).
+        const patch = taskPatch(key, c.value);
+        if (patch) nextTasks = updateTask(nextTasks, c.row.task.key, patch);
+      } else if (c.row.node && (key === 'Name' || key === 'P1s' || key === 'WbsElement')) {
         const v = c.value.trim();
         if ((key === 'Name' || key === 'WbsElement') && !v) continue;
         if (key === 'WbsElement' && next.some((n) => n.key !== c.row.node!.key && n.wbsElement?.toUpperCase() === v.toUpperCase())) {
@@ -226,6 +259,7 @@ export function StructureTab({ code }: { code: string }) {
       }
     }
     applyTree(next);
+    applyTasks(nextTasks);
     const risky = cells.filter((c) => c.column.key === 'Wp' && c.value === 'false' && (c.row.row['bac'] || c.row.row['bacHours'] || c.row.row['start']));
     if (risky.length > 0) setConfirmWp(cells);
     else stage(cells);
@@ -359,10 +393,10 @@ export function StructureTab({ code }: { code: string }) {
     try {
       const cellsSaved = await saveCells();
       if (draft.changes === 0) return cellsSaved;
-      const result = await bridge().call('Projects.SaveObjectives', { code, nodes: [...tree] }, { timeoutMs: 120_000 });
+      const result = await bridge().call('Projects.SaveObjectives', { code, nodes: [...tree], tasks: [...draft.tasks] }, { timeoutMs: 120_000 });
       setIssues(result.issues);
       if (result.saved) {
-        notify({ tone: 'ok', title: 'Zapisano strukturę', message: `węzły nowe: ${result.added}, zmienione: ${result.updated}, usunięte: ${result.removed}` });
+        notify({ tone: 'ok', title: 'Zapisano strukturę', message: `węzły i zadania – nowe: ${result.added}, zmienione: ${result.updated}, usunięte: ${result.removed}` });
         setHistory((h) => h.filter((a) => a.kind !== 'tree'));
         setFuture([]);
         await draft.reset();
@@ -448,7 +482,17 @@ export function StructureTab({ code }: { code: string }) {
         ...view_items,
       ];
     }
+    if (row.task) {
+      const task = row.task;
+      return [
+        { label: 'Zmień nazwę zadania', icon: 'file', shortcut: 'F2', onSelect: () => setEditRequest({ rowId: row.id, column: 'Name', seq: Date.now() }) },
+        { label: 'Usuń zadanie', icon: 'x', danger: true, onSelect: () => applyTasks(removeTasks(draft.tasks, [task.key])) },
+        { separator: true },
+        ...view_items,
+      ];
+    }
     const items: MenuItem[] = [];
+    if (parentOf(row.row, row.node?.key ?? null)) items.push({ label: '+ Zadanie', icon: 'checklist', onSelect: () => addTaskUnder(row) });
     if (wpColumn && !row.pending) {
       const canWp = row.editable.includes('Wp');
       const wpCell = pending.get(cellKey(row.id, 'Wp'));
@@ -530,8 +574,16 @@ export function StructureTab({ code }: { code: string }) {
     },
   ];
 
+  const singleRow = single ? { id: `po:${single.key}`, row: { ...(serverRows.get(`po:${single.key}`) ?? { kind: 'objective', name: single.name }) }, node: single } as GridRow : null;
   const addItems: MenuItem[] = [
     { label: 'Węzeł wirtualny', icon: 'folder', shortcut: 'Insert', onSelect: addVirtual },
+    {
+      label: single ? `Zadanie pod „${single.name}”` : 'Zadanie (zaznacz węzeł)',
+      icon: 'checklist',
+      disabled: !singleRow,
+      hint: 'Zaznacz jeden węzeł; pod wierszem P1S – prawy przycisk myszy → „+ Zadanie”.',
+      onSelect: () => singleRow && addTaskUnder(singleRow),
+    },
     { label: 'Element CES…', icon: 'file', onSelect: () => openElement(single ? (single.isVirtual ? single.key : (single.parentKey ?? null)) : null) },
     { separator: true },
     {

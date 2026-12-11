@@ -337,6 +337,42 @@ bez osobnego edytora Performance Objectives. Tabela: TanStack Table (drzewo, gru
   (`structure.hiddenColumns`, `structure.collapsedGroups`, `structure.widths`), potem domyślny (ukryta Performance Obligation).
   Limit ustawień ekranu – 200 (`CommonBridgeMethods.MaxSettings`).
 
+### 4.2b Zadania (Tasks)
+
+Zadanie (Task) to dziecko **dowolnego** wiersza WBS zakładki Struktura – węzła nakładki (element CES, węzeł wirtualny) albo
+wiersza P1S; nie na najwyższym poziomie i nie pod innym zadaniem. Wzór: Deltek Cobra **Steps / Milestones**, Open Plan
+**Steps**. Ukończenie zadań pokazuje zaawansowanie wiersza nadrzędnego (ważona suma) – **tylko do wyświetlania**: bez wpływu
+na BCWP, EV, silnik EVM (`docs/ev-obliczenia.md`) i przebieg (P5–P8).
+
+- **Atrybuty:** nazwa (wymagana), waga (Weight > 0), % Complete (0–100, domyślnie 0), Baseline Start / Finish, Actual
+  Start / Finish (opcjonalne), status wyliczany z % Complete: 0% – Planned, powyżej 0 i poniżej 100% – InProgress,
+  100% – Completed. Zadanie **nie jest WP**: bez budżetu, CAM, Cost Category, MPK; nie wchodzi do słownika „WP i CAM”
+  i nie generuje estymacji CAM. Należy do programu przez rodzica.
+- **Wagi:** suma wag wszystkich zadań pod jednym rodzicem = 100 (pierwsze zadanie dostaje 100, kolejne – resztę do 100,
+  a przy pełnej sumie 0 – użytkownik rozdziela wagi).
+- **% Complete (Tasks)** wiersza rodzica = Σ (Weight × % Complete) / 100 – kolumna „% Complete (Tasks)” (grupa WBS
+  Attributes), liczona na bieżąco po każdej zmianie wagi albo % Complete zadania (także niezapisanej), tylko do odczytu.
+  W wierszu zadania ta sama kolumna to % Complete zadania (edytowalny), obok „Task Weight”.
+- **Daty** zadania (jeśli podane) mieszczą się w zakresie dat rodzica: Baseline Start / Finish wiersza rodzica, a gdy
+  wiersz ich nie ma i leży w WP – zakres tego WP; brak dat rodzica – bez ograniczenia. Start nie później niż koniec.
+- **Edycja (tryb edycji):** „+ Zadanie” – menu PPM wiersza węzła lub P1S albo „Dodaj” → „Zadanie pod …” (zaznaczony węzeł);
+  nowe zadanie zaczyna od edycji nazwy. W wierszu zadania zmienia się w komórkach nazwę, Task Weight, % Complete (Tasks),
+  Baseline Start / Finish i Actual Start / Finish (także wklejanie, Ctrl+D, Delete); PPM – „Usuń zadanie”. Wiersz zadania:
+  ikona listy kontrolnej, nazwa kursywą, wcięcie jak dziecko (zadania przed węzłami podrzędnymi i rozwinięciem P1S); bez
+  znacznika WP, CAM, budżetu. Zmiany zadań należą do wersji roboczej drzewa (cofnij / ponów, „Odrzuć”, licznik zmian
+  struktury).
+- **Zapis – „Zapisz strukturę”** razem ze zmianami drzewa (`Projects.SaveObjectives` z listą zadań, jedna transakcja):
+  ERROR – suma wag pod rodzicem ≠ 100, Weight ≤ 0, % Complete poza 0–100, data poza zakresem rodzica (komunikat z zakresem),
+  start po końcu, zadanie bez nazwy albo bez rodzica; brak wiersza P1S rodzica w tabeli (np. bez PZLPROD) – WARNING. Ekran
+  sprawdza to samo przed wysłaniem (`structure/tasks.ts`), C# ponownie (`StructureTasks.Validate`, daty – z wierszy
+  wczytanej tabeli struktury). Zapis tworzy nowe wersje zmienionych zadań (historia jak węzły nakładki,
+  `docs/model-danych.md`, migracja 067).
+- **Usunięcie / przeniesienie rodzica:** zadania węzła idą z nim przy przenoszeniu (rodzic – identyfikator węzła); usunięcie
+  węzła usuwa jego zadania (także „Wczytaj Excel – podmiana”, która nie przenosi węzła). Zadania wiersza P1S są przypięte do
+  kodu P1S – gdy wiersza nie ma w tabeli (zmiana `LOG.WBS`), nie są widoczne i zostają w bazie.
+- **Poza zakresem v1:** wpływ na EVM / BCWP / przebieg, import i eksport zadań w Excelu struktury (kolumny zadań nie
+  trafiają do arkusza „Struktura”), zadania wielopoziomowe, zatwierdzanie ukończenia, eksport do Cobra (Steps).
+
 ## 5. Układ Excela
 
 Eksport struktury WBS z SAP (format `.xlsx`), kolumny:
@@ -380,3 +416,4 @@ tworzenia i utrzymania projektu.
 | # | Kwestia |
 |---|---|
 | O45 | Przypisywanie kosztów i zaawansowania do węzłów nakładki (z plików) – późniejszy etap |
+| O56 | Kiedy „% Complete (Tasks)” (rozdz. 4.2b) ma stać się źródłem EV dla WP – np. jako trzecie pochodzenie zaawansowania obok `PRODUKCJA` / `CAM`, i czy wtedy wymaga zatwierdzania ukończenia zadań |

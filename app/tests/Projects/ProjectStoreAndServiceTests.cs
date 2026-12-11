@@ -122,6 +122,59 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
     }
 
     [SqlFact]
+    public void Tasks_are_saved_with_structure_keep_history_and_go_with_removed_parent()
+    {
+        Assert.True(_store.Create("M28", "M28", ProjectTypes.Internal, Objectives()).Success);
+        var tree = _store.Objectives("M28");
+        var root = tree.Nodes.Single(n => n.WbsElement == "4D06WP");
+        var group = tree.AddVirtual(root.Key, "Montaż końcowy");   // rodzic – nowy węzeł (klucz ujemny)
+        var element = tree.Nodes.Single(n => n.WbsElement == "4D06WP.RA");
+        StructureTask[] tasks =
+        [
+            new() { Key = -1, ParentKey = element.Key, Name = "Projekt", Weight = 60, PercentComplete = 100, BaselineStart = new DateOnly(2026, 3, 1) },
+            new() { Key = -2, ParentKey = element.Key, Name = "Wykonanie", Weight = 40, PercentComplete = 50, SortOrder = 1 },
+            new() { Key = -3, ParentKey = group.Key, Name = "Odbiór", Weight = 100 },
+            new() { Key = -4, ParentP1s = "AC-CAB.6.38", Name = "Kontrola", Weight = 100 },
+        ];
+
+        var (issues, saved) = _service.SaveObjectives("M28", tree, tasks);
+
+        Assert.True(saved!.Success, saved.Conflict + string.Join("; ", issues.Select(i => i.Message)));
+        var read = _store.Tasks("M28");
+        Assert.Equal(4, read.Count);
+        var groupId = _store.Objectives("M28").Nodes.Single(n => n.Name == "Montaż końcowy").NodeId;
+        Assert.Equal(groupId, read.Single(t => t.Name == "Odbiór").ParentKey);
+        Assert.Equal(("AC-CAB.6.38", (long?)null), (read.Single(t => t.Name == "Kontrola").ParentP1s, read.Single(t => t.Name == "Kontrola").ParentKey));
+        Assert.Equal(new DateOnly(2026, 3, 1), read.Single(t => t.Name == "Projekt").BaselineStart);
+        Assert.Equal(80m, StructureTasks.ParentPercent(read.Where(t => t.ParentKey == element.NodeId)));
+        Assert.All(read, t => Assert.Equal(1, t.Version));
+
+        // Suma wag ≠ 100 – ERROR, nic nie zapisano.
+        var wrong = read.Select(t => t.Copy()).ToList();
+        wrong.Single(t => t.Name == "Wykonanie").Weight = 30;
+        var (errors, rejected) = _service.SaveObjectives("M28", _store.Objectives("M28"), wrong);
+        Assert.Null(rejected);
+        Assert.Contains(errors, i => i.Level == CheckLevel.Error && i.Message.Contains("musi wynosić 100"));
+
+        // Zmiana % Complete – nowa wersja (historia); usunięcie węzła – zadania pod nim zamknięte razem z nim (także bez listy zadań).
+        var edited = read.Select(t => t.Copy()).ToList();
+        edited.Single(t => t.Name == "Wykonanie").PercentComplete = 100;
+        Assert.True(_store.SaveObjectives("M28", _store.Objectives("M28"), edited).Success);
+        Assert.Equal(2, _store.Tasks("M28").Single(t => t.Name == "Wykonanie").Version);
+        var withoutGroup = _store.Objectives("M28");
+        withoutGroup.Remove(withoutGroup.Nodes.Single(n => n.Name == "Montaż końcowy").Key);
+        var removed = _store.SaveObjectives("M28", withoutGroup);
+        Assert.True(removed.Success, removed.Conflict);
+        Assert.Equal(2, removed.Removed);   // węzeł + jego zadanie
+        Assert.DoesNotContain(_store.Tasks("M28"), t => t.Name == "Odbiór");
+
+        // Zadanie zmienione w międzyczasie – konflikt.
+        var stale = read.Where(t => t.Name != "Odbiór").Select(t => t.Copy()).ToList();
+        stale.Single(t => t.Name == "Projekt").Name = "Projekt – stara wersja";
+        Assert.False(_store.SaveObjectives("M28", _store.Objectives("M28"), stale).Success);
+    }
+
+    [SqlFact]
     public void Scenario_1_new_project_without_dictionaries_then_dictionaries_from_excel()
     {
         // Kreator bez słowników: projekt powstaje (czego wymaga przebieg – reguły walidacji przebiegu).

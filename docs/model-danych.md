@@ -88,7 +88,7 @@ programu), nakładkę (`META_PerformanceObjective`) i `META_Project`. Zostają: 
 | Dane | Sposób |
 |---|---|
 | Słowniki globalne i projektu, w tym harmonogram i budżet | historia na obu osiach (rozdz. 3.2) |
-| Nakładka Performance Objectives, zakres projektu i definicje źródeł | historia na osi technicznej |
+| Nakładka Performance Objectives (w tym zadania – Tasks – pod węzłami), zakres projektu i definicje źródeł | historia na osi technicznej |
 | Pliki źródłowe | każda nowa treść pliku (hash SHA-256) to nowa wersja z czasem importu; tylko dopisywanie |
 | Dane kanoniczne | oznaczone wersją parsera; ponowne przetworzenie nowym parserem tworzy nową wersję danych z czasem zapisu |
 | Zaawansowanie w przebiegu | każda zmiana wartości to nowy wpis z pochodzeniem (PRODUKCJA, ANALITYK, CAM), kto i kiedy |
@@ -199,6 +199,7 @@ Bez metodologii EV; kolejne tabele dochodzą kolejnymi migracjami.
 | `CAN_ActualsBalance` (037, 065) | zestawienie każdej wersji pliku ACTUALS (liczone przez aplikację przy imporcie – 065): plik, Project definition, WBS element, Cost element (i nazwa), klasa i obiekt partnera, rok, okres, waluty; sumy `ValueObjCrcy`, `ValueRepCur`, `ValueTranCurr`, `TotalQuantity`, liczba wierszy, najpóźniejsze Created on; indeks klastrowy (Project definition, plik) – odczyty kosztów projektu bez czytania `CAN_Row` |
 | `META_Journal`, `META_Problem` | dziennik zdarzeń (`meta.Zdarzenie`) i problemy (otwarte / rozwiązane: `ResolvedAt`, `ResolvedBy`, `Resolution` – migracja 006) |
 | `META_Project`, `META_PerformanceObjective` | projekty (kod, nazwa, typ SAC / CAS / WEWNETRZNY) i nakładka Performance Objectives z historią |
+| `META_StructureTask` (067) | zadania (Tasks) pod węzłami struktury z historią (`docs/performance-objectives.md`, rozdz. 4.2b) |
 | `DICT_Calendar`, `DICT_DepartmentRate`, `DICT_FxRate`, `DICT_CostCategory`, `DICT_Person`, `DICT_DjkRate`, `DICT_ProductionParameter` | słowniki globalne – tabela z typowanymi kolumnami na słownik; `Project` NULL = globalny (w Cost Category `Project` = zmiany w projekcie) |
 | `DICT_WpCam`, `DICT_ScheduleBudget`, `DICT_WbsCategory`, `DICT_Exclusion` | słowniki projektu (F4.3; `DICT_WbsCategory` – Kategorie WBS, migracja 019); „Cost Category – zmiany w projekcie” – `DICT_CostCategory` z kodem projektu (narzuty CAS – słowniki globalne, bez słownika projektu; O37) |
 | `DICT_ProjectSource` (026), `DICT_ProjectSetting` (028) | słowniki projektu „Źródła danych” i „Parametry projektu” |
@@ -579,6 +580,17 @@ uruchomienie, ponowne zakończenie nadpisuje), `Project`, `SavedAt`, `SavedBy`, 
 w tle po zakończeniu pracy przebiegu (`ProjectOverviewService.SaveAfterRun`, ze struktury programu – koszty i produkcja czytane
 od nowa); ekran programu czyta ostatni wiersz programu zamiast budować strukturę przy otwarciu. Usunięcie programu usuwa też
 jego wiersze. Wymaga aplikacji 0.70.0.
+
+**Migracja `sql/mssql/067_zadania_struktury.sql`:** `META_StructureTask` – zadania (Tasks) pod węzłami struktury
+(`docs/performance-objectives.md`, rozdz. 4.2b): `TaskId` (sekwencja `META_LogicalId`) i `Version` – historia jak węzły nakładki
+(bieżąca wersja – `SupersededAt IS NULL`), `Project`, rodzic – dokładnie jedno z `ParentNodeId` (węzeł `META_PerformanceObjective`)
+i `ParentP1s` (kod elementu P1S; CHECK), `SortOrder`, `Name`, `Weight` (> 0; suma wag pod rodzicem = 100 – kontrola aplikacji),
+`PercentComplete` (0–100), `BaselineStart`, `BaselineFinish`, `ActualStart`, `ActualFinish` (`DATE`, opcjonalne); status
+(Planned / InProgress / Completed) liczy aplikacja z `PercentComplete`. Osobna tabela zamiast nowego rodzaju węzła
+w `META_PerformanceObjective`: procedury kosztów, zakresu P1S i EVM czytają węzły nakładki, a zadania nie mogą wejść do zakresu
+projektu, WP ani przebiegu – żadna procedura ani przebieg nie czyta tej tabeli. Zapis razem z nakładką („Zapisz strukturę”,
+jedna transakcja, `SqlProjectStore.SaveObjectives`); usunięcie węzła zamyka wersje zadań pod nim, usunięcie programu – usuwa
+zadania. Wymaga aplikacji 0.71.0.
 
 `META_SourceFile.CanonicalStatus`: „utworzone” – dane kanoniczne zapisane i sprawdzone (widoczne dla odczytów),
 „w toku” – zapis wierszy trwa (odczyty pomijają plik; po awarii wpis i wiersze są usuwane), inna wartość – powód

@@ -4,6 +4,7 @@ using PzlEv.Modules.Projects.Services;
 using PzlEv.Shared.Models;
 using PzlEv.Shared.Models.Db;
 using PzlEv.Shared.Models.Dictionaries;
+using PzlEv.Shared.Models.Pipeline;
 using PzlEv.Shared.Models.PzlProd;
 using PzlEv.Shared.Utils.Web;
 using Xunit;
