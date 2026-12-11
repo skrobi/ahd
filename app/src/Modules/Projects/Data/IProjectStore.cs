@@ -48,6 +48,12 @@ public interface IProjectStore
     StoreResult SaveObjectives(string code, PoTree objectives, IReadOnlyList<StructureTask>? tasks = null);
 
     /// <summary>
+    /// Postęp zadań (CAM): nowe wersje podanych zadań (TaskId i Version – wersja, z której zaczynano) bez zmiany nakładki, w jednej
+    /// transakcji; zadanie usunięte albo zmienione w międzyczasie – konflikt, nic nie zapisano. Zadanie bez zmiany treści – bez nowej wersji.
+    /// </summary>
+    StoreResult SaveTaskProgress(string code, IReadOnlyList<StructureTask> tasks);
+
+    /// <summary>
     /// Raport kosztów projektu (procedura REP_ProjectCosts, migracja 013): nagłówki (kolumny okresu i lat zależą od
     /// danych) i wiersze. value – pole kwoty parsera ACTUALS (np. ValueObjCrcy).
     /// </summary>

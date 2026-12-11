@@ -13,7 +13,7 @@ export function statusOf(percentComplete: number): TaskStatus {
 }
 
 /** „% Complete (Tasks)” rodzica: Σ (Weight × PercentComplete) / 100 (suma wag = 100); bez zadań – null. */
-export function parentPercent(tasks: TaskList): number | null {
+export function parentPercent(tasks: readonly Pick<StructureTask, 'weight' | 'percentComplete'>[]): number | null {
   return tasks.length === 0 ? null : tasks.reduce((s, t) => s + t.weight * t.percentComplete, 0) / 100;
 }
 

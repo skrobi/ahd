@@ -43,3 +43,6 @@
 @media (max-width: 760px) {
   .cam-dates { grid-template-columns: 1fr; }
 }
+.cam-tasks caption { text-align: left; font-weight: 600; padding: 4px 0; }
+.cam-tasks input.ui-input { width: 70px; }
+.cam-tasks input[type='date'].ui-input { width: 140px; text-align: left; }

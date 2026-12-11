@@ -140,4 +140,23 @@ public sealed class CamWorkPackagesSource(ProjectService service, Func<string, S
     public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
         DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null) =>
         service.ApplyCamEstimate(project, wp, etcHours, materialEtc, currency, forecastStart, forecastFinish, actualStart, actualFinish, otherEtc, materialOverheadEtc);
+
+    /// <summary>Zadania WP (StructureTasks.ForWp) – bieżące z bazy, wiersze rodziców z tabeli struktury programu (StructureRows).</summary>
+    public IReadOnlyList<CamTask> Tasks(string project, string wp) =>
+        [.. StructureTasks.ForWp(StructureRows(project), service.Tasks(project), wp).Select(x => new CamTask(x.Task.TaskId!.Value, x.Task.Version ?? 1,
+            x.Parent.Id, x.Parent.Name, string.Equals(x.Parent.Wp?.Trim(), wp.Trim(), StringComparison.OrdinalIgnoreCase), x.Task.Name, x.Task.Weight,
+            x.Task.PercentComplete, x.Task.BaselineStart, x.Task.BaselineFinish, x.Task.ActualStart, x.Task.ActualFinish))];
+
+    public string? SaveTaskProgress(string project, string wp, IReadOnlyList<CamTaskProgress> progress) =>
+        service.SaveCamTaskProgress(project, wp, StructureRows(project), progress);
+
+    /// <summary>
+    /// Tabela struktury programu do przypisania zadań do WP: z sesji struktury programu (ta sama co lista zadań CAM – formularz WP otwiera
+    /// się po doczytaniu programu), bez sesji – StructureOf bez kosztów ACTUALS (wiersze P1S z produkcji).
+    /// </summary>
+    private IReadOnlyList<StructureRow> StructureRows(string project) =>
+        sessions?.Invoke(project) is { } session
+            ? session.Current().Structure.Rows
+            : service.StructureOf(project, service.Mapping(), service.DepartmentRates(), service.FxRates(), DateOnly.FromDateTime(DateTime.Today), costs: false)
+                .Structure.Rows;
 }

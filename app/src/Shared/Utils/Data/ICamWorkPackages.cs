@@ -114,6 +114,17 @@ public static class CamParts
 }
 
 /// <summary>
+/// Zadanie (Task) struktury programu pod wierszem WP albo wierszem w jego wnętrzu (docs/performance-objectives.md, rozdz. 4.2b) – do
+/// odhaczania przez CAM-a w formularzu estymacji: ParentId / Parent – wiersz rodzica (identyfikator i nazwa), OnWp – rodzicem jest wiersz WP
+/// (najwyżej w drzewie); TaskId / Version – wersja, na której pracuje CAM (kontrola równoczesnej zmiany).
+/// </summary>
+public sealed record CamTask(long TaskId, int Version, string ParentId, string Parent, bool OnWp, string Name, decimal Weight, decimal PercentComplete,
+    DateOnly? BaselineStart, DateOnly? BaselineFinish, DateOnly? ActualStart, DateOnly? ActualFinish);
+
+/// <summary>Postęp zadania podany przez CAM-a: % Complete (0–100) i daty rzeczywiste; Version – wersja, z której CAM zaczynał.</summary>
+public sealed record CamTaskProgress(long TaskId, int Version, decimal PercentComplete, DateOnly? ActualStart, DateOnly? ActualFinish);
+
+/// <summary>
 /// Moduł CAM – WP CAM-ów we wszystkich programach i przekazanie zatwierdzonej estymacji do struktury programu (słownik
 /// „Harmonogram i budżet”). Rejestruje moduł Projekty (AppServices.Contracts), używa moduł CAM.
 /// </summary>
@@ -153,4 +164,13 @@ public interface ICamWorkPackages
     /// </summary>
     string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
         DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null);
+
+    /// <summary>Bieżące zadania pod wierszem WP i wierszami w jego wnętrzu (kolejność jak w strukturze); brak – pusta lista.</summary>
+    IReadOnlyList<CamTask> Tasks(string project, string wp) => [];
+
+    /// <summary>
+    /// Postęp zadań WP od CAM-a: tylko % Complete i daty rzeczywiste zadań tego WP (nazwy, wagi i rodzica zmienia Struktura) – nowe wersje
+    /// zadań w jednej transakcji, z kontrolą równoczesnej zmiany. Zwraca błąd albo null.
+    /// </summary>
+    string? SaveTaskProgress(string project, string wp, IReadOnlyList<CamTaskProgress> progress) => "Zadania struktury są niedostępne.";
 }

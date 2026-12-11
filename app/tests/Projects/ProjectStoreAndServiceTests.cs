@@ -122,6 +122,43 @@ public sealed class ProjectStoreAndServiceTests : IDisposable
     }
 
     [SqlFact]
+    public void Cam_task_progress_creates_new_versions_and_rejects_stale_version()
+    {
+        Assert.True(_store.Create("M28", "M28", ProjectTypes.Internal, Objectives()).Success);
+        var tree = _store.Objectives("M28");
+        var element = tree.Nodes.Single(n => n.WbsElement == "4D06WP.RA");
+        StructureTask[] tasks =
+        [
+            new() { Key = -1, ParentKey = element.Key, Name = "Projekt", Weight = 60 },
+            new() { Key = -2, ParentKey = element.Key, Name = "Wykonanie", Weight = 40, SortOrder = 1 },
+        ];
+        Assert.True(_store.SaveObjectives("M28", tree, tasks).Success);
+        var read = _store.Tasks("M28");
+
+        // Postęp od CAM-a: % i Actual Finish jednego zadania – nowa wersja tylko zmienionego; nazwa, waga i rodzic bez zmian.
+        var done = read.Single(t => t.Name == "Projekt").Copy();
+        done.PercentComplete = 100;
+        done.ActualFinish = new DateOnly(2026, 12, 11);
+        var same = read.Single(t => t.Name == "Wykonanie").Copy();
+        var saved = _store.SaveTaskProgress("M28", [done, same]);
+
+        Assert.True(saved.Success, saved.Conflict);
+        Assert.Equal(1, saved.Updated);
+        var after = _store.Tasks("M28");
+        var project = after.Single(t => t.Name == "Projekt");
+        Assert.Equal((2, 100m, new DateOnly(2026, 12, 11), 60m, element.NodeId), (project.Version, project.PercentComplete, project.ActualFinish, project.Weight, project.ParentKey));
+        Assert.Equal(1, after.Single(t => t.Name == "Wykonanie").Version);
+
+        // Wersja, z której CAM zaczynał, jest już nieaktualna – konflikt, nic nie zapisano.
+        var stale = done.Copy();
+        stale.PercentComplete = 50;
+        var rejected = _store.SaveTaskProgress("M28", [stale]);
+        Assert.False(rejected.Success);
+        Assert.Contains("odśwież zadania", rejected.Conflict);
+        Assert.Equal(100m, _store.Tasks("M28").Single(t => t.Name == "Projekt").PercentComplete);
+    }
+
+    [SqlFact]
     public void Tasks_are_saved_with_structure_keep_history_and_go_with_removed_parent()
     {
         Assert.True(_store.Create("M28", "M28", ProjectTypes.Internal, Objectives()).Success);

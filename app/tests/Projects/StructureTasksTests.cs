@@ -105,4 +105,48 @@ public class StructureTasksTests
         Assert.Contains(issues, i => i.Level == CheckLevel.Error && i.Message == "Actual Start zadania jest późniejszy niż Actual Finish");
         Assert.Contains(issues, i => i.Level == CheckLevel.Warning && i.Message.Contains("AC-9"));   // brak wiersza P1S nie blokuje zapisu
     }
+    [Fact]
+    public void Wp_tasks_are_tasks_under_wp_row_and_rows_inside_it()
+    {
+        IReadOnlyList<StructureRow> rows =
+        [
+            Row("po:1", null, GridRowKind.Objective, "Kabina", nodeKey: 1),
+            Row("po:2", "po:1", GridRowKind.Objective, "Podłoga", nodeKey: 2, wp: "WP-1"),
+            Row("p1s:AC-1", "po:2", GridRowKind.P1s, "AC-1 Belka", p1s: "AC-1", inheritedWp: "WP-1"),
+            Row("p1s:AC-9", "po:1", GridRowKind.P1s, "AC-9 Inna", p1s: "AC-9", wp: "WP-2"),
+        ];
+        StructureTask[] tasks =
+        [
+            Task(10, 100, 50, p1s: "ac-1"),
+            Task(11, 60, 100, parent: 2), Task(12, 40, 0, parent: 2),
+            Task(13, 100, 0, parent: 1), Task(14, 100, 0, p1s: "AC-9"), Task(15, 100, 0, p1s: "AC-404"),
+        ];
+        tasks[2].SortOrder = 1;
+
+        var own = StructureTasks.ForWp(rows, tasks, " wp-1 ");
+
+        // Kolejność wierszy struktury (wiersz WP, potem P1S w jego wnętrzu), w wierszu – SortOrder; bez zadań innych WP, wiersza nad WP i bez wiersza.
+        Assert.Equal([11L, 12L, 10L], own.Select(x => x.Task.Key));
+        Assert.Equal(["Podłoga", "Podłoga", "AC-1 Belka"], own.Select(x => x.Parent.Name));
+    }
+
+    [Fact]
+    public void Cam_progress_checks_percent_and_actual_dates_in_parent_range()
+    {
+        var parent = Row("po:2", null, GridRowKind.Objective, "Podłoga", nodeKey: 2, wp: "WP-1", start: "2026-01-01", finish: "2026-12-31");
+        IReadOnlyList<StructureRow> rows = [parent];
+        var ok = Task(1, 100, 100, parent: 2);
+        ok.ActualFinish = new DateOnly(2026, 6, 1);
+        var bad = Task(2, 100, 120, parent: 2, name: "Odbiór");
+        bad.ActualStart = new DateOnly(2027, 2, 1);
+        bad.ActualFinish = new DateOnly(2027, 1, 1);
+
+        Assert.Empty(StructureTasks.ValidateProgress(rows, [(ok, parent)]));
+        var errors = StructureTasks.ValidateProgress(rows, [(bad, parent)]);
+
+        Assert.Equal(4, errors.Count);
+        Assert.Contains("Odbiór: % Complete musi być w zakresie 0–100 (jest 120)", errors);
+        Assert.Contains("Odbiór: Actual Start jest późniejszy niż Actual Finish", errors);
+        Assert.Contains("Odbiór: Actual Finish (2027-01-01) poza zakresem dat „Podłoga” (2026-01-01 – 2026-12-31)", errors);
+    }
 }

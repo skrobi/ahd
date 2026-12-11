@@ -53,14 +53,33 @@ public sealed class CamApiTests : IDisposable
 
         public string? ApplyEstimate(string project, string wp, decimal? etcHours, decimal? materialEtc, string? currency, DateOnly? forecastStart,
             DateOnly? forecastFinish, DateOnly? actualStart = null, DateOnly? actualFinish = null, decimal? otherEtc = null, decimal? materialOverheadEtc = null) => null;
+
+        /// <summary>Zadania WP-1 (postęp z ostatniego zapisu); zapisany postęp – Saved.</summary>
+        public List<CamTaskProgress> Saved { get; } = [];
+
+        public IReadOnlyList<CamTask> Tasks(string project, string wp) =>
+        [
+            new(7, 1 + Saved.Count, "po:2", "Montaż kadłuba", true, "Montaż sekcji", 100, Saved.LastOrDefault()?.PercentComplete ?? 40, null, null, null,
+                Saved.LastOrDefault()?.ActualFinish),
+        ];
+
+        public string? SaveTaskProgress(string project, string wp, IReadOnlyList<CamTaskProgress> progress)
+        {
+            if (progress.Any(p => p.Version != 1 + Saved.Count))
+                return "zadanie zmienione w międzyczasie – odśwież zadania.";
+            Saved.AddRange(progress);
+            return null;
+        }
     }
 
     private readonly List<string> _programs = [];
 
+    private Packages? _packages;
+
     private BridgeRouter Router(bool lazy = false)
     {
         _database ??= new TestDatabase(presets: true);
-        var packages = new Packages(_refreshes, lazy ? _programs : null);
+        var packages = _packages = new Packages(_refreshes, lazy ? _programs : null);
         var service = new CamService(new SqlCamStore(_database.Sql), () => packages, _services.App(_root, _database.Sql));
         var router = new BridgeRouter(ModuleKeys.Cam);
         new CamApi(service).Register(router);
@@ -130,6 +149,34 @@ public sealed class CamApiTests : IDisposable
         Assert.True((await Call(again, "Cam.Open", """{"cam":"0412","project":"PAF","wp":"WP-1"}""")).GetProperty("editable").GetBoolean());
         Assert.Equal(["PAF", "PAF"], _programs);
         Assert.Empty(Pending(await Call(again, "Cam.Worklist", """{"cam":"0412"}""")));
+    }
+
+    /// <summary>Cam.Tasks / Cam.SaveTasks – tylko przy otwartym formularzu WP; postęp przechodzi do struktury, konflikt wersji – odmowa.</summary>
+    [SqlFact]
+    public async Task Wp_tasks_are_read_and_progress_saved_for_open_form()
+    {
+        var router = Router();
+        await Call(router, "Cam.Load", """{"cam":"0412"}""");
+        const string wp = """{"cam":"0412","project":"PAF","wp":"WP-1"}""";
+        Assert.Equal("Stale", (await Response(router, "Cam.Tasks", wp)).GetProperty("error").GetProperty("code").GetString());
+        await Call(router, "Cam.Open", wp);
+
+        var view = await Call(router, "Cam.Tasks", wp);
+        var task = Assert.Single(view.GetProperty("tasks").EnumerateArray());
+        Assert.Equal(("Montaż sekcji", 40m, true), (task.GetProperty("name").GetString(), task.GetProperty("percentComplete").GetDecimal(), task.GetProperty("onWp").GetBoolean()));
+        Assert.Equal(CamEstimatesTests.Wp().BacHours, view.GetProperty("bacHours").GetDecimal());
+
+        var saved = await Call(router, "Cam.SaveTasks",
+            """{"cam":"0412","project":"PAF","wp":"WP-1","tasks":[{"taskId":7,"version":1,"percentComplete":100,"actualStart":null,"actualFinish":"2026-12-11"}]}""");
+        Assert.True(saved.GetProperty("ok").GetBoolean(), saved.GetProperty("message").GetString());
+        Assert.Equal(100m, saved.GetProperty("view").GetProperty("tasks")[0].GetProperty("percentComplete").GetDecimal());
+        Assert.Equal(new DateOnly(2026, 12, 11), Assert.Single(_packages!.Saved).ActualFinish);
+
+        var stale = await Call(router, "Cam.SaveTasks",
+            """{"cam":"0412","project":"PAF","wp":"WP-1","tasks":[{"taskId":7,"version":1,"percentComplete":50,"actualStart":null,"actualFinish":null}]}""");
+        Assert.False(stale.GetProperty("ok").GetBoolean());
+        Assert.Contains("odśwież zadania", stale.GetProperty("message").GetString());
+        Assert.True(!stale.TryGetProperty("view", out var view2) || view2.ValueKind == JsonValueKind.Null);
     }
 
     [SqlFact]

@@ -123,6 +123,24 @@ public sealed class CamService(ICamStore store, Func<ICamWorkPackages?> packages
         return estimate with { Lines = [.. estimate.Lines.Concat(missing).OrderBy(l => l.Kind).ThenBy(l => l.Year)] };
     }
 
+    /// <summary>Zadania WP ze struktury programu (docs/performance-objectives.md, rozdz. 4.2b) – do odhaczania w formularzu estymacji.</summary>
+    public IReadOnlyList<CamTask> Tasks(CamWorkPackage wp) => packages()?.Tasks(wp.Project, wp.Wp) ?? [];
+
+    /// <summary>
+    /// Postęp zadań WP od CAM-a (% Complete, daty rzeczywiste) – niezależnie od statusu estymacji; zapis w strukturze programu (kontrakt
+    /// ICamWorkPackages, nowe wersje zadań, dziennik programu). Bez wpływu na estymację, EVM i przebieg.
+    /// </summary>
+    public CamOutcome SaveTasks(CamWorkPackage wp, IReadOnlyList<CamTaskProgress> progress)
+    {
+        if (packages() is not { } source)
+            return new CamOutcome(false, "Moduł Projekty niedostępny – nie zapisano postępu zadań.");
+        if (progress.Count == 0)
+            return new CamOutcome(true, "Brak zmian w zadaniach.");
+        return source.SaveTaskProgress(wp.Project, wp.Wp, progress) is { } error
+            ? new CamOutcome(false, $"Nie zapisano postępu zadań: {error}")
+            : new CamOutcome(true, $"Zapisano postęp zadań WP {wp.Wp}.");
+    }
+
     /// <summary>
     /// Zapis szkicu (submit false) albo wysyłka do zatwierdzenia (walidacja CamEstimates.Validate); estymacja wysłana lub zatwierdzona – bez zmian.
     /// Część CAM-a: tylko wiersze jego rodzajów kosztu, daty – tylko CAM główny WP.

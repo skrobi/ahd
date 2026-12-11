@@ -5,6 +5,8 @@ import { useBridgeQuery } from '../../bridge/hooks';
 import { Alert, Button, LoadingIndicator, Modal, StatusBadge, useNotify } from '../../ui/components';
 import { Tiles } from './CamScreen';
 import { addYears, decimalsOf, diffText, edit, formatPl, toLines, toRows, type YearRow } from './form';
+import { remainingHours } from './tasks';
+import { TasksSection } from './TasksSection';
 
 type Form = {
   forecastStart: string; forecastFinish: string; actualStart: string; actualFinish: string; justification: string;
@@ -59,6 +61,9 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  // Zadania WP (sekcja „Zadania WP – postęp”): zaawansowanie z zadań do podpowiedzi godzin, niezapisany postęp – pytanie przy zamknięciu.
+  const [tasks, setTasks] = useState<{ percent: number | null; bacHours: number }>({ percent: null, bacHours: 0 });
+  const [tasksDirty, setTasksDirty] = useState(false);
   const draft = useMemo(() => toDraft(form), [form]);
   const dirty = JSON.stringify(form) !== JSON.stringify(base);
   const locked = !editor.editable;
@@ -104,7 +109,8 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
       setBusy(null);
     }
   };
-  const close = () => (dirty && !locked ? setConfirmClose(true) : onClose(saved));
+  const close = () => ((dirty && !locked) || tasksDirty ? setConfirmClose(true) : onClose(saved));
+  const byTasks = remainingHours(tasks.bacHours, tasks.percent);
 
   return (
     <Modal open wide title={editor.title} onClose={close}
@@ -131,6 +137,9 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
           </Alert>
         )}
 
+        <TasksSection cam={cam} project={editor.project} wp={editor.wp} onDirty={setTasksDirty}
+          onPercent={(percent, bacHours) => setTasks({ percent, bacHours })} />
+
         {editor.main && (
         <section className="cam-step">
           <h3>1. Harmonogram</h3>
@@ -152,6 +161,11 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
           <section className="cam-step" key={kind}>
             <h3>{i + (editor.main ? 2 : 1)}. {KIND_TITLES[kind]}</h3>
             <p className="muted">{kind === 'hours' ? editor.hoursSource : kind === 'materials' ? editor.materialSource : kind === 'overheads' ? editor.overheadSource : editor.otherSource}</p>
+            {kind === 'hours' && byTasks !== null && tasks.percent !== null && (
+              <p className="muted cam-small">
+                Według zadań WP: zaawansowanie {formatPl(tasks.percent, 0)}% – z BAC {formatPl(tasks.bacHours, 0)} h zostaje ok. {formatPl(byTasks, 0)} h (podpowiedź, nie zmienia propozycji).
+              </p>
+            )}
             <Years kind={kind} rows={form[kind]} costs={kind === 'hours' ? calc.hourCosts : []} disabled={locked} onChange={(rows) => set({ [kind]: rows })} />
           </section>
         ))}
@@ -184,7 +198,7 @@ function Form({ cam, initial, onClose }: { cam: string; initial: CamEditor; onCl
               <Button variant="danger" onClick={() => onClose(saved)}>Odrzuć zmiany</Button>
             </>
           }>
-          <p>Masz niezapisane zmiany estymacji WP {editor.wp} – zapisz szkic, aby ich nie stracić.</p>
+          <p>Masz niezapisane zmiany {tasksDirty && !(dirty && !locked) ? 'postępu zadań' : 'estymacji'} WP {editor.wp} – {tasksDirty && !(dirty && !locked) ? 'użyj „Zapisz postęp zadań”' : 'zapisz szkic'}, aby ich nie stracić.</p>
         </Modal>
       )}
     </Modal>

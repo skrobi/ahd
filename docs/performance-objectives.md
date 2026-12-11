@@ -370,6 +370,17 @@ na BCWP, EV, silnik EVM (`docs/ev-obliczenia.md`) i przebieg (P5–P8).
 - **Usunięcie / przeniesienie rodzica:** zadania węzła idą z nim przy przenoszeniu (rodzic – identyfikator węzła); usunięcie
   węzła usuwa jego zadania (także „Wczytaj Excel – podmiana”, która nie przenosi węzła). Zadania wiersza P1S są przypięte do
   kodu P1S – gdy wiersza nie ma w tabeli (zmiana `LOG.WBS`), nie są widoczne i zostają w bazie.
+- **Postęp od CAM-a (ekran CAM, formularz estymacji WP – sekcja „Zadania WP – postęp”):** zadania pod wierszem WP i wierszami
+  w jego wnętrzu (`StructureTasks.ForWp` – wiersz rodzica z tym WP albo z WP odziedziczonym; zadanie bez wiersza rodzica w tabeli
+  nie jest pokazywane), w grupach po wierszu rodzica z jego „% Complete (Tasks)”. CAM odhacza zadanie jako zrealizowane (100%,
+  Actual Finish – dziś, gdy pusty; odznaczenie – % sprzed odhaczenia, a z zapisanego 100% – 0%) albo wpisuje % częściowy (poniżej
+  100% – bez Actual Finish) i daty rzeczywiste. Zaawansowanie WP z zadań – zadania wiersza WP, a bez nich zadania jedynego wiersza
+  w WP; w sekcji godzin podpowiedź „BAC godzin × (100% − zaawansowanie)” (bez zmiany propozycji). „Zapisz postęp zadań” – tylko
+  zmienione zadania (`Cam.SaveTasks` → `ICamWorkPackages.SaveTaskProgress` → `ProjectService.SaveCamTaskProgress`), niezależnie
+  od statusu estymacji: wyłącznie zadania tego WP, wyłącznie % Complete i daty rzeczywiste (nazwy, wagi, rodzic i nowe zadania –
+  Struktura), kontrola `StructureTasks.ValidateProgress` (% 0–100, start nie później niż koniec, daty w zakresie rodzica), nowe
+  wersje zadań z kontrolą równoczesnej zmiany (wersja, z której CAM zaczynał – `IProjectStore.SaveTaskProgress`), wpis w dzienniku
+  programu. Niezapisany postęp – pytanie przy zamknięciu formularza. Bez wpływu na estymację, EVM i przebieg.
 - **Poza zakresem v1:** wpływ na EVM / BCWP / przebieg, import i eksport zadań w Excelu struktury (kolumny zadań nie
   trafiają do arkusza „Struktura”), zadania wielopoziomowe, zatwierdzanie ukończenia, eksport do Cobra (Steps).
 
