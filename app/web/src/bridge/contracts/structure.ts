@@ -24,7 +24,8 @@ export type StructureRow = {
   id: string;
   parentId: string | null;
   depth: number;
-  kind: 'objective' | 'p1s';
+  /** 'task' – wiersz zadania (Task) tworzony na ekranie z wersji roboczej (model.ts), C# go nie zwraca. */
+  kind: 'objective' | 'p1s' | 'task';
   nodeKey: number | null;
   isVirtual: boolean;
   name: string;

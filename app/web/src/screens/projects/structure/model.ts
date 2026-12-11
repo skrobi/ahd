@@ -1,8 +1,9 @@
 // Tabela struktury – logika bez Reacta (testy: model.test.ts): wiersze tabeli z wierszy serwera i roboczego drzewa nakładki,
 // formatowanie i odczyt wartości komórek, schowek (TSV jak w Excelu).
-import type { PoNode } from '../../../bridge/contracts/objectives';
+import type { PoNode, StructureTask } from '../../../bridge/contracts/objectives';
 import type { NewElementCandidate, StructureColumn, StructureGridRow, StructureRow } from '../../../bridge/contracts/structure';
 import { flatten, type Tree } from '../objectives/tree';
+import { byParent, parentPercent, statusOf, TASK_COLUMNS, taskRowId, type TaskList } from './tasks';
 
 /** Wiersz tabeli: dane serwera (albo nowy węzeł z drzewa roboczego), węzeł nakładki, kolumny edytowalne, dzieci. */
 export type GridRow = {
@@ -16,6 +17,8 @@ export type GridRow = {
   moved: boolean;
   /** Element PSP z ACTUALS spoza nakładki (tryb edycji) – „nowy”, do dodania jako element CES pod rodzicem. */
   candidate?: NewElementCandidate;
+  /** Zadanie (Task) pod węzłem / wierszem P1S – wiersz z wersji roboczej, zmiany komórek trafiają do zadania. */
+  task?: StructureTask;
   subRows: GridRow[];
 };
 
@@ -39,13 +42,29 @@ function candidateRow(c: NewElementCandidate): StructureRow {
   };
 }
 
+function taskRow(t: StructureTask, parentId: string): StructureRow {
+  return {
+    ...pendingRow({ key: 0, isVirtual: false, name: t.name, wbsElement: null, legacyWbs: null } as PoNode),
+    id: taskRowId(t.key), parentId, kind: 'task', nodeKey: null, status: statusOf(t.percentComplete),
+    taskWeight: t.weight, taskPercent: t.percentComplete, start: t.baselineStart, finish: t.baselineFinish, actualStart: t.actualStart, actualFinish: t.actualFinish,
+  };
+}
+
+/** Wiersze zadań pod wierszem rodzica i „% Complete (Tasks)” rodzica (Σ Weight × % Complete / 100) – liczone przy każdej zmianie. */
+function withTasks(item: GridRow, list: StructureTask[] | undefined, editing: boolean): GridRow {
+  if (!list || list.length === 0) return item;
+  const rows = list.map((t): GridRow => ({ id: taskRowId(t.key), row: taskRow(t, item.id), node: null, editable: editing ? Object.keys(TASK_COLUMNS) : [], pending: t.taskId == null, moved: false, task: t, subRows: [] }));
+  return { ...item, row: { ...item.row, taskPercent: parentPercent(list) }, subRows: [...rows, ...item.subRows] };
+}
+
 /**
  * Wiersze tabeli: węzły nakładki w kolejności drzewa roboczego (przeniesienia, grupy, nowe węzły – od razu widoczne), pod każdym
  * jego rozwinięcie P1S z serwera; na końcu wiersze P1S spoza nakładki. Węzeł usunięty w drzewie roboczym – bez swoich wierszy P1S.
  * Tryb edycji (`editing`): element CES węzła niewirtualnego edytowalny (do drzewa roboczego), pod węzłami kandydaci – elementy PSP
  * z ACTUALS, których nie ma w drzewie roboczym.
  */
-export function composeRows(server: StructureGridRow[], draft: Tree | null, saved: Tree, editing = false, candidates: NewElementCandidate[] = []): GridRow[] {
+export function composeRows(server: StructureGridRow[], draft: Tree | null, saved: Tree, editing = false, candidates: NewElementCandidate[] = [], tasks: TaskList = []): GridRow[] {
+  const taskGroups = byParent(tasks);
   const byId = new Map(server.map((r) => [r.row.id, r]));
   const p1sChildren = new Map<string | null, StructureGridRow[]>();
   for (const r of server) {
@@ -56,7 +75,9 @@ export function composeRows(server: StructureGridRow[], draft: Tree | null, save
   }
   const savedByKey = new Map(saved.map((n) => [n.key, n]));
   const p1s = (parentId: string): GridRow[] =>
-    (p1sChildren.get(parentId) ?? []).map((r) => ({ id: r.row.id, row: r.row, node: null, editable: r.editable, pending: false, moved: false, subRows: p1s(r.row.id) }));
+    (p1sChildren.get(parentId) ?? []).map((r) =>
+      withTasks({ id: r.row.id, row: r.row, node: null, editable: r.editable, pending: false, moved: false, subRows: p1s(r.row.id) },
+        r.row.p1s ? taskGroups.get(`p1s-code:${r.row.p1s.trim().toUpperCase()}`) : undefined, editing));
 
   const tree = draft ?? saved;
   const items = new Map<number, GridRow>();
@@ -84,14 +105,20 @@ export function composeRows(server: StructureGridRow[], draft: Tree | null, save
   }
   // Wiersze P1S najwyższego poziomu (np. „Elementy P1S spoza struktury”).
   for (const r of p1sChildren.get(null) ?? []) roots.push({ id: r.row.id, row: r.row, node: null, editable: r.editable, pending: false, moved: false, subRows: p1s(r.row.id) });
-  return roots;
+  // Zadania pod węzłami nakładki (pierwsze wśród dzieci – jak kroki w Cobra) i „% Complete (Tasks)” węzła.
+  const attach = (list: GridRow[]): GridRow[] =>
+    list.map((g) => {
+      const withChildren = g.subRows.length > 0 ? { ...g, subRows: attach(g.subRows) } : g;
+      return g.node && !g.task ? withTasks(withChildren, taskGroups.get(`po:${g.node.key}`), editing) : withChildren;
+    });
+  return tasks.length > 0 ? attach(roots) : roots;
 }
 
 const number = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ratio = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const RATIOS = new Set(['SpiHours', 'CpiHours', 'Spi', 'Cpi']);
-const PERCENTS = new Set(['PercentComplete', 'PercentDelivered', 'PercentSpent']);
+const PERCENTS = new Set(['PercentComplete', 'PercentDelivered', 'PercentSpent', 'TaskPercent']);
 
 /** Klucz kolumny → pole wiersza (C# PascalCase → JSON camelCase). */
 export const field = (key: string) => key.charAt(0).toLowerCase() + key.slice(1);
@@ -201,6 +228,7 @@ export function toTsv(cells: string[][]): string {
 /** Dlaczego w wierszu nie można zaznaczyć WP (jak StructureEdits.WpBlocked w C#); undefined – można albo WP już jest. */
 export function wpBlocked(row: StructureRow): string | undefined {
   if (row.wp) return undefined;
+  if (row.kind === 'task') return 'Zadanie (Task) nie jest WP – nie ma budżetu, CAM ani kategorii.';
   if (!row.wpKey) return 'Nowy węzeł – zapisz strukturę, potem zaznacz WP.';
   if (row.inheritedWp) return `Węzeł jest pod WP ${row.inheritedWp} – WP nadrzędny obejmuje poddrzewo.`;
   if (row.sameCodeAs) return `Ten sam kod P1S (${row.wpKey}) co węzeł nadrzędny „${row.sameCodeAs}” – WP zaznacz w nim (kod P1S to jeden WP).`;
@@ -275,9 +303,10 @@ export function camSummary(main: string, kinds: string[], label: (value: string)
 }
 
 /** Rola węzła w drzewie tabeli (ikona kolumny nazwy): WP, wiersz wchodzący do WP (pod WP), węzeł sumujący (ma węzły dzieci), liść. */
-export type NodeRole = { icon: 'sparkle' | 'package' | 'sigma' | 'layers' | 'file'; tone: 'candidate' | 'wp' | 'in-wp' | 'virtual' | 'p1s' | 'plain'; title: string };
+export type NodeRole = { icon: 'sparkle' | 'package' | 'sigma' | 'layers' | 'file' | 'checklist'; tone: 'candidate' | 'wp' | 'in-wp' | 'virtual' | 'p1s' | 'plain' | 'task'; title: string };
 
 export function nodeRole(row: StructureRow, isWp: boolean, sums: boolean, candidate: boolean): NodeRole {
+  if (row.kind === 'task') return { icon: 'checklist', tone: 'task', title: `Zadanie (Task) – ${row.status ?? ''}; % Complete liczy się do „% Complete (Tasks)” wiersza nadrzędnego` };
   if (candidate) return { icon: 'sparkle', tone: 'candidate', title: 'Nowy element WBS – kandydat do struktury' };
   if (isWp) return { icon: 'package', tone: 'wp', title: 'WP – pakiet pracy (obejmuje poddrzewo)' };
   const icon = sums ? 'sigma' : row.kind === 'p1s' ? 'layers' : 'file';

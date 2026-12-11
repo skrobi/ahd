@@ -23,6 +23,9 @@ public interface IProjectStore
     /// <summary>Bieżąca nakładka Performance Objectives projektu.</summary>
     PoTree Objectives(string code);
 
+    /// <summary>Bieżące zadania (Tasks) pod węzłami struktury programu (META_StructureTask).</summary>
+    IReadOnlyList<StructureTask> Tasks(string code);
+
     /// <summary>Elementy CES z nakładek innych projektów → kod projektu (O46: element w co najwyżej jednej nakładce).</summary>
     IReadOnlyDictionary<string, string> WbsOwners(string exceptCode);
 
@@ -38,8 +41,11 @@ public interface IProjectStore
     /// <summary>
     /// Zapisuje docelowy stan nakładki: nowe węzły, zmienione (nowa wersja) i usunięte (zamknięcie wersji). Węzeł
     /// zmieniony w międzyczasie przez kogoś innego albo element CES innego projektu = konflikt, nic nie zapisano.
+    /// Tasks – docelowy stan zadań programu w tej samej transakcji (nowe, zmienione, usunięte; rodzic – klucz węzła, także
+    /// nowego); null – zadania bez zmian. Zadania pod usuniętym węzłem są zamykane zawsze (usuwane razem z rodzicem).
+    /// Added / Updated / Removed – węzły i zadania razem.
     /// </summary>
-    StoreResult SaveObjectives(string code, PoTree objectives);
+    StoreResult SaveObjectives(string code, PoTree objectives, IReadOnlyList<StructureTask>? tasks = null);
 
     /// <summary>
     /// Raport kosztów projektu (procedura REP_ProjectCosts, migracja 013): nagłówki (kolumny okresu i lat zależą od

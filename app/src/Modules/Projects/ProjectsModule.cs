@@ -90,13 +90,17 @@ public sealed class ProjectsModule : IModule
                 if (service.Runs is { } runs)
                     runs.Finished += code => Task.Run(() => SaveIndicators(overview, code, saved));
             });
-        var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe, service.ValidateObjectives, (code, tree) =>
-        {
-            var saved = service.SaveObjectives(code, tree);
-            if (saved.Result?.Success == true)
-                structure.Invalidate(code);
-            return saved;
-        });
+        // Zadania (Tasks) – kontrola dat w zakresie rodzica na wierszach wczytanej tabeli struktury (bez tabeli – bez kontroli dat).
+        var objectives = new ObjectivesApi(service.Objectives, () => service.Mapping().Describe,
+            (code, tree, tasks) => service.ValidateObjectives(code, tree, tasks, structure.LoadedRows(code)),
+            (code, tree, tasks) =>
+            {
+                var saved = service.SaveObjectives(code, tree, tasks, structure.LoadedRows(code));
+                if (saved.Result?.Success == true)
+                    structure.Invalidate(code);
+                return saved;
+            },
+            service.Tasks);
         // Kreator programu (/projects/new).
         var wizard = new WizardApi(service, (title, file) => UiThread.Invoke(() => dialogs.SaveExcel(title, file)), title => UiThread.Invoke(() => dialogs.OpenExcel(title)));
         var run = new RunApi(() => service.Runs, start => UiThread.InvokeAsync(start));

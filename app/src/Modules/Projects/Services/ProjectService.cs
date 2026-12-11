@@ -51,10 +51,25 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
 
     public PoTree Objectives(string code) => store.Objectives(code);
 
+    /// <summary>Zadania (Tasks) pod węzłami struktury programu (docs/performance-objectives.md, rozdz. 4.2b).</summary>
+    public IReadOnlyList<StructureTask> Tasks(string code) => store.Tasks(code);
+
     public List<Issue> ValidateBasics(string code, string name, string type) =>
         ProjectRules.ValidateBasics(code, name, type, store.Projects().Select(p => p.Code));
 
     public List<Issue> ValidateObjectives(string code, PoTree tree) => ObjectivesValidator.Validate(tree, store.WbsOwners(code));
+
+    /// <summary>
+    /// Kontrola nakładki i zadań (tasks null – bez zadań): wagi, % Complete, rodzic, daty w zakresie rodzica – rows: tabela
+    /// struktury programu (null – bez kontroli dat).
+    /// </summary>
+    public List<Issue> ValidateObjectives(string code, PoTree tree, IReadOnlyList<StructureTask>? tasks, IReadOnlyList<StructureRow>? rows)
+    {
+        var issues = ValidateObjectives(code, tree);
+        if (tasks is not null)
+            issues.AddRange(StructureTasks.Validate(tasks, tree, rows));
+        return issues;
+    }
 
     /// <summary>Elementy CES nakładek innych projektów (O46) – do kontroli w pamięci podczas edycji nakładki.</summary>
     public IReadOnlyDictionary<string, string> WbsOwners(string exceptCode) => store.WbsOwners(exceptCode);
@@ -130,13 +145,17 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         return (tree, added, projects);
     }
 
-    /// <summary>Zapis nakładki po edycji (z historią); ERROR walidacji blokuje zapis.</summary>
-    public (List<Issue> Issues, StoreResult? Result) SaveObjectives(string code, PoTree tree)
+    /// <summary>
+    /// Zapis nakładki po edycji (z historią); ERROR walidacji blokuje zapis. Tasks – zadania pod węzłami w tej samej transakcji
+    /// (null – bez zmian zadań; rows – tabela struktury do kontroli dat zadań).
+    /// </summary>
+    public (List<Issue> Issues, StoreResult? Result) SaveObjectives(string code, PoTree tree, IReadOnlyList<StructureTask>? tasks = null,
+        IReadOnlyList<StructureRow>? rows = null)
     {
-        var issues = ValidateObjectives(code, tree);
+        var issues = ValidateObjectives(code, tree, tasks, rows);
         if (issues.Any(i => i.Level == CheckLevel.Error))
             return (issues, null);
-        var result = store.SaveObjectives(code, tree);
+        var result = store.SaveObjectives(code, tree, tasks);
         if (result.Success)
             journal.Add(Area, $"{code}: nakładka Performance Objectives +{result.Added} ~{result.Updated} −{result.Removed}", code);
         return (issues, result);
@@ -539,9 +558,13 @@ public sealed class ProjectService(IProjectStore store, IDictionaryStore diction
         }
     }
 
-    /// <summary>Kolumny tabeli struktury w arkuszu „Struktura” – wszystkie poza nazwą i brakami (osobne kolumny arkusza).</summary>
+    /// <summary>
+    /// Kolumny tabeli struktury w arkuszu „Struktura” – wszystkie poza nazwą i brakami (osobne kolumny arkusza) oraz kolumnami
+    /// zadań (Tasks – eksport i import zadań poza zakresem v1).
+    /// </summary>
     private static IReadOnlyList<StructureColumns.Column> SheetColumns { get; } =
-        StructureColumns.All.Where(c => c.Key is not StructureEdits.Name and not StructureColumns.Gaps).ToList();
+        StructureColumns.All.Where(c => c.Key is not StructureEdits.Name and not StructureColumns.Gaps
+            and not StructureColumns.TaskWeight and not StructureColumns.TaskPercent).ToList();
 
     /// <summary>
     /// Nagłówki arkusza „Struktura” (ExportStructure): poziom, nazwa i rodzaj wiersza, kolumny tabeli w kolejności grup

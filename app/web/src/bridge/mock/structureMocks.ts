@@ -31,6 +31,8 @@ const columns: StructureColumn[] = [
   col('CamOther', 'CAM Other', 'WBS Attributes', 150, 'cam', false),
   col('CostCategory', 'Cost Category', 'WBS Attributes', 140, 'category', false),
   col('Mpk', 'MPK', 'WBS Attributes', 120, 'mpk', false),
+  col('TaskWeight', 'Task Weight', 'WBS Attributes', 90, 'number'),
+  col('TaskPercent', '% Complete (Tasks)', 'WBS Attributes', 130, 'number'),
   col('CamEstimate', 'Estymacja CAM', 'WBS Attributes', 220, null, false),
   col('Start', 'Baseline Start', 'Baseline', 110, 'date', false, true),
   col('Finish', 'Baseline Finish', 'Baseline', 110, 'date', false, true),
